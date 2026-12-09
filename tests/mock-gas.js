@@ -1,0 +1,124 @@
+/*
+ * Simulation minimale de Google Apps Script (SpreadsheetApp, LockService, …)
+ * pour exécuter apps-script/Code.gs dans Node.js avec des données fictives.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+function noopChain() {
+  const h = { get: (t, k) => (k === 'then' ? undefined : () => p) };
+  const p = new Proxy({}, h);
+  return p;
+}
+
+class Sheet {
+  constructor(name) { this.name = name; this.data = []; }
+  getName() { return this.name; }
+  getLastRow() { return this.data.length; }
+  getLastColumn() { return this.data.reduce((m, r) => Math.max(m, r.length), 0); }
+  getRange(a, c, nr, nc) {
+    if (typeof a === 'string') return noopChain(); // ex. 'A:C' (format seulement)
+    const sheet = this;
+    nr = nr || 1; nc = nc || 1;
+    const range = {
+      getValues() {
+        const out = [];
+        for (let i = 0; i < nr; i++) {
+          const row = sheet.data[a - 1 + i] || [];
+          const r = [];
+          for (let j = 0; j < nc; j++) r.push(row[c - 1 + j] === undefined ? '' : row[c - 1 + j]);
+          out.push(r);
+        }
+        return out;
+      },
+      setValues(vals) {
+        for (let i = 0; i < nr; i++) {
+          const idx = a - 1 + i;
+          while (sheet.data.length <= idx) sheet.data.push([]);
+          for (let j = 0; j < nc; j++) sheet.data[idx][c - 1 + j] = vals[i][j];
+        }
+        return range;
+      },
+      setNumberFormat() { return range; },
+      setFontWeight() { return range; },
+      setBackground() { return range; },
+      setFontColor() { return range; }
+    };
+    return range;
+  }
+  appendRow(row) { this.data.push(row.slice()); }
+  deleteRows(start, count) { this.data.splice(start - 1, count); }
+  setFrozenRows() {}
+  autoResizeColumns() {}
+}
+
+class Spreadsheet {
+  constructor() { this.sheets = []; }
+  getSheetByName(n) { return this.sheets.find(s => s.name === n) || null; }
+  insertSheet(n) { const s = new Sheet(n); this.sheets.push(s); return s; }
+  getSheets() { return this.sheets; }
+  deleteSheet(s) { this.sheets = this.sheets.filter(x => x !== s); }
+  setSpreadsheetTimeZone() {}
+}
+
+function formatDate(d, tz, fmt) {
+  const p = {};
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  }).formatToParts(d).forEach(x => { p[x.type] = x.value; });
+  return fmt.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day)
+    .replace('HH', String(Number(p.hour) % 24).padStart(2, '0')).replace('mm', p.minute).replace('ss', p.second);
+}
+
+function createGas() {
+  const ss = new Spreadsheet();
+  let locked = false;
+  const ctx = {
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss, getUi: () => noopChain() },
+    LockService: { getScriptLock: () => ({
+      waitLock() { if (locked) throw new Error('lock busy'); locked = true; },
+      releaseLock() { locked = false; }
+    }) },
+    ContentService: {
+      MimeType: { JSON: 'application/json' },
+      createTextOutput: (s) => ({ content: s, setMimeType() { return this; }, getContent() { return this.content; } })
+    },
+    Utilities: { formatDate, sleep() {} },
+    console
+  };
+  vm.createContext(ctx);
+  const code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
+  vm.runInContext(code, ctx, { filename: 'Code.gs' });
+  return { ctx, ss };
+}
+
+/** Remplace les exemples de setup() par des données simulées plus complètes. */
+function seed(gas) {
+  gas.ctx.setup();
+  const el = gas.ss.getSheetByName('Élèves');
+  el.data = [el.data[0]];
+  const prenoms = ['Yassine', 'Salma', 'Omar', 'Khadija', 'Ayoub', 'Imane', 'Hamza', 'Fatima Zahra',
+    'Mehdi', 'Hiba', 'Anas', 'Meryem', 'Zakaria', 'Nour', 'Ilyas', 'Aya', 'Soufiane', 'Rania'];
+  const noms = ['Alaoui', 'Bennani', 'Chraibi', 'El Idrissi', 'Fassi', 'Ghazali', 'Haddad', 'Jabri', 'Kettani'];
+  ['2BACL-1', '2BACL-2', '2BACL-3'].forEach((c, ci) => {
+    for (let n = 1; n <= 18; n++) {
+      el.data.push([c, n, noms[(n + ci) % noms.length] + ' ' + prenoms[(n * 7 + ci) % prenoms.length],
+        'T' + String(130000000 + ci * 1000 + n)]);
+    }
+  });
+  const pr = gas.ss.getSheetByName('Professeurs');
+  pr.data = [pr.data[0],
+    ['prof1234', 'M. Test (Français)', '2BACL-1, 2BACL-2', 'prof'],
+    ['prof5678', 'Mme Essai (Arabe)', '2BACL-3', 'prof'],
+    ['admin999', 'Direction', '*', 'admin']];
+}
+
+function call(gas, body) {
+  const out = gas.ctx.doPost({ postData: { contents: JSON.stringify(body) } });
+  return JSON.parse(out.getContent());
+}
+
+module.exports = { createGas, seed, call };

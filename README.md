@@ -1,1 +1,136 @@
-# Hodor
+# Hodor · حضور
+
+Aplicación web instalable (PWA) para **pasar lista y registrar ausencias y retrasos** en el
+**Lycée Al Baroudi (ثانوية البارودي)**, curso **2026-2027**.
+Prueba piloto en móviles Samsung (Android) con los grupos **2BACL-1, 2BACL-2 y 2BACL-3**; después, iPhone.
+
+- **Frontend**: PWA estática (HTML/CSS/JS sin frameworks), publicada con GitHub Pages.
+- **Backend**: Google Apps Script vinculado a una Google Sheet (`apps-script/Code.gs`).
+- **Datos de alumnos**: solo en la Google Sheet. **Nunca** se guardan en este repositorio.
+
+---
+
+## Puesta en marcha (unos 15 minutos)
+
+### 1. Crear la Google Sheet
+1. Entra en <https://sheets.google.com> con la cuenta del centro y crea una hoja en blanco.
+2. Ponle un nombre, por ejemplo **«Hodor – Absences 2026-2027»**.
+
+### 2. Pegar `Code.gs`
+1. En la hoja: **Extensiones › Apps Script**.
+2. Borra el contenido de `Código.gs` y pega todo el contenido de [`apps-script/Code.gs`](apps-script/Code.gs).
+3. (Opcional) En **Configuración del proyecto** (rueda dentada) marca «Mostrar el archivo de manifiesto
+   appsscript.json» y pega el contenido de [`apps-script/appsscript.json`](apps-script/appsscript.json)
+   (zona horaria `Africa/Casablanca`).
+4. Guarda (icono de disquete).
+
+### 3. Ejecutar `setup()`
+1. En el desplegable de funciones elige **`setup`** y pulsa **Ejecutar**.
+2. Acepta los permisos (Google avisará de que la app no está verificada: *Configuración avanzada › Ir a … (no seguro)*; es tu propio script).
+3. Se crean las pestañas con encabezados y ejemplos:
+
+| Pestaña | Columnas |
+|---|---|
+| **Élèves** | Classe · N° · Nom et prénom · Code Massar |
+| **Professeurs** | Code (secret) · Nom · Classes (separadas por comas, `*` = todas) · Rôle (`prof`/`admin`) |
+| **Absences** | Date (yyyy-mm-dd, texto) · Séance · Classe · N° · Nom et prénom · Code Massar · Statut (Absent/Retard/Tous présents) · Professeur · Enregistré le · ID envoi |
+| **Journal** | Registro técnico de cada envío (evita duplicados). No hace falta tocarla. |
+
+4. **Rellena las listas reales**:
+   - En **Élèves**, borra los ejemplos y pega las listas de 2BACL-1, 2BACL-2 y 2BACL-3 (exportadas de Massar).
+     El nombre de la clase debe escribirse siempre igual (p. ej. `2BACL-1`).
+   - En **Professeurs**, borra los ejemplos y crea una fila por profesor con un **código secreto propio**
+     (mínimo 4 caracteres; mejor 8 o más, por ejemplo `fr-7k2m9q`). Para la dirección: `*` y rol `admin`.
+5. Cada vez que cambies las listas, los profesores pulsan **Compte › Mettre à jour les listes** (o la app las actualiza sola al abrirse con conexión).
+
+### 4. Implementar como aplicación web
+1. En Apps Script: **Implementar › Nueva implementación**.
+2. Tipo (rueda dentada): **Aplicación web**.
+3. **Ejecutar como: Yo** · **Quién tiene acceso: Cualquier usuario**.
+4. Pulsa **Implementar** y copia la **URL de la aplicación web** (termina en `/exec`).
+
+> Si más adelante modificas `Code.gs`: **Implementar › Gestionar implementaciones › ✏️ › Versión: Nueva versión**.
+> Así la URL no cambia.
+
+### 5. Copiar la URL en `config.js`
+Edita [`config.js`](config.js) (se puede hacer desde la web de GitHub con el lápiz ✏️):
+
+```js
+API_URL: 'https://script.google.com/macros/s/AKfy..../exec',
+```
+
+### 6. Activar GitHub Pages
+1. En GitHub: **Settings › Pages**.
+2. **Source: Deploy from a branch** · **Branch: `main`** · carpeta **`/ (root)`** · **Save**.
+3. Al cabo de 1-2 minutos la app estará en `https://<usuario>.github.io/hodor/`.
+
+### 7. Instalar en los móviles
+- **Samsung / Android** (Chrome o Samsung Internet): abre la URL, pulsa **«Installer l'application»**
+  (o menú ⋮ › *Añadir a pantalla de inicio*).
+- **iPhone** (Safari): **Compartir** › **Añadir a pantalla de inicio**. La app muestra este aviso.
+
+---
+
+## Uso
+
+### Professeur — Appel
+1. Entra con su código (queda recordado en el móvil).
+2. Elige la clase. La **fecha** es hoy y la **sesión** se propone según la hora de Marruecos
+   (08:30-09:30 … 11:30-12:30, 14:30-15:30 … 17:30-18:30).
+3. Todos aparecen **Présents**. Un toque = **Absent** (rojo), otro = **Retard** (naranja), otro = Présent.
+   Los contadores se actualizan arriba.
+4. **Envoyer**. Sin ausencias se registra «Tous présents».
+5. Si la sesión ya tiene lista, se cargan las ausencias y el nuevo envío **sustituye** al anterior (no duplica).
+
+### Sin conexión
+- La app y las listas quedan guardadas en el móvil (service worker + almacenamiento local).
+- Sin red, el envío queda **en cola (IndexedDB)** y aparece **«En attente : N envois»**.
+  Se sincroniza solo al volver la conexión (también en segundo plano en Android) o con **Synchroniser**.
+- Cada envío lleva un **ID único**: aunque se reintente, nunca se duplica. Si un envío antiguo
+  llega después de una corrección más reciente, se ignora.
+
+### Suivi
+- Profesor: solo sus clases. Admin: todas.
+- Filtros: fechas (por defecto desde el día 1 del mes) y clase.
+- **Total por alumno** (ausencias y retrasos, de mayor a menor) y **detalle por sesión**.
+- **Exporter Excel**: CSV UTF-8 con BOM y `;` (se abre directamente en Excel) con el detalle por sesión
+  para pasarlo a Massar. **Exporter totaux**: un CSV con los totales por alumno.
+
+---
+
+## Seguridad y privacidad
+- El código del profesor se comprueba **en el servidor en cada petición**; un profesor solo puede
+  leer y escribir en sus clases.
+- Las escrituras usan `LockService` para evitar conflictos entre envíos simultáneos.
+- El repositorio solo contiene código. Los nombres y códigos Massar están únicamente en la Google Sheet.
+- Para revocar un acceso, borra o cambia el código en la pestaña **Professeurs**.
+
+## Estructura
+
+```
+index.html, css/, js/app.js   Interfaz (francés)
+js/queue.js                    Cola de envíos sin conexión (IndexedDB), compartida con el service worker
+sw.js                          Service worker (caché + sincronización en segundo plano)
+manifest.json, icons/          PWA instalable (iconos 192/512 px, maskable, apple-touch-icon)
+config.js                      URL del backend (API_URL)
+apps-script/Code.gs            Backend Google Apps Script (setup, login, session, submit, report)
+tests/                         Pruebas con datos simulados (no se usan en producción)
+```
+
+## Pruebas (con datos simulados)
+Requieren Node.js 18+ y Playwright:
+
+```bash
+node tests/backend.test.js   # 14 pruebas de Code.gs con una Google Sheet simulada
+node tests/e2e.test.js       # 14 etapas de extremo a extremo en un Galaxy S9+ emulado
+node tests/server.js 8080    # probar la app a mano en http://localhost:8080
+                             # códigos: prof1234, prof5678, admin999
+```
+
+La prueba E2E cubre: login, toques Absent/Retard/Présent, envío, recarga y corrección sin duplicados,
+«Tous présents», modo sin conexión (cola, app en caché, sincronización automática), servidor caído,
+Suivi con exportación CSV, permisos admin/profesor y manifest.
+
+## Actualizar la app
+Tras cambiar archivos del frontend, sube la versión de `CACHE` en `sw.js` (p. ej. `hodor-v1.0.1`)
+para que los móviles descarguen la nueva versión.

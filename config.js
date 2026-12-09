@@ -1,0 +1,12 @@
+/*
+ * Hodor · حضور — configuration
+ * Collez ici l'URL de l'application Web Apps Script (se termine par /exec).
+ * Voir README.md, étape 4.
+ */
+self.HODOR_CONFIG = {
+  API_URL: 'https://script.google.com/macros/s/VOTRE_ID_DE_DEPLOIEMENT/exec',
+  // Nom de l'établissement affiché sous le titre
+  SCHOOL_FR: 'Lycée Al Baroudi',
+  SCHOOL_AR: 'ثانوية البارودي',
+  YEAR: '2026-2027'
+};

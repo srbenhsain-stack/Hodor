@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a6399"/>
+      <stop offset="1" stop-color="#1f4e79"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- H stylisé -->
+  <rect x="128" y="112" width="64" height="288" rx="32" fill="#ffffff"/>
+  <rect x="320" y="112" width="64" height="288" rx="32" fill="#ffffff"/>
+  <!-- barre du H = coche de validation -->
+  <path d="M150 262 L222 330 L366 186" fill="none" stroke="#6fdc8c" stroke-width="48"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

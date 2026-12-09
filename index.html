@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hodor · حضور</title>
+  <meta name="description" content="Appel et absences — Lycée Al Baroudi (ثانوية البارودي)">
+  <meta name="theme-color" content="#1f4e79">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Hodor">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" width="40" height="40">
+      <div>
+        <div class="brand-title">Hodor · <span lang="ar">حضور</span></div>
+        <div class="brand-sub" lang="ar" dir="rtl">ثانوية البارودي</div>
+      </div>
+    </div>
+    <span id="netStatus" class="net" role="status">…</span>
+    <div id="pendingBar" class="bar bar-pending hidden" role="status">
+    <span>En attente : <b id="pendingCount">0</b> <span id="pendingWord">envois</span></span>
+    <button id="syncBtn" type="button" class="btn-small">Synchroniser</button>
+  </div>
+  </header>
+
+
+  <div id="installBar" class="bar bar-install hidden">
+    <span>Installez Hodor sur l'écran d'accueil.</span>
+    <button id="installBtn" type="button" class="btn-small btn-light">Installer l'application</button>
+  </div>
+
+  <div id="iosHint" class="bar bar-install hidden">
+    <span>Pour installer sur iPhone : touchez <b>Partager</b>
+      <svg class="ios-share" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l-4 4h3v8h2V7h3l-4-4zM5 10v10h14V10h-3v2h1v6H7v-6h1v-2H5z" fill="currentColor"/></svg>
+      puis <b>« Sur l'écran d'accueil »</b>.</span>
+    <button id="iosClose" type="button" class="btn-x" aria-label="Fermer">×</button>
+  </div>
+
+  <main>
+    <!-- Connexion -->
+    <section id="screenLogin" class="screen hidden">
+      <div class="card login-card">
+        <img src="icons/icon-512.png" alt="" class="login-logo" width="96" height="96">
+        <h1>Connexion</h1>
+        <p class="muted">Lycée Al Baroudi · <span id="yearLabel">2026-2027</span></p>
+        <form id="loginForm" autocomplete="on">
+          <label class="field">
+            <span>Code professeur</span>
+            <input id="codeInput" name="password" type="password" autocomplete="current-password"
+                   autocapitalize="off" spellcheck="false" required minlength="4">
+          </label>
+          <button id="loginBtn" type="submit" class="btn-primary btn-big">Entrer</button>
+        </form>
+        <p id="loginError" class="error" role="alert"></p>
+        <p id="configWarning" class="warning hidden">
+          Le serveur n'est pas encore configuré : renseignez <code>API_URL</code> dans <code>config.js</code> (voir README).
+        </p>
+      </div>
+    </section>
+
+    <!-- Appel -->
+    <section id="screenAppel" class="screen hidden">
+      <div class="selectors">
+        <label class="field field-wide">
+          <span>Classe</span>
+          <select id="selClasse"></select>
+        </label>
+        <label class="field">
+          <span>Date</span>
+          <input id="selDate" type="date">
+        </label>
+        <label class="field">
+          <span>Séance</span>
+          <select id="selSeance"></select>
+        </label>
+      </div>
+
+      <div id="sessionInfo" class="notice hidden"></div>
+
+      <div class="counters" id="counters">
+        <div class="counter c-present"><b id="cntPresent">0</b><span>Présents</span></div>
+        <div class="counter c-absent"><b id="cntAbsent">0</b><span>Absents</span></div>
+        <div class="counter c-retard"><b id="cntRetard">0</b><span>Retards</span></div>
+      </div>
+      <p class="hint">Touchez un élève : <span class="t-absent">Absent</span> → <span class="t-retard">Retard</span> → Présent</p>
+
+      <ul id="studentList" class="students"></ul>
+      <p id="emptyList" class="muted center hidden">Aucun élève dans cette classe.</p>
+
+      <div class="sendbar">
+        <button id="sendBtn" type="button" class="btn-send">Envoyer</button>
+      </div>
+    </section>
+
+    <!-- Suivi -->
+    <section id="screenSuivi" class="screen hidden">
+      <h2 class="screen-title">Suivi des absences</h2>
+      <div class="selectors">
+        <label class="field">
+          <span>Du</span>
+          <input id="fromDate" type="date">
+        </label>
+        <label class="field">
+          <span>Au</span>
+          <input id="toDate" type="date">
+        </label>
+        <label class="field field-wide">
+          <span>Classe</span>
+          <select id="repClasse"></select>
+        </label>
+      </div>
+      <button id="reportBtn" type="button" class="btn-primary btn-big">Afficher</button>
+      <p id="reportError" class="error" role="alert"></p>
+
+      <div id="reportOut" class="hidden">
+        <div class="summary">
+          <div class="counter c-absent"><b id="sumAbs">0</b><span>Absences</span></div>
+          <div class="counter c-retard"><b id="sumRet">0</b><span>Retards</span></div>
+          <div class="counter c-info"><b id="sumSess">0</b><span>Séances</span></div>
+        </div>
+        <div class="export-row">
+          <button id="exportBtn" type="button" class="btn-primary">Exporter Excel</button>
+          <button id="exportTotBtn" type="button" class="btn-outline">Exporter totaux</button>
+        </div>
+
+        <h3>Total par élève</h3>
+        <div class="table-wrap">
+          <table class="table" id="totTable">
+            <thead><tr><th>Élève</th><th>Classe</th><th class="num">Abs.</th><th class="num">Ret.</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="totEmpty" class="muted center hidden">Aucune absence ni retard sur la période.</p>
+
+        <h3>Détail par séance</h3>
+        <div id="sessList" class="sess-list"></div>
+      </div>
+    </section>
+
+    <!-- Compte -->
+    <section id="screenCompte" class="screen hidden">
+      <h2 class="screen-title">Compte</h2>
+      <div class="card">
+        <p class="big-name" id="profName">—</p>
+        <p class="muted" id="profRole"></p>
+        <p class="muted" id="profClasses"></p>
+        <button id="refreshBtn" type="button" class="btn-outline btn-block">Mettre à jour les listes</button>
+        <button id="installBtn2" type="button" class="btn-primary btn-block hidden">Installer l'application</button>
+        <button id="logoutBtn" type="button" class="btn-danger btn-block">Se déconnecter</button>
+      </div>
+      <div class="card">
+        <h3>Envois en attente</h3>
+        <div id="queueList"><p class="muted">Aucun envoi en attente.</p></div>
+      </div>
+      <p class="muted center small">Hodor · حضور — v<span id="appVersion"></span></p>
+    </section>
+  </main>
+
+  <nav id="tabbar" class="tabbar hidden" aria-label="Navigation">
+    <button type="button" data-tab="Appel" class="tab active">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2l-3.5-3.6L4 14.1 9 19 20 8l-1.4-1.4z" fill="currentColor"/></svg>
+      <span>Appel</span>
+    </button>
+    <button type="button" data-tab="Suivi" class="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16v2H4zM6 10h3v7H6zm5-5h3v12h-3zm5 8h3v4h-3z" fill="currentColor"/></svg>
+      <span>Suivi</span>
+    </button>
+    <button type="button" data-tab="Compte" class="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5z" fill="currentColor"/></svg>
+      <span>Compte</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="js/queue.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

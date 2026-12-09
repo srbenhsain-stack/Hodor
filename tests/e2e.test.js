@@ -1,0 +1,206 @@
+/*
+ * Test de bout en bout sur un Samsung Galaxy simulé (Playwright + Chromium).
+ *   node tests/e2e.test.js            (captures dans tests/screenshots/)
+ */
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { chromium, devices } = require('playwright');
+const { start } = require('./server');
+
+const PORT = 8091;
+const BASE = 'http://localhost:' + PORT + '/';
+const SHOTS = path.join(__dirname, 'screenshots');
+
+(async () => {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const { server, state } = await start(PORT);
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ ...devices['Galaxy S9+'], acceptDownloads: true, locale: 'fr-FR' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('dialog', d => d.accept());
+  const shot = name => page.screenshot({ path: path.join(SHOTS, name + '.png') });
+  const absRows = () => state.gas.ss.getSheetByName('Absences').data.slice(1);
+  let step = 0;
+  const ok = msg => console.log('✔', ++step, msg);
+
+  // --- Séance automatique ---
+  await page.goto(BASE);
+  const seances = await page.evaluate(() => [8 * 60, 9 * 60 + 45, 12 * 60 + 40, 13 * 60 + 30, 14 * 60 + 35, 19 * 60]
+    .map(m => self.Hodor.autoSeance(m)));
+  assert.deepStrictEqual(seances, ['08:30-09:30', '09:30-10:30', '11:30-12:30', '14:30-15:30', '14:30-15:30', '17:30-18:30']);
+  ok('séance proposée selon l\'heure');
+
+  // --- Connexion ---
+  await page.waitForSelector('#screenLogin:not(.hidden)');
+  await shot('01-connexion');
+  await page.fill('#codeInput', 'faux-code');
+  await page.click('#loginBtn');
+  await page.waitForFunction(() => document.getElementById('loginError').textContent.includes('incorrect'));
+  ok('code incorrect refusé');
+  await page.fill('#codeInput', 'prof1234');
+  await page.click('#loginBtn');
+  await page.waitForSelector('#screenAppel:not(.hidden)');
+  const classes = await page.$$eval('#selClasse option', o => o.map(x => x.value));
+  assert.deepStrictEqual(classes, ['2BACL-1', '2BACL-2']);
+  assert.strictEqual(await page.$$eval('.student', s => s.length), 18);
+  assert.strictEqual(await page.textContent('#cntPresent'), '18');
+  assert.ok(state.requests.every(r => r.contentType.startsWith('text/plain')), 'requêtes en text/plain');
+  ok('connexion, classes du professeur, tous présents par défaut, POST en text/plain');
+
+  // Séance fixe pour un test reproductible
+  await page.selectOption('#selSeance', '08:30-09:30');
+  await page.waitForTimeout(300);
+
+  // --- Appel : 1 toque = Absent, 2 = Retard, 3 = Présent ---
+  await page.click('.student[data-n="3"]');
+  await page.click('.student[data-n="5"]');
+  await page.click('.student[data-n="5"]');
+  await page.click('.student[data-n="8"]');
+  await page.click('.student[data-n="8"]');
+  await page.click('.student[data-n="8"]');
+  assert.strictEqual(await page.textContent('#cntAbsent'), '1');
+  assert.strictEqual(await page.textContent('#cntRetard'), '1');
+  assert.strictEqual(await page.textContent('#cntPresent'), '16');
+  assert.ok(await page.$eval('.student[data-n="3"]', b => b.classList.contains('absent')));
+  assert.ok(await page.$eval('.student[data-n="5"]', b => b.classList.contains('retard')));
+  await shot('02-appel');
+  ok('toques : Absent → Retard → Présent, compteurs');
+
+  await page.click('#sendBtn');
+  await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Envoyé'));
+  let rows = absRows();
+  assert.deepStrictEqual(rows.map(r => [r[2], r[1], r[3], r[6]]),
+    [['2BACL-1', '08:30-09:30', 3, 'Absent'], ['2BACL-1', '08:30-09:30', 5, 'Retard']]);
+  await shot('03-envoye');
+  ok('envoi enregistré dans la feuille Absences');
+
+  // --- Recharger : l'appel existant est chargé ; correction = remplacement ---
+  await page.reload();
+  await page.waitForSelector('#screenAppel:not(.hidden)');
+  await page.selectOption('#selSeance', '08:30-09:30');
+  await page.waitForFunction(() => document.getElementById('sessionInfo').textContent.includes('déjà enregistré'));
+  assert.ok(await page.$eval('.student[data-n="3"]', b => b.classList.contains('absent')));
+  await page.click('.student[data-n="3"]'); // → Retard
+  await page.click('.student[data-n="3"]'); // → Présent
+  await page.click('.student[data-n="10"]'); // → Absent
+  await page.click('#sendBtn');
+  await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Envoyé'));
+  rows = absRows();
+  assert.deepStrictEqual(rows.map(r => [r[3], r[6]]), [[5, 'Retard'], [10, 'Absent']]);
+  ok('appel existant rechargé ; correction sans doublon');
+
+  // --- Tous présents ---
+  await page.selectOption('#selSeance', '09:30-10:30');
+  await page.waitForTimeout(400);
+  assert.match(await page.textContent('#sendBtn'), /Tous présents/);
+  await page.click('#sendBtn');
+  await page.waitForFunction(() => document.getElementById('toast').textContent.includes('Tous présents'));
+  assert.ok(absRows().some(r => r[1] === '09:30-10:30' && r[6] === 'Tous présents'));
+  ok('aucune absence => « Tous présents »');
+
+  // --- Hors ligne : file d'attente + application en cache ---
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // la page est maintenant contrôlée par le service worker
+  await page.waitForSelector('#screenAppel:not(.hidden)');
+  await context.setOffline(true);
+  await page.waitForFunction(() => document.getElementById('netStatus').textContent === 'Hors ligne');
+  await page.selectOption('#selClasse', '2BACL-2');
+  await page.selectOption('#selSeance', '10:30-11:30');
+  await page.waitForTimeout(300);
+  await page.click('.student[data-n="1"]');
+  await page.click('.student[data-n="2"]');
+  await page.click('#sendBtn');
+  await page.waitForFunction(() => !document.getElementById('pendingBar').classList.contains('hidden'));
+  assert.match(await page.textContent('#pendingBar'), /En attente : 1 envoi/);
+  await shot('04-hors-ligne');
+  // Deuxième séance hors ligne
+  await page.selectOption('#selSeance', '11:30-12:30');
+  await page.waitForTimeout(300);
+  await page.click('.student[data-n="4"]');
+  await page.click('.student[data-n="4"]');
+  await page.click('#sendBtn');
+  await page.waitForFunction(() => document.getElementById('pendingCount').textContent === '2');
+  // Correction hors ligne de la même séance : remplace dans la file (toujours 2)
+  await page.click('.student[data-n="6"]');
+  await page.click('#sendBtn');
+  await page.waitForTimeout(400);
+  assert.strictEqual(await page.textContent('#pendingCount'), '2');
+  ok('hors ligne : envois en file (IndexedDB), « En attente : N envois »');
+
+  await page.reload(); // l'application s'ouvre sans réseau grâce au cache
+  await page.waitForSelector('#screenAppel:not(.hidden)');
+  assert.strictEqual(await page.$$eval('.student', s => s.length) > 0, true);
+  assert.strictEqual(await page.textContent('#pendingCount'), '2');
+  ok('application ouverte hors ligne (service worker) avec listes en mémoire');
+
+  const before = state.requests.length;
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.getElementById('pendingBar').classList.contains('hidden'), null, { timeout: 15000 });
+  rows = absRows().filter(r => r[2] === '2BACL-2');
+  assert.deepStrictEqual(rows.map(r => [r[1], r[3], r[6]]).sort(),
+    [['10:30-11:30', 1, 'Absent'], ['10:30-11:30', 2, 'Absent'], ['11:30-12:30', 4, 'Retard'], ['11:30-12:30', 6, 'Absent']]);
+  assert.ok(state.requests.length > before);
+  ok('retour du réseau : synchronisation automatique, sans doublon');
+
+  // --- Serveur en panne : l'envoi reste en file ---
+  state.down = true;
+  await page.selectOption('#selClasse', '2BACL-1');
+  await page.selectOption('#selSeance', '14:30-15:30');
+  await page.waitForTimeout(300);
+  await page.click('.student[data-n="2"]');
+  await page.click('#sendBtn');
+  await page.waitForFunction(() => document.getElementById('pendingCount').textContent === '1');
+  state.down = false;
+  await page.click('#syncBtn');
+  await page.waitForFunction(() => document.getElementById('pendingBar').classList.contains('hidden'));
+  assert.ok(absRows().some(r => r[1] === '14:30-15:30' && r[3] === 2));
+  ok('serveur injoignable : envoi conservé puis synchronisé');
+
+  // --- Suivi ---
+  await page.click('.tab[data-tab="Suivi"]');
+  assert.strictEqual(await page.inputValue('#fromDate'), await page.evaluate(() => {
+    const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date());
+    return p.slice(0, 8) + '01';
+  }));
+  await page.click('#reportBtn');
+  await page.waitForSelector('#reportOut:not(.hidden)');
+  const tot = await page.$$eval('#totTable tbody tr', trs => trs.map(t => [...t.children].map(c => c.textContent)));
+  assert.ok(tot.length >= 5);
+  for (let i = 1; i < tot.length; i++) assert.ok(Number(tot[i - 1][2]) >= Number(tot[i][2]), 'tri décroissant');
+  assert.strictEqual(await page.textContent('#sumAbs'), '5');
+  assert.strictEqual(await page.textContent('#sumRet'), '2');
+  await shot('05-suivi');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#exportBtn')]);
+  const csv = fs.readFileSync(await dl.path(), 'utf8');
+  assert.ok(csv.startsWith('﻿'), 'BOM UTF-8');
+  assert.ok(csv.split('\r\n')[0].includes('Date;Séance;Classe;N°;Nom et prénom;Code Massar;Statut;Professeur'));
+  assert.strictEqual(csv.trim().split('\r\n').length, 1 + 7);
+  assert.match(dl.suggestedFilename(), /^hodor_absences_toutes_\d{4}-\d{2}-01_\d{4}-\d{2}-\d{2}\.csv$/);
+  ok('suivi : totaux triés, détail, export CSV (BOM, « ; »)');
+
+  // --- Admin voit toutes les classes ---
+  await page.click('.tab[data-tab="Compte"]');
+  await shot('06-compte');
+  await page.click('#logoutBtn');
+  await page.waitForSelector('#screenLogin:not(.hidden)');
+  await page.fill('#codeInput', 'admin999');
+  await page.click('#loginBtn');
+  await page.waitForSelector('#screenAppel:not(.hidden)');
+  assert.deepStrictEqual(await page.$$eval('#selClasse option', o => o.map(x => x.value)), ['2BACL-1', '2BACL-2', '2BACL-3']);
+  ok('admin : toutes les classes');
+
+  // --- Manifest / installabilité ---
+  const manifest = await (await page.request.get(BASE + 'manifest.json')).json();
+  assert.strictEqual(manifest.display, 'standalone');
+  assert.ok(manifest.icons.some(i => i.sizes === '512x512') && manifest.icons.some(i => i.sizes === '192x192'));
+  ok('manifest valide (icônes 192/512, standalone)');
+
+  assert.deepStrictEqual(errors, [], 'aucune erreur JavaScript');
+  await browser.close();
+  server.close();
+  console.log(`\n${step} étapes E2E OK — captures dans tests/screenshots/`);
+})().catch(e => { console.error('✘', e); process.exit(1); });

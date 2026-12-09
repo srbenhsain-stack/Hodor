@@ -1,0 +1,378 @@
+/**
+ * Hodor · حضور — Backend Google Apps Script
+ * Lycée Al Baroudi (ثانوية البارودي) — 2026-2027
+ *
+ * API : doPost reçoit un JSON {action, code, ...} envoyé en text/plain.
+ * Actions : login, session, submit, report.
+ * Le code du professeur est vérifié sur le serveur à CHAQUE requête.
+ */
+
+var TZ = 'Africa/Casablanca';
+var VERSION = '1.0.0';
+
+var SHEET_ELEVES = 'Élèves';
+var SHEET_PROFS = 'Professeurs';
+var SHEET_ABS = 'Absences';
+var SHEET_JOURNAL = 'Journal';
+
+var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
+var HEAD_PROFS = ['Code (secret)', 'Nom', 'Classes', 'Rôle'];
+var HEAD_ABS = ['Date', 'Séance', 'Classe', 'N°', 'Nom et prénom', 'Code Massar',
+                'Statut', 'Professeur', 'Enregistré le', 'ID envoi'];
+var HEAD_JOURNAL = ['ID envoi', 'Reçu le', 'Date', 'Séance', 'Classe', 'Professeur',
+                    'Lignes', 'Créé (client, ms)'];
+
+var SEANCES = ['08:30-09:30', '09:30-10:30', '10:30-11:30', '11:30-12:30',
+               '14:30-15:30', '15:30-16:30', '16:30-17:30', '17:30-18:30'];
+
+var STATUTS = ['Absent', 'Retard'];
+var TOUS_PRESENTS = 'Tous présents';
+
+/* ------------------------------------------------------------------ */
+/* Points d'entrée                                                     */
+/* ------------------------------------------------------------------ */
+
+function doGet() {
+  return json_({ ok: true, app: 'Hodor', version: VERSION });
+}
+
+function doPost(e) {
+  var req;
+  try {
+    req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+  } catch (err) {
+    return json_({ ok: false, error: 'Requête invalide.' });
+  }
+  try {
+    var prof = auth_(req.code);
+    if (!prof) {
+      Utilities.sleep(800); // ralentit les essais de codes au hasard
+      return json_({ ok: false, auth: false, error: 'Code incorrect.' });
+    }
+    switch (req.action) {
+      case 'login':   return json_(login_(prof));
+      case 'session': return json_(getSession_(prof, req));
+      case 'submit':  return json_(submit_(prof, req));
+      case 'report':  return json_(report_(prof, req));
+      default:        return json_({ ok: false, error: 'Action inconnue.' });
+    }
+  } catch (err) {
+    return json_({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Actions                                                             */
+/* ------------------------------------------------------------------ */
+
+function login_(prof) {
+  var all = readStudents_();
+  var allowed = allowedClasses_(prof, all);
+  var classes = allowed.map(function (c) {
+    return { name: c, students: all.byClass[c] || [] };
+  });
+  return {
+    ok: true,
+    prof: { name: prof.name, role: prof.role },
+    classes: classes,
+    seances: SEANCES,
+    today: today_()
+  };
+}
+
+function getSession_(prof, req) {
+  var date = checkDate_(req.date);
+  var seance = checkSeance_(req.seance);
+  var classe = checkClasse_(prof, req.classe);
+
+  var rows = readAbsences_();
+  var records = [], info = null;
+  rows.forEach(function (r) {
+    if (r.date === date && r.seance === seance && r.classe === classe) {
+      info = { prof: r.prof, savedAt: r.savedAt };
+      if (r.statut !== TOUS_PRESENTS && r.n !== '') {
+        records.push({ n: r.n, statut: r.statut });
+      }
+    }
+  });
+  return { ok: true, exists: !!info, info: info, records: records };
+}
+
+function submit_(prof, req) {
+  var date = checkDate_(req.date);
+  var seance = checkSeance_(req.seance);
+  var classe = checkClasse_(prof, req.classe);
+  var id = String(req.id || '').trim();
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) throw new Error('ID d\'envoi invalide.');
+  var createdAt = Number(req.createdAt) || Date.now();
+  var records = Array.isArray(req.records) ? req.records : [];
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var journal = sheet_(ss, SHEET_JOURNAL, HEAD_JOURNAL);
+    var jRows = dataRows_(journal, HEAD_JOURNAL.length);
+    var key = date + '|' + seance + '|' + classe;
+
+    // 1. Envoi déjà reçu ? (réseau coupé après l'écriture, nouvel essai…)
+    for (var i = 0; i < jRows.length; i++) {
+      if (String(jRows[i][0]) === id) return { ok: true, duplicate: true };
+    }
+    // 2. Un envoi plus récent existe déjà pour cette séance ? (file hors ligne ancienne)
+    for (var j = 0; j < jRows.length; j++) {
+      var jk = cellDate_(jRows[j][2]) + '|' + String(jRows[j][3]) + '|' + String(jRows[j][4]);
+      if (jk === key && Number(jRows[j][7]) > createdAt) {
+        return { ok: true, stale: true };
+      }
+    }
+
+    // 3. Construire les lignes à partir de la liste officielle (serveur)
+    var students = readStudents_().byClass[classe] || [];
+    var byN = {};
+    students.forEach(function (s) { byN[String(s.n)] = s; });
+    var now = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss');
+    var seen = {};
+    var newRows = [];
+    records.forEach(function (rec) {
+      var n = String(rec && rec.n);
+      var st = String(rec && rec.statut);
+      if (STATUTS.indexOf(st) < 0) throw new Error('Statut invalide : ' + st);
+      var s = byN[n];
+      if (!s) throw new Error('Élève N° ' + n + ' introuvable en ' + classe + '.');
+      if (seen[n]) return;
+      seen[n] = true;
+      newRows.push([date, seance, classe, s.n, s.name, s.massar, st, prof.name, now, id]);
+    });
+    newRows.sort(function (a, b) { return a[3] - b[3]; });
+    if (newRows.length === 0) {
+      newRows.push([date, seance, classe, '', '', '', TOUS_PRESENTS, prof.name, now, id]);
+    }
+
+    // 4. Remplacer (pas dupliquer) les lignes existantes de cette séance
+    var abs = sheet_(ss, SHEET_ABS, HEAD_ABS);
+    var replaced = deleteSessionRows_(abs, date, seance, classe);
+
+    var start = abs.getLastRow() + 1;
+    var range = abs.getRange(start, 1, newRows.length, HEAD_ABS.length);
+    range.setNumberFormat('@'); // garder la date en texte yyyy-mm-dd
+    range.setValues(newRows);
+
+    journal.appendRow([id, now, date, seance, classe, prof.name, newRows.length, createdAt]);
+    journal.getRange(journal.getLastRow(), 3, 1, 3).setNumberFormat('@');
+
+    var nAbs = newRows.filter(function (r) { return r[6] === 'Absent'; }).length;
+    var nRet = newRows.filter(function (r) { return r[6] === 'Retard'; }).length;
+    return { ok: true, saved: true, replaced: replaced, absents: nAbs, retards: nRet, savedAt: now };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function report_(prof, req) {
+  var from = checkDate_(req.from);
+  var to = checkDate_(req.to);
+  var allowed = allowedClasses_(prof, readStudents_());
+  var wanted = req.classe ? [checkClasse_(prof, req.classe)] : allowed;
+  var set = {};
+  wanted.forEach(function (c) { set[c] = true; });
+
+  var rows = readAbsences_().filter(function (r) {
+    return set[r.classe] && r.date >= from && r.date <= to;
+  });
+  return {
+    ok: true,
+    from: from, to: to,
+    rows: rows.map(function (r) {
+      return { date: r.date, seance: r.seance, classe: r.classe, n: r.n, name: r.name,
+               massar: r.massar, statut: r.statut, prof: r.prof, savedAt: r.savedAt };
+    })
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Lecture des feuilles                                                */
+/* ------------------------------------------------------------------ */
+
+function auth_(code) {
+  code = String(code == null ? '' : code).trim();
+  if (code.length < 4) return null;
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_PROFS);
+  if (!sh) throw new Error('Feuille « ' + SHEET_PROFS + ' » absente : exécutez setup().');
+  var rows = dataRows_(sh, HEAD_PROFS.length);
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === code) {
+      var classes = String(rows[i][2] || '').split(',')
+        .map(function (c) { return c.trim(); })
+        .filter(function (c) { return c; });
+      var role = String(rows[i][3] || 'prof').trim().toLowerCase() === 'admin' ? 'admin' : 'prof';
+      return { name: String(rows[i][1] || 'Professeur').trim(), classes: classes, role: role };
+    }
+  }
+  return null;
+}
+
+function readStudents_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ELEVES);
+  var out = { order: [], byClass: {} };
+  if (!sh) return out;
+  dataRows_(sh, HEAD_ELEVES.length).forEach(function (r) {
+    var c = String(r[0]).trim();
+    var n = Number(r[1]);
+    if (!c || !n) return;
+    if (!out.byClass[c]) { out.byClass[c] = []; out.order.push(c); }
+    out.byClass[c].push({ n: n, name: String(r[2]).trim(), massar: String(r[3]).trim() });
+  });
+  out.order.forEach(function (c) {
+    out.byClass[c].sort(function (a, b) { return a.n - b.n; });
+  });
+  return out;
+}
+
+function allowedClasses_(prof, students) {
+  if (prof.role === 'admin' || prof.classes.indexOf('*') >= 0) return students.order.slice();
+  return prof.classes.filter(function (c) { return students.byClass[c]; });
+}
+
+function readAbsences_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ABS);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_ABS.length).map(function (r) {
+    return {
+      date: cellDate_(r[0]), seance: String(r[1]).trim(), classe: String(r[2]).trim(),
+      n: r[3] === '' ? '' : Number(r[3]), name: String(r[4]), massar: String(r[5]),
+      statut: String(r[6]).trim(), prof: String(r[7]),
+      savedAt: isDate_(r[8]) ? Utilities.formatDate(r[8], TZ, 'yyyy-MM-dd HH:mm:ss') : String(r[8]),
+      id: String(r[9])
+    };
+  }).filter(function (r) { return r.date && r.classe; });
+}
+
+/** Supprime les lignes d'une séance (par blocs contigus, du bas vers le haut). */
+function deleteSessionRows_(sh, date, seance, classe) {
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var vals = sh.getRange(2, 1, last - 1, 3).getValues();
+  var idx = [];
+  for (var i = 0; i < vals.length; i++) {
+    if (cellDate_(vals[i][0]) === date && String(vals[i][1]).trim() === seance &&
+        String(vals[i][2]).trim() === classe) idx.push(i + 2);
+  }
+  for (var k = idx.length - 1; k >= 0;) {
+    var end = idx[k], startRow = end;
+    while (k > 0 && idx[k - 1] === startRow - 1) { k--; startRow--; }
+    sh.deleteRows(startRow, end - startRow + 1);
+    k--;
+  }
+  return idx.length;
+}
+
+/* ------------------------------------------------------------------ */
+/* Outils                                                              */
+/* ------------------------------------------------------------------ */
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function today_() {
+  return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+}
+
+function cellDate_(v) {
+  if (isDate_(v)) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  return String(v == null ? '' : v).trim();
+}
+
+function isDate_(v) {
+  return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime());
+}
+
+function dataRows_(sh, width) {
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, width).getValues();
+}
+
+function sheet_(ss, name, headers) {
+  var sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function checkDate_(d) {
+  d = String(d || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Date invalide (yyyy-mm-dd).');
+  return d;
+}
+
+function checkSeance_(s) {
+  s = String(s || '').trim();
+  if (SEANCES.indexOf(s) < 0) throw new Error('Séance invalide.');
+  return s;
+}
+
+function checkClasse_(prof, c) {
+  c = String(c || '').trim();
+  if (allowedClasses_(prof, readStudents_()).indexOf(c) < 0) {
+    throw new Error('Classe non autorisée : ' + c);
+  }
+  return c;
+}
+
+/* ------------------------------------------------------------------ */
+/* Installation : exécuter setup() une fois depuis l'éditeur           */
+/* ------------------------------------------------------------------ */
+
+function setup() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone(TZ);
+
+  var eleves = sheet_(ss, SHEET_ELEVES, HEAD_ELEVES);
+  if (eleves.getLastRow() < 2) {
+    var ex = [];
+    ['2BACL-1', '2BACL-2', '2BACL-3'].forEach(function (c, ci) {
+      for (var n = 1; n <= 3; n++) {
+        ex.push([c, n, 'Élève exemple ' + (ci + 1) + '-' + n, 'X00000000' + (ci * 3 + n)]);
+      }
+    });
+    eleves.getRange(2, 1, ex.length, 4).setNumberFormat('@').setValues(ex);
+    eleves.getRange(2, 2, ex.length, 1).setNumberFormat('0');
+  }
+
+  var profs = sheet_(ss, SHEET_PROFS, HEAD_PROFS);
+  if (profs.getLastRow() < 2) {
+    profs.getRange(2, 1, 2, 4).setNumberFormat('@').setValues([
+      ['prof-2026-a7k3', 'Prof. Exemple', '2BACL-1, 2BACL-2, 2BACL-3', 'prof'],
+      ['admin-2026-q9z5', 'Direction', '*', 'admin']
+    ]);
+  }
+
+  var abs = sheet_(ss, SHEET_ABS, HEAD_ABS);
+  abs.getRange('A:C').setNumberFormat('@');
+  abs.getRange('I:J').setNumberFormat('@');
+
+  var journal = sheet_(ss, SHEET_JOURNAL, HEAD_JOURNAL);
+  journal.getRange('A:E').setNumberFormat('@');
+
+  [eleves, profs, abs, journal].forEach(function (sh) {
+    var w = sh.getLastColumn();
+    sh.getRange(1, 1, 1, w).setFontWeight('bold').setBackground('#1f4e79').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.autoResizeColumns(1, w);
+  });
+
+  var def = ss.getSheetByName('Feuille 1') || ss.getSheetByName('Sheet1') || ss.getSheetByName('Hoja 1');
+  if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Hodor')
+    .addItem('Configurer les feuilles (setup)', 'setup')
+    .addToUi();
+}
