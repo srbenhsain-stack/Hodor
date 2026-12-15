@@ -110,7 +110,7 @@ function submit_(prof, req) {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = ss_();
     var journal = sheet_(ss, SHEET_JOURNAL, HEAD_JOURNAL);
     var jRows = dataRows_(journal, HEAD_JOURNAL.length);
     var key = date + '|' + seance + '|' + classe;
@@ -197,7 +197,8 @@ function report_(prof, req) {
 function auth_(code) {
   code = String(code == null ? '' : code).trim();
   if (code.length < 4) return null;
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_PROFS);
+  var ss = ss_();
+  var sh = ss && ss.getSheetByName(SHEET_PROFS);
   if (!sh) throw new Error('Feuille « ' + SHEET_PROFS + ' » absente : exécutez setup().');
   var rows = dataRows_(sh, HEAD_PROFS.length);
   for (var i = 0; i < rows.length; i++) {
@@ -213,7 +214,8 @@ function auth_(code) {
 }
 
 function readStudents_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ELEVES);
+  var ss = ss_();
+  var sh = ss && ss.getSheetByName(SHEET_ELEVES);
   var out = { order: [], byClass: {} };
   if (!sh) return out;
   dataRows_(sh, HEAD_ELEVES.length).forEach(function (r) {
@@ -235,7 +237,8 @@ function allowedClasses_(prof, students) {
 }
 
 function readAbsences_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ABS);
+  var ss = ss_();
+  var sh = ss && ss.getSheetByName(SHEET_ABS);
   if (!sh) return [];
   return dataRows_(sh, HEAD_ABS.length).map(function (r) {
     return {
@@ -330,7 +333,12 @@ function checkClasse_(prof, c) {
 /* ------------------------------------------------------------------ */
 
 function setup() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = ss_();
+  if (!ss) {
+    // Projet Apps Script autonome (non lié à une feuille) : on crée la feuille dans Drive.
+    ss = SpreadsheetApp.create('Hodor – Absences 2026-2027');
+    PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
+  }
   ss.setSpreadsheetTimeZone(TZ);
 
   var eleves = sheet_(ss, SHEET_ELEVES, HEAD_ELEVES);
@@ -369,6 +377,20 @@ function setup() {
 
   var def = ss.getSheetByName('Feuille 1') || ss.getSheetByName('Sheet1') || ss.getSheetByName('Hoja 1');
   if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
+
+  Logger.log('Feuille Hodor prête : ' + ss.getUrl());
+}
+
+/**
+ * Feuille de calcul utilisée : celle à laquelle le script est lié,
+ * ou, pour un projet autonome, celle créée par setup() (ID mémorisé).
+ */
+function ss_() {
+  var active = null;
+  try { active = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { active = null; }
+  if (active) return active;
+  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  return id ? SpreadsheetApp.openById(id) : null;
 }
 
 function onOpen() {

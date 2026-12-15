@@ -61,6 +61,8 @@ class Spreadsheet {
   getSheets() { return this.sheets; }
   deleteSheet(s) { this.sheets = this.sheets.filter(x => x !== s); }
   setSpreadsheetTimeZone() {}
+  getId() { return 'SS-ID-1'; }
+  getUrl() { return 'https://docs.google.com/spreadsheets/d/SS-ID-1'; }
 }
 
 function formatDate(d, tz, fmt) {
@@ -73,11 +75,23 @@ function formatDate(d, tz, fmt) {
     .replace('HH', String(Number(p.hour) % 24).padStart(2, '0')).replace('mm', p.minute).replace('ss', p.second);
 }
 
-function createGas() {
-  const ss = new Spreadsheet();
+function createGas(opts) {
+  opts = opts || {};
+  let ss = opts.standalone ? null : new Spreadsheet();
   let locked = false;
+  const props = {};
   const ctx = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss, getUi: () => noopChain() },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => (opts.standalone ? null : ss),
+      create: () => { ss = new Spreadsheet(); ss.insertSheet('Hoja 1'); return ss; },
+      openById: () => ss,
+      getUi: () => noopChain()
+    },
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: k => (k in props ? props[k] : null),
+      setProperty: (k, v) => { props[k] = v; }
+    }) },
+    Logger: { log() {} },
     LockService: { getScriptLock: () => ({
       waitLock() { if (locked) throw new Error('lock busy'); locked = true; },
       releaseLock() { locked = false; }
@@ -92,7 +106,7 @@ function createGas() {
   vm.createContext(ctx);
   const code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
   vm.runInContext(code, ctx, { filename: 'Code.gs' });
-  return { ctx, ss };
+  return { ctx, get ss() { return ss; } };
 }
 
 /** Remplace les exemples de setup() par des données simulées plus complètes. */

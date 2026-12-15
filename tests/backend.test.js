@@ -126,4 +126,16 @@ test('dates stockées comme objets Date (saisie manuelle) toujours reconnues', (
   assert.strictEqual(r.rows[0].date, '2026-12-02');
 });
 
+test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
+  const g = createGas({ standalone: true });
+  seed(g);
+  assert.deepStrictEqual(g.ss.getSheets().map(s => s.name), ['Élèves', 'Professeurs', 'Absences', 'Journal']);
+  const r = call(g, { action: 'login', code: 'prof1234' });
+  assert.ok(r.ok);
+  assert.strictEqual(r.classes.length, 2);
+  const s = call(g, { action: 'submit', code: 'prof1234', id: 'id-sa-000001', date: '2026-12-15',
+    seance: '08:30-09:30', classe: '2BACL-1', records: [{ n: 2, statut: 'Absent' }] });
+  assert.ok(s.ok);
+});
+
 console.log(`\n${n} tests backend OK`);

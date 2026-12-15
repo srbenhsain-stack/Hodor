@@ -24,6 +24,10 @@ Prueba piloto en móviles Samsung (Android) con los grupos **2BACL-1, 2BACL-2 y 
    (zona horaria `Africa/Casablanca`).
 4. Guarda (icono de disquete).
 
+> Si creaste el proyecto directamente en script.google.com (sin vincularlo a una hoja), no pasa nada:
+> `setup()` crea automáticamente la hoja «Hodor – Absences 2026-2027» en tu Google Drive y muestra su
+> enlace en el registro de ejecución.
+
 ### 3. Ejecutar `setup()`
 1. En el desplegable de funciones elige **`setup`** y pulsa **Ejecutar**.
 2. Acepta los permisos (Google avisará de que la app no está verificada: *Configuración avanzada › Ir a … (no seguro)*; es tu propio script).
