@@ -4,7 +4,7 @@
  * Voir README.md, étape 4.
  */
 self.HODOR_CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/VOTRE_ID_DE_DEPLOIEMENT/exec',
+  API_URL: 'https://script.google.com/macros/s/AKfycbz6OQliHximHqCIQEMLjplcKuCvqrc5u0vLjw4yn3Z6h0LWZbZvRzp1NYaLRCC45aMO/exec',
   // Nom de l'établissement affiché sous le titre
   SCHOOL_FR: 'Lycée Al Baroudi',
   SCHOOL_AR: 'ثانوية البارودي',
