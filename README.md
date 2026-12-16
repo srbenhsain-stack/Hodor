@@ -36,15 +36,15 @@ Prueba piloto en móviles Samsung (Android) con los grupos **2BACL-1, 2BACL-2 y 
 | Pestaña | Columnas |
 |---|---|
 | **Élèves** | Classe · N° · Nom et prénom · Code Massar |
-| **Professeurs** | Code (secret) · Nom · Classes (separadas por comas, `*` = todas) · Rôle (`prof`/`admin`) |
-| **Absences** | Date (yyyy-mm-dd, texto) · Séance · Classe · N° · Nom et prénom · Code Massar · Statut (Absent/Retard/Tous présents) · Professeur · Enregistré le · ID envoi |
+| **Professeurs** | Code (secret) · Nom · Matière · Classes (separadas por comas, `*` = todas) · Rôle (`prof`/`admin`) · Code personnel (lo rellena la app) |
+| **Absences** | Date (yyyy-mm-dd, texto) · Séance · Classe · N° · Nom et prénom · Code Massar · Statut (Absent/Retard/Tous présents) · Professeur · Enregistré le · ID envoi · Matière |
 | **Journal** | Registro técnico de cada envío (evita duplicados). No hace falta tocarla. |
 
 4. **Rellena las listas reales**:
    - En **Élèves**, borra los ejemplos y pega las listas de 2BACL-1, 2BACL-2 y 2BACL-3 (exportadas de Massar).
      El nombre de la clase debe escribirse siempre igual (p. ej. `2BACL-1`).
-   - En **Professeurs**, borra los ejemplos y crea una fila por profesor con un **código secreto propio**
-     (mínimo 4 caracteres; mejor 8 o más, por ejemplo `fr-7k2m9q`). Para la dirección: `*` y rol `admin`.
+   - Los **profesores se gestionan desde la app** (ver «Direction» más abajo). Basta con entrar con el
+     código de ejemplo de la dirección (`admin-2026-q9z5`), que obliga a cambiarlo en la primera conexión.
 5. Cada vez que cambies las listas, los profesores pulsan **Compte › Mettre à jour les listes** (o la app las actualiza sola al abrirse con conexión).
 
 ### 4. Implementar como aplicación web
@@ -86,6 +86,22 @@ API_URL: 'https://script.google.com/macros/s/AKfy..../exec',
 4. **Envoyer**. Sin ausencias se registra «Tous présents».
 5. Si la sesión ya tiene lista, se cargan las ausencias y el nuevo envío **sustituye** al anterior (no duplica).
 
+### Códigos de acceso
+- Cada profesor recibe un **código provisoire** (por ejemplo `mbenali@2027`: 1.ª letra del nombre + apellido + @año).
+- En su **primera conexión la app le obliga a elegir un código personal** (6 caracteres mínimo).
+  También puede cambiarlo cuando quiera en **Compte › Changer mon code**.
+- Los códigos no distinguen mayúsculas de minúsculas.
+
+### Direction (rol `admin`)
+En **Compte › Professeurs** la dirección puede:
+- **añadir** un profesor (nombre, **matière**, clases, código provisional; el botón «Proposer» genera `mbenali@2027`);
+- **modificar** su nombre, materia o clases;
+- **restablecer** su código si lo olvida (nuevo código provisional, que tendrá que cambiar);
+- **eliminarlo** (su código deja de funcionar; sus ausencias registradas se conservan).
+
+La app nunca muestra los códigos personales. La matière de cada profesor se guarda con cada ausencia
+y aparece en Suivi y en la exportación Excel.
+
 ### Sin conexión
 - La app y las listas quedan guardadas en el móvil (service worker + almacenamiento local).
 - Sin red, el envío queda **en cola (IndexedDB)** y aparece **«En attente : N envois»**.
@@ -125,8 +141,8 @@ tests/                         Pruebas con datos simulados (no se usan en produc
 Requieren Node.js 18+ y Playwright:
 
 ```bash
-node tests/backend.test.js   # 14 pruebas de Code.gs con una Google Sheet simulada
-node tests/e2e.test.js       # 14 etapas de extremo a extremo en un Galaxy S9+ emulado
+node tests/backend.test.js   # 21 pruebas de Code.gs con una Google Sheet simulada
+node tests/e2e.test.js       # 16 etapas de extremo a extremo en un Galaxy S9+ emulado
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```

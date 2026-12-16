@@ -90,7 +90,8 @@ test('session : recharge les absences existantes', () => {
     seance: '08:30-09:30', classe: '2BACL-1' });
   assert.ok(r.exists);
   assert.deepStrictEqual(r.records, [{ n: 3, statut: 'Absent' }]);
-  assert.strictEqual(r.info.prof, 'M. Test (Français)');
+  assert.strictEqual(r.info.prof, 'M. Test');
+  assert.strictEqual(r.info.matiere, 'Français');
 });
 
 test('statut ou élève invalide refusé', () => {
@@ -124,6 +125,91 @@ test('dates stockées comme objets Date (saisie manuelle) toujours reconnues', (
   const r = call(gas, { action: 'report', code: 'prof1234', from: '2026-12-02', to: '2026-12-02' });
   assert.strictEqual(r.rows.length, 1);
   assert.strictEqual(r.rows[0].date, '2026-12-02');
+});
+
+test('code insensible aux majuscules ; mustChange tant que le code est provisoire', () => {
+  let r = call(gas, { action: 'login', code: '  PROF1234 ' });
+  assert.ok(r.ok);
+  assert.strictEqual(r.prof.mustChange, true);
+  assert.strictEqual(r.prof.matiere, 'Français');
+  r = call(gas, { action: 'login', code: 'prof5678' });
+  assert.strictEqual(r.prof.mustChange, false);
+});
+
+test('la matière est enregistrée avec l\'absence et renvoyée par report', () => {
+  const r = call(gas, { action: 'report', code: 'admin999', from: '2026-12-01', to: '2026-12-31' });
+  const row = r.rows.find(x => x.prof === 'M. Test' && x.statut === 'Absent');
+  assert.strictEqual(row.matiere, 'Français');
+  assert.strictEqual(gas.ss.getSheetByName('Absences').data[0][10], 'Matière');
+});
+
+test('changeCode : règles, unicité, puis ancien code refusé', () => {
+  let r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'abc' });
+  assert.strictEqual(r.ok, false);
+  r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'ADMIN999' });
+  assert.match(r.error, /déjà utilisé/);
+  r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'MonCode-77' });
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(call(gas, { action: 'login', code: 'prof1234' }).auth, false);
+  r = call(gas, { action: 'login', code: 'moncode-77' });
+  assert.ok(r.ok);
+  assert.strictEqual(r.prof.mustChange, false);
+});
+
+test('gestion des professeurs : réservée à la direction', () => {
+  const r = call(gas, { action: 'profs', code: 'MonCode-77' });
+  assert.strictEqual(r.ok, false);
+  assert.match(r.error, /direction/);
+});
+
+test('direction : liste, ajout, modification, réinitialisation, suppression', () => {
+  const admin = body => call(gas, Object.assign({ code: 'admin999' }, body));
+  let r = admin({ action: 'profs' });
+  assert.ok(r.ok);
+  assert.strictEqual(r.profs.length, 3);
+  assert.ok(r.profs.every(p => p.code === undefined && p.codeKey === undefined), 'codes jamais renvoyés');
+  assert.deepStrictEqual(r.classes, ['2BACL-1', '2BACL-2', '2BACL-3']);
+  const save = body => admin(Object.assign({ action: 'saveProf' }, body));
+  assert.match(save({ name: 'Mohamed Benali', classes: ['2BACL-3'], role: 'prof' }).error, /provisoire/);
+  assert.match(save({ name: 'X', classes: ['2BACL-9'], role: 'prof', profCode: 'xxxxxx' }).error, /inconnue/);
+  r = save({ name: 'Mohamed Benali', matiere: 'Histoire-Géo', classes: ['2BACL-3'], role: 'prof', profCode: 'mbenali@2027' });
+  assert.ok(r.ok, r.error);
+  const row = r.row;
+  let l = call(gas, { action: 'login', code: 'MBenali@2027' });
+  assert.ok(l.ok);
+  assert.strictEqual(l.prof.mustChange, true);
+  assert.strictEqual(l.prof.matiere, 'Histoire-Géo');
+  assert.deepStrictEqual(l.classes.map(c => c.name), ['2BACL-3']);
+  r = save({ row, origName: 'Mohamed Benali', name: 'Mohamed Benali', matiere: 'Histoire-Géo', classes: ['2BACL-1', '2BACL-3'], role: 'prof' });
+  assert.ok(r.ok, r.error);
+  assert.deepStrictEqual(call(gas, { action: 'login', code: 'mbenali@2027' }).classes.map(c => c.name), ['2BACL-1', '2BACL-3']);
+  assert.ok(call(gas, { action: 'changeCode', code: 'mbenali@2027', newCode: 'perso-123' }).ok);
+  r = save({ row, origName: 'Mohamed Benali', name: 'Mohamed Benali', classes: ['2BACL-1'], role: 'prof', profCode: 'mbenali@2027' });
+  assert.ok(r.ok, r.error);
+  l = call(gas, { action: 'login', code: 'mbenali@2027' });
+  assert.ok(l.ok);
+  assert.strictEqual(l.prof.mustChange, true);
+  assert.match(save({ row, origName: 'Autre', name: 'Y', classes: ['2BACL-1'], role: 'prof' }).error, /changé/);
+  const me = admin({ action: 'profs' }).profs.find(p => p.self);
+  assert.match(admin({ action: 'deleteProf', row: me.row, origName: me.name }).error, /propre/);
+  assert.match(save({ row: me.row, origName: me.name, name: me.name, classes: ['2BACL-1'], role: 'prof' }).error, /propre/);
+  r = admin({ action: 'deleteProf', row, origName: 'Mohamed Benali' });
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(call(gas, { action: 'login', code: 'mbenali@2027' }).auth, false);
+});
+
+test('feuille Professeurs à l\'ancien format (4 colonnes, autre ordre) toujours lue', () => {
+  const g = createGas();
+  seed(g);
+  const pr = g.ss.getSheetByName('Professeurs');
+  pr.data = [['Nom', 'Code (secret)', 'Rôle', 'Classes'], ['Ancien', 'old-code-1', 'prof', '2BACL-2']];
+  const r = call(g, { action: 'login', code: 'old-code-1' });
+  assert.ok(r.ok, r.error);
+  assert.deepStrictEqual(r.classes.map(c => c.name), ['2BACL-2']);
+  assert.strictEqual(r.prof.mustChange, true);
+  assert.ok(call(g, { action: 'changeCode', code: 'old-code-1', newCode: 'nouveau-1' }).ok);
+  assert.deepStrictEqual(pr.data[0], ['Nom', 'Code (secret)', 'Rôle', 'Classes', 'Matière', 'Code personnel']);
+  assert.strictEqual(pr.data[1][1], 'nouveau-1');
 });
 
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {

@@ -146,16 +146,48 @@
       </div>
     </section>
 
+    <!-- Code personnel (obligatoire à la première connexion, ou depuis Compte) -->
+    <section id="screenCode" class="screen hidden">
+      <div class="card login-card">
+        <h1 id="codeTitle">Votre code personnel</h1>
+        <p id="codeIntro" class="muted">Première connexion : choisissez un code personnel que vous seul connaissez.
+          Il remplacera le code provisoire donné par la direction.</p>
+        <form id="codeForm" autocomplete="off">
+          <label class="field">
+            <span>Nouveau code (6 caractères minimum)</span>
+            <input id="newCode1" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="6">
+          </label>
+          <label class="field">
+            <span>Confirmer le nouveau code</span>
+            <input id="newCode2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="6">
+          </label>
+          <label class="check"><input id="showCode" type="checkbox"> Afficher le code</label>
+          <button id="codeBtn" type="submit" class="btn-primary btn-big">Enregistrer mon code</button>
+          <button id="codeCancel" type="button" class="btn-outline btn-block hidden">Annuler</button>
+        </form>
+        <p id="codeError" class="error" role="alert"></p>
+      </div>
+    </section>
+
     <!-- Compte -->
     <section id="screenCompte" class="screen hidden">
       <h2 class="screen-title">Compte</h2>
       <div class="card">
         <p class="big-name" id="profName">—</p>
+        <p class="muted" id="profMatiere"></p>
         <p class="muted" id="profRole"></p>
         <p class="muted" id="profClasses"></p>
         <button id="refreshBtn" type="button" class="btn-outline btn-block">Mettre à jour les listes</button>
+        <button id="changeCodeBtn" type="button" class="btn-outline btn-block">Changer mon code</button>
         <button id="installBtn2" type="button" class="btn-primary btn-block hidden">Installer l'application</button>
         <button id="logoutBtn" type="button" class="btn-danger btn-block">Se déconnecter</button>
+      </div>
+      <div id="adminCard" class="card hidden">
+        <h3>Professeurs <span class="muted small">(direction)</span></h3>
+        <p class="muted small">Ajoutez un professeur avec un code provisoire : il devra le changer à sa première connexion.
+          En cas d'oubli, donnez-lui un nouveau code provisoire.</p>
+        <button id="addProfBtn" type="button" class="btn-primary btn-block">+ Ajouter un professeur</button>
+        <div id="profList" class="prof-list"></div>
       </div>
       <div class="card">
         <h3>Envois en attente</h3>
@@ -179,6 +211,38 @@
       <span>Compte</span>
     </button>
   </nav>
+
+  <!-- Fiche professeur (direction) -->
+  <div id="profModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+    <form id="profForm" class="modal-box" autocomplete="off">
+      <h3 id="pmTitle">Professeur</h3>
+      <label class="field"><span>Nom et prénom</span>
+        <input id="pmName" type="text" required placeholder="Ex. : Mohamed Benali"></label>
+      <label class="field"><span>Matière</span>
+        <input id="pmMatiere" type="text" list="matieres" placeholder="Ex. : Français"></label>
+      <datalist id="matieres">
+        <option value="Arabe"><option value="Français"><option value="Anglais"><option value="Espagnol">
+        <option value="Mathématiques"><option value="Histoire-Géographie"><option value="Philosophie">
+        <option value="Éducation islamique"><option value="Physique-Chimie"><option value="SVT">
+        <option value="Éducation physique"><option value="Informatique"><option value="Allemand"><option value="Italien">
+      </datalist>
+      <label class="field"><span>Rôle</span>
+        <select id="pmRole"><option value="prof">Professeur</option><option value="admin">Direction (toutes les classes)</option></select></label>
+      <div class="field" id="pmClassesWrap"><span>Classes</span><div id="pmClasses" class="checks"></div></div>
+      <label class="field"><span id="pmCodeLabel">Code provisoire</span>
+        <div class="row-input">
+          <input id="pmCode" type="text" autocapitalize="off" spellcheck="false" placeholder="Ex. : mbenali@2027">
+          <button id="pmSuggest" type="button" class="btn-outline">Proposer</button>
+        </div>
+        <small id="pmCodeHelp" class="muted"></small></label>
+      <p id="pmError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <button id="pmSave" type="submit" class="btn-primary">Enregistrer</button>
+        <button id="pmCancel" type="button" class="btn-outline">Annuler</button>
+      </div>
+      <button id="pmDelete" type="button" class="btn-danger btn-block hidden">Supprimer ce professeur</button>
+    </form>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

@@ -41,9 +41,21 @@ const SHOTS = path.join(__dirname, 'screenshots');
   await page.click('#loginBtn');
   await page.waitForFunction(() => document.getElementById('loginError').textContent.includes('incorrect'));
   ok('code incorrect refusé');
-  await page.fill('#codeInput', 'prof1234');
+  await page.fill('#codeInput', 'PROF1234');
   await page.click('#loginBtn');
+  // première connexion : code provisoire => changement obligatoire
+  await page.waitForSelector('#screenCode:not(.hidden)');
+  assert.ok(await page.$eval('#tabbar', t => t.classList.contains('hidden')));
+  await page.fill('#newCode1', 'mon-code-1');
+  await page.fill('#newCode2', 'mon-code-2');
+  await page.click('#codeBtn');
+  await page.waitForFunction(() => document.getElementById('codeError').textContent.includes('identiques'));
+  await page.fill('#newCode2', 'mon-code-1');
+  await shot('01b-code-personnel');
+  await page.click('#codeBtn');
   await page.waitForSelector('#screenAppel:not(.hidden)');
+  assert.strictEqual(await page.evaluate(() => localStorage.getItem('hodor.code')), 'mon-code-1');
+  ok('première connexion : code personnel obligatoire');
   const classes = await page.$$eval('#selClasse option', o => o.map(x => x.value));
   assert.deepStrictEqual(classes, ['2BACL-1', '2BACL-2']);
   assert.strictEqual(await page.$$eval('.student', s => s.length), 18);
@@ -177,7 +189,8 @@ const SHOTS = path.join(__dirname, 'screenshots');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#exportBtn')]);
   const csv = fs.readFileSync(await dl.path(), 'utf8');
   assert.ok(csv.startsWith('﻿'), 'BOM UTF-8');
-  assert.ok(csv.split('\r\n')[0].includes('Date;Séance;Classe;N°;Nom et prénom;Code Massar;Statut;Professeur'));
+  assert.ok(csv.split('\r\n')[0].includes('Date;Séance;Classe;N°;Nom et prénom;Code Massar;Statut;Professeur;Matière'));
+  assert.ok(csv.includes(';M. Test;Français'));
   assert.strictEqual(csv.trim().split('\r\n').length, 1 + 7);
   assert.match(dl.suggestedFilename(), /^hodor_absences_toutes_\d{4}-\d{2}-01_\d{4}-\d{2}-\d{2}\.csv$/);
   ok('suivi : totaux triés, détail, export CSV (BOM, « ; »)');
@@ -192,6 +205,31 @@ const SHOTS = path.join(__dirname, 'screenshots');
   await page.waitForSelector('#screenAppel:not(.hidden)');
   assert.deepStrictEqual(await page.$$eval('#selClasse option', o => o.map(x => x.value)), ['2BACL-1', '2BACL-2', '2BACL-3']);
   ok('admin : toutes les classes');
+
+  // --- Direction : gestion des professeurs ---
+  await page.click('.tab[data-tab="Compte"]');
+  await page.waitForSelector('#profList .prof-item');
+  assert.strictEqual(await page.$$eval('#profList .prof-item', x => x.length), 3);
+  await page.click('#addProfBtn');
+  await page.fill('#pmName', 'Mohamed Ben Ali');
+  await page.fill('#pmMatiere', 'Histoire-Géographie');
+  await page.check('#pmClasses input[value="2BACL-3"]');
+  await page.click('#pmSuggest');
+  assert.match(await page.inputValue('#pmCode'), /^mbenali@\d{4}$/);
+  await shot('07-ajout-professeur');
+  await page.click('#pmSave');
+  await page.waitForFunction(() => document.querySelectorAll('#profList .prof-item').length === 4);
+  const tempCode = await page.evaluate(() => self.Hodor.suggestCode('Mohamed Ben Ali'));
+  const newProf = state.gas.ss.getSheetByName('Professeurs').data.find(r => r[1] === 'Mohamed Ben Ali');
+  assert.deepStrictEqual(newProf.slice(0, 5), [tempCode, 'Mohamed Ben Ali', 'Histoire-Géographie', '2BACL-3', 'prof']);
+  await shot('08-professeurs');
+  // modifier : ajouter une classe
+  await page.click('#profList [data-prof="' + (state.gas.ss.getSheetByName('Professeurs').data.indexOf(newProf) + 1) + '"]');
+  await page.check('#pmClasses input[value="2BACL-1"]');
+  await page.click('#pmSave');
+  await page.waitForSelector('#profModal.hidden', { state: 'attached' });
+  await page.waitForFunction(() => document.getElementById('profList').textContent.includes('2BACL-1, 2BACL-3'));
+  ok('direction : ajout et modification d\'un professeur (matière, classes, code provisoire)');
 
   // --- Manifest / installabilité ---
   const manifest = await (await page.request.get(BASE + 'manifest.json')).json();

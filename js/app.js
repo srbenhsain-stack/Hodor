@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -127,7 +127,8 @@
 
   function saveProfile(res) {
     state.profile = {
-      name: res.prof.name, role: res.prof.role, classes: res.classes, updated: Date.now()
+      name: res.prof.name, matiere: res.prof.matiere || '', role: res.prof.role,
+      mustChange: !!res.prof.mustChange, classes: res.classes, updated: Date.now()
     };
     writeJSON(LS.profile, state.profile);
   }
@@ -144,7 +145,7 @@
       localStorage.setItem(LS.code, code);
       saveProfile(res);
       $('codeInput').value = '';
-      startApp();
+      if (state.profile.mustChange) showCodeScreen(true); else startApp();
     }).catch(function (err) {
       state.code = null;
       $('loginError').textContent = err.auth ? 'Code incorrect.' :
@@ -159,6 +160,7 @@
   function refreshProfile(manual) {
     return api('login').then(function (res) {
       saveProfile(res);
+      if (state.profile.mustChange) { showCodeScreen(true); return; }
       fillClassSelects();
       if (!state.dirty) loadSession();
       renderCompte();
@@ -181,6 +183,7 @@
     localStorage.removeItem(LS.sent);
     state.code = null;
     state.profile = null;
+    state.profsData = null;
     state.marks = {};
     state.dirty = false;
     $('tabbar').classList.add('hidden');
@@ -192,13 +195,14 @@
   /* ================================================================ */
 
   function showScreen(name) {
-    ['Login', 'Appel', 'Suivi', 'Compte'].forEach(function (s) {
+    ['Login', 'Code', 'Appel', 'Suivi', 'Compte'].forEach(function (s) {
       $('screen' + s).classList.toggle('hidden', s !== name);
     });
     document.querySelectorAll('.tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-tab') === name);
     });
-    if (name !== 'Login') state.tab = name;
+    if (name !== 'Login' && name !== 'Code') state.tab = name;
+    if (name === 'Compte' && state.profile && state.profile.role === 'admin') loadProfs();
     window.scrollTo(0, 0);
   }
 
@@ -324,7 +328,8 @@
   function infoText(info) {
     if (!info) return '✔ Appel déjà enregistré. Un nouvel envoi <b>remplacera</b> le précédent.';
     var when = info.savedAt ? String(info.savedAt).replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}).*$/, '$3/$2 à $4') : '';
-    return '✔ Appel déjà enregistré' + (info.prof ? ' par <b>' + esc(info.prof) + '</b>' : '') +
+    return '✔ Appel déjà enregistré' + (info.prof ? ' par <b>' + esc(info.prof) + '</b>' +
+      (info.matiere ? ' (' + esc(info.matiere) + ')' : '') : '') +
       (when ? ' (' + esc(when) + ')' : '') + '. Un nouvel envoi <b>remplacera</b> le précédent.';
   }
 
@@ -531,7 +536,7 @@
     var totals = {}, sessions = {}, abs = 0, ret = 0;
     rows.forEach(function (r) {
       var sk = r.date + '|' + r.seance + '|' + r.classe;
-      if (!sessions[sk]) sessions[sk] = { date: r.date, seance: r.seance, classe: r.classe, prof: r.prof, items: [] };
+      if (!sessions[sk]) sessions[sk] = { date: r.date, seance: r.seance, classe: r.classe, prof: r.prof, matiere: r.matiere || '', items: [] };
       if (r.statut !== 'Absent' && r.statut !== 'Retard') return;
       sessions[sk].items.push(r);
       if (r.statut === 'Absent') abs++; else ret++;
@@ -568,7 +573,7 @@
           r.n + '. ' + esc(r.name) + (r.statut === 'Retard' ? ' (R)' : '') + '</span>';
       }).join('') : '<span class="chip ok">Tous présents</span>';
       return '<div class="sess"><div class="sess-head"><span>' + fmtDate(s.date) + ' · ' + esc(s.seance) + '</span><span>' +
-        esc(s.classe) + '</span></div><div class="sess-meta">' + esc(s.prof) + '</div><div class="chips">' + chips + '</div></div>';
+        esc(s.classe) + '</span></div><div class="sess-meta">' + esc(s.prof) + (s.matiere ? ' · ' + esc(s.matiere) : '') + '</div><div class="chips">' + chips + '</div></div>';
     }).join('') : '<p class="muted center">Aucune séance enregistrée sur la période.</p>';
   }
 
@@ -596,14 +601,14 @@
 
   function onExport() {
     if (!state.report) return;
-    var rows = [['Date', 'Séance', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Statut', 'Professeur']];
+    var rows = [['Date', 'Séance', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Statut', 'Professeur', 'Matière']];
     state.report.rows.filter(function (r) { return r.statut === 'Absent' || r.statut === 'Retard'; })
       .sort(function (a, b) {
         return a.date.localeCompare(b.date) || a.seance.localeCompare(b.seance) ||
           a.classe.localeCompare(b.classe) || (a.n - b.n);
       })
       .forEach(function (r) {
-        rows.push([fmtDate(r.date), r.seance, r.classe, r.n, r.name, r.massar, r.statut, r.prof]);
+        rows.push([fmtDate(r.date), r.seance, r.classe, r.n, r.name, r.massar, r.statut, r.prof, r.matiere || '']);
       });
     downloadCSV(exportName('absences'), rows);
   }
@@ -624,9 +629,171 @@
   function renderCompte() {
     if (!state.profile) return;
     $('profName').textContent = state.profile.name;
-    $('profRole').textContent = state.profile.role === 'admin' ? 'Administration (toutes les classes)' : 'Professeur';
+    $('profMatiere').textContent = state.profile.matiere ? 'Matière : ' + state.profile.matiere : '';
+    $('profRole').textContent = state.profile.role === 'admin' ? 'Direction (toutes les classes)' : 'Professeur';
+    $('adminCard').classList.toggle('hidden', state.profile.role !== 'admin');
     $('profClasses').textContent = 'Classes : ' + state.profile.classes.map(function (c) { return c.name; }).join(', ');
   }
+
+  /* ================================================================ */
+  /* Code personnel                                                   */
+  /* ================================================================ */
+
+  function showCodeScreen(forced) {
+    state.forcedCode = !!forced;
+    $('codeTitle').textContent = forced ? 'Bienvenue' + (state.profile ? ', ' + state.profile.name : '') : 'Changer mon code';
+    $('codeIntro').textContent = forced ?
+      'Première connexion : choisissez un code personnel que vous seul connaissez. Il remplacera le code provisoire donné par la direction.' :
+      'Choisissez un nouveau code personnel (6 caractères minimum, sans espace).';
+    $('codeCancel').classList.toggle('hidden', forced);
+    $('tabbar').classList.toggle('hidden', forced);
+    $('newCode1').value = '';
+    $('newCode2').value = '';
+    $('codeError').textContent = '';
+    showScreen('Code');
+    setTimeout(function () { $('newCode1').focus(); }, 50);
+  }
+
+  function onCodeSubmit(ev) {
+    ev.preventDefault();
+    var a = $('newCode1').value.trim(), b = $('newCode2').value.trim();
+    $('codeError').textContent = '';
+    if (a.length < 6 || /\s/.test(a)) { $('codeError').textContent = 'Au moins 6 caractères, sans espace.'; return; }
+    if (a !== b) { $('codeError').textContent = 'Les deux codes ne sont pas identiques.'; return; }
+    var btn = $('codeBtn');
+    btn.disabled = true;
+    btn.textContent = 'Enregistrement…';
+    var old = state.code;
+    api('changeCode', { newCode: a }).then(function () {
+      state.code = a;
+      localStorage.setItem(LS.code, a);
+      state.profile.mustChange = false;
+      writeJSON(LS.profile, state.profile);
+      // les envois en attente partent désormais avec le nouveau code
+      return Q.all().then(function (items) {
+        return Promise.all(items.filter(function (it) { return it.code === old; }).map(function (it) {
+          it.code = a;
+          delete it.error;
+          return Q.update(it);
+        }));
+      });
+    }).then(function () {
+      toast('Code personnel enregistré ✓', 'ok', 3500);
+      if (state.forcedCode) startApp();
+      else { $('tabbar').classList.remove('hidden'); showScreen('Compte'); }
+    }).catch(function (err) {
+      if (err.auth) { logout(true); return; }
+      $('codeError').textContent = err.network ? 'Pas de connexion : réessayez avec Internet.' : err.message;
+    }).finally(function () {
+      btn.disabled = false;
+      btn.textContent = 'Enregistrer mon code';
+    });
+  }
+
+  /* ================================================================ */
+  /* Direction : gestion des professeurs                              */
+  /* ================================================================ */
+
+  /** Code provisoire proposé : 1re lettre du prénom + nom, en minuscules, + @2027. */
+  function suggestCode(name) {
+    var words = String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      .replace(/[^a-z\s-]/g, '').split(/[\s-]+/).filter(function (w) { return w; });
+    var base = words.length >= 2 ? words[0].charAt(0) + words.slice(1).join('') : (words[0] || '');
+    if (base.length < 3) base = 'prof' + Math.floor(10 + Math.random() * 89);
+    return base + '@' + (Number(today().slice(0, 4)) + 1);
+  }
+
+  function loadProfs() {
+    var box = $('profList');
+    if (!state.profsData) box.innerHTML = '<p class="muted">Chargement…</p>';
+    return api('profs').then(function (res) {
+      state.profsData = res;
+      renderProfs();
+    }).catch(function (err) {
+      if (err.auth) { logout(true); return; }
+      box.innerHTML = '<p class="muted">' + (err.network ? 'Connexion nécessaire pour gérer les professeurs.' : esc(err.message)) + '</p>';
+    });
+  }
+
+  function renderProfs() {
+    var list = state.profsData.profs.slice().sort(function (a, b) {
+      return (a.role === b.role ? 0 : a.role === 'admin' ? -1 : 1) || a.name.localeCompare(b.name);
+    });
+    $('profList').innerHTML = list.map(function (p) {
+      var classes = p.role === 'admin' || p.classes.indexOf('*') >= 0 ? 'Toutes les classes' : p.classes.join(', ');
+      return '<div class="prof-item"><div><b>' + esc(p.name) + (p.self ? ' <span class="muted small" style="display:inline">(vous)</span>' : '') + '</b>' +
+        '<span class="muted small">' + (p.matiere ? esc(p.matiere) + ' · ' : '') + esc(classes) + '</span>' +
+        (p.role === 'admin' ? '<span class="tag admin">Direction</span> ' : '') +
+        (p.personal ? '<span class="tag ok">Code personnel</span>' : '<span class="tag temp">Code provisoire</span>') +
+        '</div><button type="button" class="btn-outline btn-small-x" data-prof="' + p.row + '">Modifier</button></div>';
+    }).join('') || '<p class="muted">Aucun professeur.</p>';
+  }
+
+  function openProfModal(p) {
+    state.editProf = p;
+    var all = (state.profsData && state.profsData.classes) || [];
+    $('pmTitle').textContent = p ? 'Modifier : ' + p.name : 'Nouveau professeur';
+    $('pmName').value = p ? p.name : '';
+    $('pmMatiere').value = p ? (p.matiere || '') : '';
+    $('pmRole').value = p ? p.role : 'prof';
+    $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value === 'admin');
+    $('pmClasses').innerHTML = all.map(function (c) {
+      var on = p && (p.classes.indexOf(c) >= 0 || p.classes.indexOf('*') >= 0);
+      return '<label><input type="checkbox" value="' + esc(c) + '"' + (on ? ' checked' : '') + '> ' + esc(c) + '</label>';
+    }).join('');
+    $('pmCode').value = '';
+    $('pmCodeLabel').textContent = p ? 'Nouveau code provisoire (si oubli)' : 'Code provisoire';
+    $('pmCodeHelp').textContent = p ? 'Laissez vide pour ne pas changer son code.' :
+      'À communiquer au professeur. Il devra le changer à sa première connexion.';
+    $('pmDelete').classList.toggle('hidden', !p || p.self);
+    $('pmError').textContent = '';
+    $('profModal').classList.remove('hidden');
+  }
+
+  function closeProfModal() {
+    $('profModal').classList.add('hidden');
+    state.editProf = null;
+  }
+
+  function onProfSave(ev) {
+    ev.preventDefault();
+    var p = state.editProf;
+    var role = $('pmRole').value;
+    var classes = role === 'admin' ? ['*'] :
+      Array.prototype.map.call($('pmClasses').querySelectorAll('input:checked'), function (i) { return i.value; });
+    var code = $('pmCode').value.trim();
+    $('pmError').textContent = '';
+    if (!$('pmName').value.trim()) { $('pmError').textContent = 'Le nom est obligatoire.'; return; }
+    if (!classes.length) { $('pmError').textContent = 'Cochez au moins une classe.'; return; }
+    if (!p && !code) { $('pmError').textContent = 'Indiquez un code provisoire (bouton « Proposer »).'; return; }
+    var body = {
+      name: $('pmName').value.trim(), matiere: $('pmMatiere').value.trim(), role: role, classes: classes
+    };
+    if (code) body.profCode = code;
+    if (p) { body.row = p.row; body.origName = p.name; }
+    $('pmSave').disabled = true;
+    api('saveProf', body).then(function () {
+      closeProfModal();
+      toast(code ? 'Enregistré ✓ Code provisoire : ' + code : 'Enregistré ✓', 'ok', code ? 6000 : 2500);
+      loadProfs();
+      if (p && p.self) refreshProfile(false);
+    }).catch(function (err) {
+      $('pmError').textContent = err.network ? 'Pas de connexion.' : err.message;
+    }).finally(function () { $('pmSave').disabled = false; });
+  }
+
+  function onProfDelete() {
+    var p = state.editProf;
+    if (!p || !confirm('Supprimer ' + p.name + ' ? Son code ne fonctionnera plus. Les absences déjà enregistrées sont conservées.')) return;
+    api('deleteProf', { row: p.row, origName: p.name }).then(function () {
+      closeProfModal();
+      toast('Professeur supprimé', 'ok');
+      loadProfs();
+    }).catch(function (err) {
+      $('pmError').textContent = err.network ? 'Pas de connexion.' : err.message;
+    });
+  }
+
 
   /* ================================================================ */
   /* Installation                                                     */
@@ -695,6 +862,27 @@
     $('exportTotBtn').addEventListener('click', onExportTotals);
     $('refreshBtn').addEventListener('click', function () { refreshProfile(true); });
     $('logoutBtn').addEventListener('click', function () { logout(false); });
+    $('changeCodeBtn').addEventListener('click', function () { showCodeScreen(false); });
+    $('codeForm').addEventListener('submit', onCodeSubmit);
+    $('codeCancel').addEventListener('click', function () { showScreen('Compte'); });
+    $('showCode').addEventListener('change', function () {
+      var t = $('showCode').checked ? 'text' : 'password';
+      $('newCode1').type = t; $('newCode2').type = t;
+    });
+    $('addProfBtn').addEventListener('click', function () { openProfModal(null); });
+    $('profList').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-prof]');
+      if (!b || !state.profsData) return;
+      var row = Number(b.getAttribute('data-prof'));
+      openProfModal(state.profsData.profs.filter(function (p) { return p.row === row; })[0] || null);
+    });
+    $('profForm').addEventListener('submit', onProfSave);
+    $('pmCancel').addEventListener('click', closeProfModal);
+    $('pmDelete').addEventListener('click', onProfDelete);
+    $('pmSuggest').addEventListener('click', function () { $('pmCode').value = suggestCode($('pmName').value); });
+    $('pmRole').addEventListener('change', function () {
+      $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value === 'admin');
+    });
     $('queueList').addEventListener('click', function (ev) {
       var id = ev.target.getAttribute && ev.target.getAttribute('data-del');
       if (!id || !confirm('Supprimer cet envoi en attente ? Il ne sera jamais envoyé.')) return;
@@ -731,7 +919,10 @@
 
     state.code = localStorage.getItem(LS.code);
     state.profile = readJSON(LS.profile, null);
-    if (state.code && state.profile) {
+    if (state.code && state.profile && state.profile.mustChange) {
+      showCodeScreen(true);
+      if (navigator.onLine) refreshProfile(false);
+    } else if (state.code && state.profile) {
       startApp();
       updatePending().then(function () { return sync(false); });
       if (navigator.onLine) refreshProfile(false);
@@ -742,7 +933,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, version: VERSION };
+  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

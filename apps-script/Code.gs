@@ -8,7 +8,7 @@
  */
 
 var TZ = 'Africa/Casablanca';
-var VERSION = '1.0.0';
+var VERSION = '1.1.0';
 
 var SHEET_ELEVES = 'Élèves';
 var SHEET_PROFS = 'Professeurs';
@@ -16,9 +16,9 @@ var SHEET_ABS = 'Absences';
 var SHEET_JOURNAL = 'Journal';
 
 var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
-var HEAD_PROFS = ['Code (secret)', 'Nom', 'Classes', 'Rôle'];
+var HEAD_PROFS = ['Code (secret)', 'Nom', 'Matière', 'Classes', 'Rôle', 'Code personnel'];
 var HEAD_ABS = ['Date', 'Séance', 'Classe', 'N°', 'Nom et prénom', 'Code Massar',
-                'Statut', 'Professeur', 'Enregistré le', 'ID envoi'];
+                'Statut', 'Professeur', 'Enregistré le', 'ID envoi', 'Matière'];
 var HEAD_JOURNAL = ['ID envoi', 'Reçu le', 'Date', 'Séance', 'Classe', 'Professeur',
                     'Lignes', 'Créé (client, ms)'];
 
@@ -54,6 +54,10 @@ function doPost(e) {
       case 'session': return json_(getSession_(prof, req));
       case 'submit':  return json_(submit_(prof, req));
       case 'report':  return json_(report_(prof, req));
+      case 'changeCode': return json_(changeCode_(prof, req));
+      case 'profs':      return json_(listProfs_(prof));
+      case 'saveProf':   return json_(saveProf_(prof, req));
+      case 'deleteProf': return json_(deleteProf_(prof, req));
       default:        return json_({ ok: false, error: 'Action inconnue.' });
     }
   } catch (err) {
@@ -73,7 +77,7 @@ function login_(prof) {
   });
   return {
     ok: true,
-    prof: { name: prof.name, role: prof.role },
+    prof: { name: prof.name, matiere: prof.matiere, role: prof.role, mustChange: !prof.personal },
     classes: classes,
     seances: SEANCES,
     today: today_()
@@ -89,7 +93,7 @@ function getSession_(prof, req) {
   var records = [], info = null;
   rows.forEach(function (r) {
     if (r.date === date && r.seance === seance && r.classe === classe) {
-      info = { prof: r.prof, savedAt: r.savedAt };
+      info = { prof: r.prof, matiere: r.matiere, savedAt: r.savedAt };
       if (r.statut !== TOUS_PRESENTS && r.n !== '') {
         records.push({ n: r.n, statut: r.statut });
       }
@@ -142,11 +146,11 @@ function submit_(prof, req) {
       if (!s) throw new Error('Élève N° ' + n + ' introuvable en ' + classe + '.');
       if (seen[n]) return;
       seen[n] = true;
-      newRows.push([date, seance, classe, s.n, s.name, s.massar, st, prof.name, now, id]);
+      newRows.push([date, seance, classe, s.n, s.name, s.massar, st, prof.name, now, id, prof.matiere]);
     });
     newRows.sort(function (a, b) { return a[3] - b[3]; });
     if (newRows.length === 0) {
-      newRows.push([date, seance, classe, '', '', '', TOUS_PRESENTS, prof.name, now, id]);
+      newRows.push([date, seance, classe, '', '', '', TOUS_PRESENTS, prof.name, now, id, prof.matiere]);
     }
 
     // 4. Remplacer (pas dupliquer) les lignes existantes de cette séance
@@ -185,7 +189,7 @@ function report_(prof, req) {
     from: from, to: to,
     rows: rows.map(function (r) {
       return { date: r.date, seance: r.seance, classe: r.classe, n: r.n, name: r.name,
-               massar: r.massar, statut: r.statut, prof: r.prof, savedAt: r.savedAt };
+               massar: r.massar, statut: r.statut, prof: r.prof, matiere: r.matiere, savedAt: r.savedAt };
     })
   };
 }
@@ -200,17 +204,207 @@ function auth_(code) {
   var ss = ss_();
   var sh = ss && ss.getSheetByName(SHEET_PROFS);
   if (!sh) throw new Error('Feuille « ' + SHEET_PROFS + ' » absente : exécutez setup().');
-  var rows = dataRows_(sh, HEAD_PROFS.length);
-  for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === code) {
-      var classes = String(rows[i][2] || '').split(',')
-        .map(function (c) { return c.trim(); })
-        .filter(function (c) { return c; });
-      var role = String(rows[i][3] || 'prof').trim().toLowerCase() === 'admin' ? 'admin' : 'prof';
-      return { name: String(rows[i][1] || 'Professeur').trim(), classes: classes, role: role };
-    }
+  var key = normCode_(code);
+  var t = profTable_(sh, false);
+  for (var i = 0; i < t.profs.length; i++) {
+    if (t.profs[i].codeKey === key) return t.profs[i];
   }
   return null;
+}
+
+/** Les codes ne tiennent compte ni des majuscules ni des espaces autour. */
+function normCode_(c) {
+  return String(c == null ? '' : c).trim().toLowerCase();
+}
+
+/* ------------------------------------------------------------------ */
+/* Feuille Professeurs : colonnes repérées par leur titre              */
+/* ------------------------------------------------------------------ */
+
+function headerKey_(h) {
+  h = String(h == null ? '' : h).trim().toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (/^code\s*perso/.test(h)) return 'personal';
+  if (/^code/.test(h)) return 'code';
+  if (/^nom/.test(h)) return 'name';
+  if (/^mati/.test(h)) return 'matiere';
+  if (/^classe/.test(h)) return 'classes';
+  if (/^role/.test(h)) return 'role';
+  return null;
+}
+
+/**
+ * Lit la feuille Professeurs (colonnes repérées par leur titre, dans n'importe quel ordre).
+ * Avec ensure=true, ajoute à la fin les colonnes facultatives manquantes (Matière, Code personnel).
+ */
+function profTable_(sh, ensure) {
+  var width = Math.max(sh.getLastColumn(), 1);
+  var header = sh.getRange(1, 1, 1, width).getValues()[0];
+  var cols = {};
+  header.forEach(function (h, i) {
+    var k = headerKey_(h);
+    if (k && !cols[k]) cols[k] = i + 1;
+  });
+  ['code', 'name', 'classes', 'role'].forEach(function (k) {
+    if (!cols[k]) throw new Error('Feuille Professeurs : colonne « ' + k + ' » introuvable (ligne 1).');
+  });
+  if (ensure) {
+    [['matiere', 'Matière'], ['personal', 'Code personnel']].forEach(function (x) {
+      if (!cols[x[0]]) {
+        width++;
+        sh.getRange(1, width).setValues([[x[1]]]);
+        cols[x[0]] = width;
+      }
+    });
+  }
+  var last = sh.getLastRow();
+  var data = last >= 2 ? sh.getRange(2, 1, last - 1, width).getValues() : [];
+  var get = function (r, k) { return cols[k] ? r[cols[k] - 1] : ''; };
+  var profs = data.map(function (r, i) {
+    var classes = String(get(r, 'classes') || '').split(',')
+      .map(function (c) { return c.trim(); })
+      .filter(function (c) { return c; });
+    var rawName = String(get(r, 'name') || '').trim();
+    return {
+      row: i + 2,
+      codeKey: normCode_(get(r, 'code')),
+      name: rawName || 'Professeur',
+      rawName: rawName,
+      matiere: String(get(r, 'matiere') || '').trim(),
+      classes: classes,
+      role: String(get(r, 'role') || 'prof').trim().toLowerCase() === 'admin' ? 'admin' : 'prof',
+      personal: String(get(r, 'personal') == null ? '' : get(r, 'personal')).trim() !== ''
+    };
+  });
+  return { sh: sh, cols: cols, profs: profs };
+}
+
+function setProfCell_(t, row, key, value) {
+  var cell = t.sh.getRange(row, t.cols[key]);
+  if (key === 'code') cell.setNumberFormat('@');
+  cell.setValues([[value]]);
+}
+
+function checkNewCode_(code) {
+  code = String(code == null ? '' : code).trim();
+  if (!/^\S{6,40}$/.test(code)) throw new Error('Le code doit contenir au moins 6 caractères, sans espace.');
+  return code;
+}
+
+/** Vérifie qu'aucun autre professeur (ligne différente) n'a déjà ce code. */
+function assertCodeFree_(t, code, exceptRow) {
+  var key = normCode_(code);
+  t.profs.forEach(function (p) {
+    if (p.row !== exceptRow && p.codeKey === key) {
+      throw new Error('Ce code est déjà utilisé. Choisissez-en un autre.');
+    }
+  });
+}
+
+function profsTableForWrite_() {
+  return profTable_(ss_().getSheetByName(SHEET_PROFS), true);
+}
+
+/* ------------------------------------------------------------------ */
+/* Code personnel et gestion des professeurs (direction)               */
+/* ------------------------------------------------------------------ */
+
+function changeCode_(prof, req) {
+  var code = checkNewCode_(req.newCode);
+  if (normCode_(code) === prof.codeKey) throw new Error('Le nouveau code doit être différent de l\'ancien.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var t = profsTableForWrite_();
+    assertCodeFree_(t, code, prof.row);
+    setProfCell_(t, prof.row, 'code', code);
+    setProfCell_(t, prof.row, 'personal', 'Oui (' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd') + ')');
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function requireAdmin_(prof) {
+  if (prof.role !== 'admin') throw new Error('Réservé à la direction.');
+}
+
+/** Liste des professeurs pour la direction (les codes ne sont jamais renvoyés). */
+function listProfs_(prof) {
+  requireAdmin_(prof);
+  var t = profsTableForWrite_();
+  var profs = t.profs.filter(function (p) { return p.codeKey || p.rawName; }).map(function (p) {
+    return { row: p.row, name: p.name, matiere: p.matiere, classes: p.classes, role: p.role,
+             personal: p.personal, self: p.row === prof.row };
+  });
+  return { ok: true, profs: profs, classes: readStudents_().order };
+}
+
+/** Ajoute (sans row) ou modifie un professeur. profCode fourni = nouveau code provisoire. */
+function saveProf_(prof, req) {
+  requireAdmin_(prof);
+  var name = String(req.name || '').trim();
+  if (!name) throw new Error('Le nom est obligatoire.');
+  var matiere = String(req.matiere || '').trim();
+  var role = req.role === 'admin' ? 'admin' : 'prof';
+  var all = readStudents_().order;
+  var classes = (Array.isArray(req.classes) ? req.classes : []).map(String);
+  if (role === 'admin' || classes.indexOf('*') >= 0) classes = ['*'];
+  classes.forEach(function (c) {
+    if (c !== '*' && all.indexOf(c) < 0) throw new Error('Classe inconnue : ' + c);
+  });
+  if (!classes.length) throw new Error('Choisissez au moins une classe.');
+  var code = req.profCode ? checkNewCode_(req.profCode) : '';
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var t = profsTableForWrite_();
+    var row = Number(req.row) || 0;
+    if (row) {
+      checkTarget_(t, row, req.origName);
+      if (row === prof.row && role !== 'admin') throw new Error('Vous ne pouvez pas retirer votre propre rôle de direction.');
+      if (code) assertCodeFree_(t, code, row);
+    } else {
+      if (!code) throw new Error('Indiquez un code provisoire.');
+      assertCodeFree_(t, code, -1);
+      row = t.sh.getLastRow() + 1;
+    }
+    setProfCell_(t, row, 'name', name);
+    setProfCell_(t, row, 'matiere', matiere);
+    setProfCell_(t, row, 'classes', classes.join(', '));
+    setProfCell_(t, row, 'role', role);
+    if (code) {
+      setProfCell_(t, row, 'code', code);
+      setProfCell_(t, row, 'personal', ''); // code provisoire : à changer à la prochaine connexion
+    }
+    return { ok: true, row: row };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteProf_(prof, req) {
+  requireAdmin_(prof);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var t = profsTableForWrite_();
+    var row = Number(req.row) || 0;
+    checkTarget_(t, row, req.origName);
+    if (row === prof.row) throw new Error('Vous ne pouvez pas supprimer votre propre compte.');
+    t.sh.deleteRows(row, 1);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Vérifie que la ligne visée est bien celle affichée (la feuille a pu changer entre-temps). */
+function checkTarget_(t, row, origName) {
+  var p = t.profs.filter(function (x) { return x.row === row; })[0];
+  if (!p) throw new Error('Professeur introuvable. Actualisez la liste.');
+  if (p.rawName !== String(origName || '').trim()) throw new Error('La liste a changé. Actualisez-la puis recommencez.');
 }
 
 function readStudents_() {
@@ -246,7 +440,8 @@ function readAbsences_() {
       n: r[3] === '' ? '' : Number(r[3]), name: String(r[4]), massar: String(r[5]),
       statut: String(r[6]).trim(), prof: String(r[7]),
       savedAt: isDate_(r[8]) ? Utilities.formatDate(r[8], TZ, 'yyyy-MM-dd HH:mm:ss') : String(r[8]),
-      id: String(r[9])
+      id: String(r[9]),
+      matiere: String(r[10] == null ? '' : r[10]).trim()
     };
   }).filter(function (r) { return r.date && r.classe; });
 }
@@ -355,13 +550,15 @@ function setup() {
 
   var profs = sheet_(ss, SHEET_PROFS, HEAD_PROFS);
   if (profs.getLastRow() < 2) {
-    profs.getRange(2, 1, 2, 4).setNumberFormat('@').setValues([
-      ['prof-2026-a7k3', 'Prof. Exemple', '2BACL-1, 2BACL-2, 2BACL-3', 'prof'],
-      ['admin-2026-q9z5', 'Direction', '*', 'admin']
+    profs.getRange(2, 1, 2, 6).setNumberFormat('@').setValues([
+      ['prof-2026-a7k3', 'Prof. Exemple', 'Français', '2BACL-1, 2BACL-2, 2BACL-3', 'prof', ''],
+      ['admin-2026-q9z5', 'Direction', '', '*', 'admin', '']
     ]);
   }
+  profTable_(profs, true); // ajoute « Matière » / « Code personnel » si absentes
 
   var abs = sheet_(ss, SHEET_ABS, HEAD_ABS);
+  if (String(abs.getRange(1, 11).getValues()[0][0]) === '') abs.getRange(1, 11).setValues([['Matière']]);
   abs.getRange('A:C').setNumberFormat('@');
   abs.getRange('I:J').setNumberFormat('@');
 

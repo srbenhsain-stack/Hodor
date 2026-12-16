@@ -125,9 +125,9 @@ function seed(gas) {
   });
   const pr = gas.ss.getSheetByName('Professeurs');
   pr.data = [pr.data[0],
-    ['prof1234', 'M. Test (Français)', '2BACL-1, 2BACL-2', 'prof'],
-    ['prof5678', 'Mme Essai (Arabe)', '2BACL-3', 'prof'],
-    ['admin999', 'Direction', '*', 'admin']];
+    ['prof1234', 'M. Test', 'Français', '2BACL-1, 2BACL-2', 'prof', ''],
+    ['prof5678', 'Mme Essai', 'Arabe', '2BACL-3', 'prof', 'Oui'],
+    ['admin999', 'Direction', '', '*', 'admin', 'Oui']];
 }
 
 function call(gas, body) {

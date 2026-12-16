@@ -255,3 +255,26 @@ input[type="date"] { -webkit-appearance: none; appearance: none; font-size: 17px
 .counters { top: var(--header-h, 60px); }
 #selSeance { font-size: 17px; padding-left: 10px; padding-right: 28px; background-position: calc(100% - 16px) 22px, calc(100% - 10px) 22px; }
 .toast { width: max-content; max-width: 90vw; }
+
+/* ---------- Code personnel / gestion des professeurs ---------- */
+.check { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 15px; color: var(--muted); }
+.check input, .checks input { width: 22px; min-height: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.checks label { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1.5px solid var(--border); border-radius: 10px; font-weight: 600; }
+.row-input { display: flex; gap: 8px; }
+.row-input input { flex: 1; }
+.row-input button { padding: 0 12px; white-space: nowrap; }
+.prof-list { margin-top: 10px; }
+.prof-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--border); }
+.prof-item b { display: block; }
+.prof-item .small { display: block; }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-top: 4px; }
+.tag.temp { background: var(--retard-bg); color: var(--retard); }
+.tag.ok { background: var(--present-bg); color: var(--present); }
+.tag.admin { background: var(--primary-light); color: var(--primary); }
+.modal { position: fixed; inset: 0; z-index: 60; background: rgba(15, 25, 40, .55); display: flex; align-items: flex-end; justify-content: center; }
+.modal-box { background: #fff; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + var(--safe-b)); }
+.modal-box h3 { margin-top: 0; }
+.modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modal-actions button { min-height: 52px; }
+@media (min-width: 600px) { .modal { align-items: center; } .modal-box { border-radius: 18px; } }
