@@ -198,6 +198,36 @@ const SHOTS = path.join(__dirname, 'screenshots');
   assert.match(dl.suggestedFilename(), /^hodor_absences_toutes_\d{4}-\d{2}-01_\d{4}-\d{2}-\d{2}\.csv$/);
   ok('suivi : totaux triés, détail, export CSV (BOM, « ; »)');
 
+  // --- Historique d'un élève ---
+  const first = tot[0];
+  await page.click('#totTable tbody tr:first-child');
+  await page.waitForSelector('#histModal:not(.hidden) .hist-head');
+  assert.ok((await page.textContent('#hOut .hist-head')).includes(first[0].replace(/N° .*/, '').trim()));
+  assert.strictEqual(await page.textContent('#hOut .counter.c-absent b'), first[2]);
+  assert.strictEqual(await page.$$eval('#hOut .hist-item .chip.absent', x => x.length), Number(first[2]));
+  assert.ok((await page.textContent('#hOut')).includes('Français'));
+  await shot('05b-historique-eleve');
+  const [hdl] = await Promise.all([page.waitForEvent('download'), page.click('#hXlsxBtn')]);
+  assert.match(hdl.suggestedFilename(), /^Historique_2BACL-\d_\d+_.+\.xlsx$/);
+  const hPath = path.join(SHOTS, 'historique.xlsx');
+  await hdl.saveAs(hPath);
+  const hx = require('child_process').execFileSync('python3', ['-c', `
+import openpyxl, sys
+ws = openpyxl.load_workbook(sys.argv[1])['Historique']
+print(ws['A5'].value, ws['F5'].value, sum(1 for r in ws.iter_rows(min_row=6, values_only=True) if r[5] == 'Absent'))
+`, hPath]).toString().trim();
+  assert.strictEqual(hx, 'Date Statut ' + first[2], hx);
+  await page.click('#hClose');
+  // depuis le bouton : choisir classe + élève, depuis la rentrée
+  await page.click('#histBtn');
+  await page.selectOption('#hClasse', '2BACL-2');
+  await page.selectOption('#hEleve', '1');
+  await page.click('#hShowBtn');
+  await page.waitForSelector('#hOut .hist-head');
+  assert.match(await page.inputValue('#hFrom'), /^\d{4}-09-01$/);
+  await page.click('#hClose');
+  ok('suivi : historique des absences d\'un élève (par matière, détail, Excel)');
+
   // --- Admin voit toutes les classes ---
   await page.click('.tab[data-tab="Compte"]');
   await shot('06-compte');

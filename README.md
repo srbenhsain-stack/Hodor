@@ -93,6 +93,11 @@ API_URL: 'https://script.google.com/macros/s/AKfy..../exec',
   También puede cambiarlo cuando quiera en **Compte › Changer mon code**.
 - Los códigos no distinguen mayúsculas de minúsculas.
 
+### Historial por alumno
+En **Suivi**, toca un alumno en «Total par élève» (o pulsa «Historique d'un élève»): ves sus ausencias
+y retrasos día por día (hora, materia, profesor), un resumen por materia y puedes descargarlo en Excel.
+Por defecto el periodo empieza el 1 de septiembre (inicio del curso).
+
 ### Direction (rol `admin`: director y administradora)
 Pestaña **Direction**, solo visible para el rol `admin`:
 - **Aujourd'hui**: todos los cursos del día según el horario, con el estado del appel

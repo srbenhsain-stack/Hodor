@@ -311,3 +311,18 @@ input[type="date"] { -webkit-appearance: none; appearance: none; font-size: 17px
 .feuille th.prof { font-weight: 400; font-size: 11px; color: var(--muted); }
 .feuille td.abs { color: var(--absent); font-weight: 800; }
 .feuille td.ret { color: var(--retard); font-weight: 800; }
+
+/* ---------- Historique d'un élève ---------- */
+.table tr.tap { cursor: pointer; }
+.table tr.tap:active td { background: var(--primary-light); }
+.hist-head { margin: 14px 0 4px; }
+.hist-head b { display: block; font-size: 19px; color: var(--primary-dark); }
+.hist-t { margin: 16px 2px 8px; color: var(--primary); font-size: 15px; }
+.hist-day { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; }
+.hist-date { font-weight: 700; color: var(--primary-dark); font-size: 15px; margin-bottom: 4px; }
+.hist-item { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid #edf1f5; }
+.hist-item:first-of-type { border-top: none; }
+.hist-item .h { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--primary); font-size: 14px; min-width: 92px; }
+.hist-item .m { flex: 1; min-width: 0; font-weight: 600; }
+.hist-item .m small { display: block; color: var(--muted); font-weight: 400; }
+#histModal .modal-actions { margin-top: 14px; position: sticky; bottom: calc(-18px - var(--safe-b)); background: #fff; padding: 10px 0 calc(4px + var(--safe-b)); }

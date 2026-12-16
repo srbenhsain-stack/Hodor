@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.4.0';
+  var VERSION = '1.5.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -626,7 +626,7 @@
     $('sumRet').textContent = R.ret;
     $('sumSess').textContent = R.sessions.length;
     $('totTable').querySelector('tbody').innerHTML = R.totals.map(function (t) {
-      return '<tr><td>' + esc(t.name) + '<span class="sub">N° ' + t.n + (t.massar ? ' · ' + esc(t.massar) : '') + '</span></td>' +
+      return '<tr class="tap" data-classe="' + esc(t.classe) + '" data-n="' + t.n + '"><td>' + esc(t.name) + '<span class="sub">N° ' + t.n + (t.massar ? ' · ' + esc(t.massar) : '') + '</span></td>' +
         '<td>' + esc(t.classe) + '</td><td class="num abs">' + t.abs + '</td><td class="num ret">' + t.ret + '</td></tr>';
     }).join('');
     $('totTable').parentNode.classList.toggle('hidden', R.totals.length === 0);
@@ -639,6 +639,167 @@
       return '<div class="sess"><div class="sess-head"><span>' + fmtDate(s.date) + ' · ' + esc(s.seance) + '</span><span>' +
         esc(s.classe) + '</span></div><div class="sess-meta">' + esc(s.prof) + (s.matiere ? ' · ' + esc(s.matiere) : '') + '</div><div class="chips">' + chips + '</div></div>';
     }).join('') : '<p class="muted center">Aucune séance enregistrée sur la période.</p>';
+  }
+
+  /* ---------- Historique des absences d'un élève ---------- */
+
+  function schoolYearStart() {
+    var p = today().split('-');
+    var y = Number(p[0]) - (Number(p[1]) >= 9 ? 0 : 1);
+    return y + '-09-01';
+  }
+
+  function fillHistEleves(selN) {
+    var c = ((state.profile && state.profile.classes) || []).filter(function (x) { return x.name === $('hClasse').value; })[0];
+    $('hEleve').innerHTML = (c ? c.students : []).map(function (st) {
+      return '<option value="' + st.n + '">' + st.n + '. ' + esc(st.name) + '</option>';
+    }).join('');
+    if (selN != null) $('hEleve').value = String(selN);
+  }
+
+  /** Ouvre la fiche. opts : { classe, n, from, to, rows } — rows déjà chargées (depuis le Suivi). */
+  function openHist(opts) {
+    opts = opts || {};
+    var names = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+    $('hClasse').innerHTML = byNiveau(names).map(function (g) {
+      return '<optgroup label="' + esc(g.niveau) + '">' + g.classes.map(function (c) {
+        return '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    $('hClasse').value = opts.classe || $('repClasse').value || $('selClasse').value || names[0] || '';
+    fillHistEleves(opts.n);
+    $('hFrom').value = opts.from || schoolYearStart();
+    $('hTo').value = opts.to || today();
+    $('hError').textContent = '';
+    $('hOut').innerHTML = '';
+    $('hXlsxBtn').disabled = true;
+    state.hist = null;
+    $('histModal').classList.remove('hidden');
+    if (opts.rows) renderHist(opts.rows); else if (opts.n != null) onHistShow();
+  }
+
+  function closeHist() { $('histModal').classList.add('hidden'); }
+
+  function onHistShow() {
+    var from = $('hFrom').value, to = $('hTo').value, classe = $('hClasse').value;
+    $('hError').textContent = '';
+    if (!from || !to || from > to) { $('hError').textContent = 'Période invalide.'; return; }
+    if (!$('hEleve').value) { $('hError').textContent = 'Choisissez un élève.'; return; }
+    var btn = $('hShowBtn');
+    btn.disabled = true;
+    btn.textContent = 'Chargement…';
+    api('report', { from: from, to: to, classe: classe }).then(function (res) {
+      renderHist(res.rows);
+    }).catch(function (err) {
+      if (err.auth) { closeHist(); logout(true); return; }
+      $('hError').textContent = err.network ? 'L\'historique nécessite une connexion Internet.' : err.message;
+    }).finally(function () {
+      btn.disabled = false;
+      btn.textContent = 'Afficher l\'historique';
+    });
+  }
+
+  /** Calcule l'historique d'un élève à partir des lignes du Suivi (toutes séances de sa classe). */
+  function computeHist(rows, classe, n) {
+    var seances = {}, items = [], parMat = {};
+    rows.forEach(function (r) {
+      if (r.classe !== classe) return;
+      var k = r.date + '|' + r.seance;
+      if (!seances[k]) seances[k] = { matiere: r.matiere || '' };
+      if (String(r.n) !== String(n) || (r.statut !== 'Absent' && r.statut !== 'Retard')) return;
+      items.push(r);
+    });
+    // séances suivies par la classe, par matière (pour le taux d'absence)
+    Object.keys(seances).forEach(function (k) {
+      var m = seances[k].matiere || '—';
+      if (!parMat[m]) parMat[m] = { matiere: m, seances: 0, abs: 0, ret: 0 };
+      parMat[m].seances++;
+    });
+    items.forEach(function (r) {
+      var m = r.matiere || '—';
+      if (!parMat[m]) parMat[m] = { matiere: m, seances: 0, abs: 0, ret: 0 };
+      if (r.statut === 'Absent') parMat[m].abs++; else parMat[m].ret++;
+    });
+    items.sort(function (a, b) { return b.date.localeCompare(a.date) || a.seance.localeCompare(b.seance); });
+    var mats = Object.keys(parMat).map(function (k) { return parMat[k]; })
+      .sort(function (a, b) { return (b.abs - a.abs) || (b.ret - a.ret) || a.matiere.localeCompare(b.matiere); });
+    var abs = items.filter(function (r) { return r.statut === 'Absent'; }).length;
+    var jours = {};
+    items.forEach(function (r) { if (r.statut === 'Absent') jours[r.date] = true; });
+    return { items: items, matieres: mats, abs: abs, ret: items.length - abs,
+             jours: Object.keys(jours).length, seances: Object.keys(seances).length };
+  }
+
+  function renderHist(rows) {
+    var classe = $('hClasse').value, n = $('hEleve').value;
+    var c = ((state.profile && state.profile.classes) || []).filter(function (x) { return x.name === classe; })[0];
+    var st = c && c.students.filter(function (x) { return String(x.n) === String(n); })[0];
+    var H = computeHist(rows, classe, n);
+    state.hist = { classe: classe, n: n, student: st || { n: n, name: '', massar: '' }, from: $('hFrom').value, to: $('hTo').value, H: H };
+    $('hXlsxBtn').disabled = false;
+    var byDay = {};
+    H.items.forEach(function (r) { (byDay[r.date] = byDay[r.date] || []).push(r); });
+    var days = Object.keys(byDay).sort().reverse();
+    $('hOut').innerHTML =
+      '<div class="hist-head"><b>' + esc(st ? st.name : 'N° ' + n) + '</b><span class="muted small">' + esc(classe) + ' · N° ' + esc(n) +
+        (st && st.massar ? ' · Massar ' + esc(st.massar) : '') + ' · du ' + fmtDate(state.hist.from) + ' au ' + fmtDate(state.hist.to) + '</span></div>' +
+      '<div class="summary">' +
+        '<div class="counter c-absent"><b>' + H.abs + '</b><span>Absences</span></div>' +
+        '<div class="counter c-retard"><b>' + H.ret + '</b><span>Retards</span></div>' +
+        '<div class="counter c-info"><b>' + H.jours + '</b><span>Jours</span></div></div>' +
+      (H.seances ? '<h4 class="hist-t">Par matière</h4><div class="table-wrap"><table class="table"><thead><tr><th>Matière</th>' +
+        '<th class="num">Abs.</th><th class="num">Ret.</th><th class="num">Séances</th></tr></thead><tbody>' +
+        H.matieres.map(function (m) {
+          return '<tr><td>' + esc(m.matiere) + '</td><td class="num abs">' + (m.abs || '') + '</td><td class="num ret">' + (m.ret || '') +
+            '</td><td class="num">' + m.seances + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '') +
+      '<h4 class="hist-t">Détail</h4>' +
+      (days.length ? days.map(function (d) {
+        return '<div class="hist-day"><div class="hist-date">' + esc(jourOf(d) || 'Dimanche') + ' ' + fmtDate(d) + '</div>' +
+          byDay[d].map(function (r) {
+            return '<div class="hist-item"><span class="h">' + esc(r.seance) + '</span><span class="m">' + esc(r.matiere || '—') +
+              '<small>' + esc(r.prof || '') + '</small></span><span class="chip ' + (r.statut === 'Absent' ? 'absent' : 'retard') + '">' +
+              esc(r.statut) + '</span></div>';
+          }).join('') + '</div>';
+      }).join('') : '<p class="muted center">Aucune absence ni retard sur cette période. 👍</p>');
+  }
+
+  function onHistExcel() {
+    var h = state.hist;
+    if (!h) return;
+    var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi';
+    var Hd = function (v) { return { v: v, s: 2 }; };
+    var rows = [
+      [{ v: school + ' — Historique des absences', s: 1 }],
+      [{ v: h.student.name + ' · ' + h.classe + ' · N° ' + h.n + (h.student.massar ? ' · Massar ' + h.student.massar : ''), s: 8 }],
+      [{ v: 'Du ' + fmtDate(h.from) + ' au ' + fmtDate(h.to) + ' — ' + h.H.abs + ' absence(s), ' + h.H.ret + ' retard(s), ' + h.H.jours + ' jour(s)', s: 8 }],
+      [],
+      [Hd('Date'), Hd('Jour'), Hd('Séance'), Hd('Matière'), Hd('Professeur'), Hd('Statut')]
+    ];
+    h.H.items.slice().reverse().forEach(function (r) {
+      rows.push([{ v: fmtDate(r.date), s: 6 }, { v: jourOf(r.date), s: 3 }, { v: r.seance, s: 6 }, { v: r.matiere || '', s: 3 },
+        { v: r.prof || '', s: 3 }, { v: r.statut, s: r.statut === 'Absent' ? 4 : 5 }]);
+    });
+    if (!h.H.items.length) rows.push([{ v: 'Aucune absence ni retard sur cette période.', s: 8 }]);
+    rows.push([]);
+    rows.push([Hd('Matière'), Hd('Absences'), Hd('Retards'), Hd('Séances')]);
+    h.H.matieres.forEach(function (m) {
+      rows.push([{ v: m.matiere, s: 3 }, { v: m.abs || '', s: m.abs ? 4 : 6 }, { v: m.ret || '', s: m.ret ? 5 : 6 }, { v: m.seances, s: 6 }]);
+    });
+    var bytes = HodorXLSX.build([{ name: 'Historique', rows: rows, widths: [12, 11, 14, 24, 22, 10], merges: ['A1:F1', 'A2:F2', 'A3:F3'], freeze: { row: 5, col: 0 } }]);
+    var safe = String(h.student.name || ('N' + h.n)).replace(/[\\\/:*?"<>|]+/g, '').replace(/\s+/g, '_');
+    downloadBlob('Historique_' + h.classe + '_' + h.n + '_' + safe + '.xlsx', bytes,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  function downloadBlob(name, data, type) {
+    var url = URL.createObjectURL(new Blob([data], { type: type }));
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
   }
 
   function csvCell(v) {
@@ -1269,6 +1430,19 @@
     $('repNiveau').addEventListener('change', fillRepClasses);
     $('exportBtn').addEventListener('click', onExport);
     $('exportTotBtn').addEventListener('click', onExportTotals);
+    $('histBtn').addEventListener('click', function () { openHist({ from: schoolYearStart(), to: today() }); });
+    $('totTable').addEventListener('click', function (ev) {
+      var tr = ev.target.closest('tr[data-n]');
+      if (!tr || !state.report) return;
+      openHist({ classe: tr.getAttribute('data-classe'), n: tr.getAttribute('data-n'),
+                 from: state.report.from, to: state.report.to, rows: state.report.rows });
+    });
+    $('hClasse').addEventListener('change', function () { fillHistEleves(); $('hOut').innerHTML = ''; $('hXlsxBtn').disabled = true; });
+    $('hEleve').addEventListener('change', function () { $('hOut').innerHTML = ''; $('hXlsxBtn').disabled = true; });
+    $('hShowBtn').addEventListener('click', onHistShow);
+    $('hXlsxBtn').addEventListener('click', onHistExcel);
+    $('hClose').addEventListener('click', closeHist);
+    $('histModal').addEventListener('click', function (ev) { if (ev.target.id === 'histModal') closeHist(); });
     $('refreshBtn').addEventListener('click', function () { refreshProfile(true); });
     $('logoutBtn').addEventListener('click', function () { logout(false); });
     $('changeCodeBtn').addEventListener('click', function () { showCodeScreen(false); });
@@ -1362,7 +1536,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, version: VERSION };
+  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
