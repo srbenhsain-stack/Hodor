@@ -278,3 +278,5 @@ input[type="date"] { -webkit-appearance: none; appearance: none; font-size: 17px
 .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .modal-actions button { min-height: 52px; }
 @media (min-width: 600px) { .modal { align-items: center; } .modal-box { border-radius: 18px; } }
+
+.niv-title { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: .3px; }

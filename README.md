@@ -102,6 +102,14 @@ En **Compte › Professeurs** la dirección puede:
 La app nunca muestra los códigos personales. La matière de cada profesor se guarda con cada ausencia
 y aparece en Suivi y en la exportación Excel.
 
+### Matières y niveles
+- **Matières** (lista desplegable en la ficha del profesor): Langue Arabe, Langue Française, Langue Anglaise,
+  Langue Espagnole, Éducation Islamique, Histoire-Géographie, Philosophie, Mathématiques, Physique-Chimie,
+  SVT, Informatique, Sport et EPS.
+- **Niveaux**: se deducen del nombre de la clase: `TC…` → Tronc Commun, `1BAC…` → 1ère Année Bac,
+  `2BAC…` → 2ème Année Bac. Las clases aparecen agrupadas por nivel, el Suivi se puede filtrar por nivel
+  y las exportaciones incluyen la columna Niveau.
+
 ### Sin conexión
 - La app y las listas quedan guardadas en el móvil (service worker + almacenamiento local).
 - Sin red, el envío queda **en cola (IndexedDB)** y aparece **«En attente : N envois»**.

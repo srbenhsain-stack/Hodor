@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -225,18 +225,53 @@
     return state.profile && state.profile.classes.some(function (c) { return c.name === name; });
   }
 
+  /* ---------- Niveaux (déduits du nom de la classe) ---------- */
+  var NIVEAUX = ['Tronc Commun', '1ère Année Bac', '2ème Année Bac', 'Autre'];
+
+  /** TC… => Tronc Commun ; 1BAC… / 1B… => 1ère Année Bac ; 2BAC… / 2B… => 2ème Année Bac. */
+  function niveauOf(classe) {
+    var c = String(classe || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (/^TC/.test(c)) return NIVEAUX[0];
+    if (/^1(ERE|ÈRE)?B/.test(c)) return NIVEAUX[1];
+    if (/^2(EME|ÈME)?B/.test(c)) return NIVEAUX[2];
+    return NIVEAUX[3];
+  }
+
+  /** Regroupe des noms de classes par niveau, dans l'ordre des niveaux. */
+  function byNiveau(names) {
+    return NIVEAUX.map(function (n) {
+      return { niveau: n, classes: names.filter(function (c) { return niveauOf(c) === n; }) };
+    }).filter(function (g) { return g.classes.length; });
+  }
+
   function fillClassSelects() {
     var classes = (state.profile && state.profile.classes) || [];
+    var count = {};
+    classes.forEach(function (c) { count[c.name] = c.students.length; });
+    var groups = byNiveau(classes.map(function (c) { return c.name; }));
     var sel = $('selClasse'), cur = sel.value;
-    sel.innerHTML = classes.map(function (c) {
-      return '<option value="' + esc(c.name) + '">' + esc(c.name) + ' (' + c.students.length + ')</option>';
+    sel.innerHTML = groups.map(function (g) {
+      return '<optgroup label="' + esc(g.niveau) + '">' + g.classes.map(function (c) {
+        return '<option value="' + esc(c) + '">' + esc(c) + ' (' + count[c] + ')</option>';
+      }).join('') + '</optgroup>';
     }).join('');
     if (cur && hasClass(cur)) sel.value = cur;
 
+    var niv = $('repNiveau'), ncur = niv.value;
+    niv.innerHTML = '<option value="">Tous</option>' +
+      groups.map(function (g) { return '<option value="' + esc(g.niveau) + '">' + esc(g.niveau) + '</option>'; }).join('');
+    if (ncur && groups.some(function (g) { return g.niveau === ncur; })) niv.value = ncur;
+    fillRepClasses();
+  }
+
+  function fillRepClasses() {
+    var names = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+    var niv = $('repNiveau').value;
+    if (niv) names = names.filter(function (c) { return niveauOf(c) === niv; });
     var rep = $('repClasse'), rcur = rep.value;
-    rep.innerHTML = (classes.length > 1 ? '<option value="">Toutes mes classes</option>' : '') +
-      classes.map(function (c) { return '<option value="' + esc(c.name) + '">' + esc(c.name) + '</option>'; }).join('');
-    if (rcur !== undefined && (rcur === '' || hasClass(rcur))) rep.value = rcur;
+    rep.innerHTML = (names.length > 1 ? '<option value="">' + 'Toutes' + '</option>' : '') +
+      names.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+    if (rcur && names.indexOf(rcur) >= 0) rep.value = rcur;
   }
 
   function currentStudents() {
@@ -520,8 +555,10 @@
     var btn = $('reportBtn');
     btn.disabled = true;
     btn.textContent = 'Chargement…';
-    api('report', { from: from, to: to, classe: $('repClasse').value }).then(function (res) {
-      state.report = { from: from, to: to, classe: $('repClasse').value, rows: res.rows };
+    var classe = $('repClasse').value, niv = $('repNiveau').value;
+    api('report', { from: from, to: to, classe: classe }).then(function (res) {
+      var rows = niv && !classe ? res.rows.filter(function (r) { return niveauOf(r.classe) === niv; }) : res.rows;
+      state.report = { from: from, to: to, classe: classe, niveau: niv, rows: rows };
       renderReport();
     }).catch(function (err) {
       if (err.auth) { logout(true); return; }
@@ -596,28 +633,29 @@
 
   function exportName(kind) {
     var r = state.report;
-    return 'hodor_' + kind + '_' + (r.classe || 'toutes') + '_' + r.from + '_' + r.to + '.csv';
+    var scope = r.classe || (r.niveau ? r.niveau.replace(/\s+/g, '-') : 'toutes');
+    return 'hodor_' + kind + '_' + scope + '_' + r.from + '_' + r.to + '.csv';
   }
 
   function onExport() {
     if (!state.report) return;
-    var rows = [['Date', 'Séance', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Statut', 'Professeur', 'Matière']];
+    var rows = [['Date', 'Séance', 'Niveau', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Statut', 'Professeur', 'Matière']];
     state.report.rows.filter(function (r) { return r.statut === 'Absent' || r.statut === 'Retard'; })
       .sort(function (a, b) {
         return a.date.localeCompare(b.date) || a.seance.localeCompare(b.seance) ||
           a.classe.localeCompare(b.classe) || (a.n - b.n);
       })
       .forEach(function (r) {
-        rows.push([fmtDate(r.date), r.seance, r.classe, r.n, r.name, r.massar, r.statut, r.prof, r.matiere || '']);
+        rows.push([fmtDate(r.date), r.seance, niveauOf(r.classe), r.classe, r.n, r.name, r.massar, r.statut, r.prof, r.matiere || '']);
       });
     downloadCSV(exportName('absences'), rows);
   }
 
   function onExportTotals() {
     if (!state.report) return;
-    var rows = [['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Absences', 'Retards']];
+    var rows = [['Niveau', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Absences', 'Retards']];
     state.report.computed.totals.forEach(function (t) {
-      rows.push([t.classe, t.n, t.name, t.massar, t.abs, t.ret]);
+      rows.push([niveauOf(t.classe), t.classe, t.n, t.name, t.massar, t.abs, t.ret]);
     });
     downloadCSV(exportName('totaux'), rows);
   }
@@ -734,12 +772,23 @@
     var all = (state.profsData && state.profsData.classes) || [];
     $('pmTitle').textContent = p ? 'Modifier : ' + p.name : 'Nouveau professeur';
     $('pmName').value = p ? p.name : '';
-    $('pmMatiere').value = p ? (p.matiere || '') : '';
+    var mat = p ? (p.matiere || '') : '';
+    var msel = $('pmMatiere');
+    // matière ancienne / hors liste : on la garde comme option
+    Array.prototype.forEach.call(msel.querySelectorAll('option[data-extra]'), function (o) { o.remove(); });
+    if (mat && !Array.prototype.some.call(msel.options, function (o) { return o.value === mat; })) {
+      var o = document.createElement('option');
+      o.value = mat; o.textContent = mat; o.setAttribute('data-extra', '1');
+      msel.appendChild(o);
+    }
+    msel.value = mat;
     $('pmRole').value = p ? p.role : 'prof';
     $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value === 'admin');
-    $('pmClasses').innerHTML = all.map(function (c) {
-      var on = p && (p.classes.indexOf(c) >= 0 || p.classes.indexOf('*') >= 0);
-      return '<label><input type="checkbox" value="' + esc(c) + '"' + (on ? ' checked' : '') + '> ' + esc(c) + '</label>';
+    $('pmClasses').innerHTML = byNiveau(all).map(function (g) {
+      return '<p class="niv-title">' + esc(g.niveau) + '</p>' + g.classes.map(function (c) {
+        var on = p && (p.classes.indexOf(c) >= 0 || p.classes.indexOf('*') >= 0);
+        return '<label><input type="checkbox" value="' + esc(c) + '"' + (on ? ' checked' : '') + '> ' + esc(c) + '</label>';
+      }).join('');
     }).join('');
     $('pmCode').value = '';
     $('pmCodeLabel').textContent = p ? 'Nouveau code provisoire (si oubli)' : 'Code provisoire';
@@ -858,6 +907,7 @@
     $('sendBtn').addEventListener('click', onSend);
     $('syncBtn').addEventListener('click', function () { sync(true); });
     $('reportBtn').addEventListener('click', onReport);
+    $('repNiveau').addEventListener('change', fillRepClasses);
     $('exportBtn').addEventListener('click', onExport);
     $('exportTotBtn').addEventListener('click', onExportTotals);
     $('refreshBtn').addEventListener('click', function () { refreshProfile(true); });
@@ -933,7 +983,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, version: VERSION };
+  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

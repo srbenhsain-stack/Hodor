@@ -113,7 +113,11 @@
           <span>Au</span>
           <input id="toDate" type="date">
         </label>
-        <label class="field field-wide">
+        <label class="field">
+          <span>Niveau</span>
+          <select id="repNiveau"></select>
+        </label>
+        <label class="field">
           <span>Classe</span>
           <select id="repClasse"></select>
         </label>
@@ -219,13 +223,21 @@
       <label class="field"><span>Nom et prénom</span>
         <input id="pmName" type="text" required placeholder="Ex. : Mohamed Benali"></label>
       <label class="field"><span>Matière</span>
-        <input id="pmMatiere" type="text" list="matieres" placeholder="Ex. : Français"></label>
-      <datalist id="matieres">
-        <option value="Arabe"><option value="Français"><option value="Anglais"><option value="Espagnol">
-        <option value="Mathématiques"><option value="Histoire-Géographie"><option value="Philosophie">
-        <option value="Éducation islamique"><option value="Physique-Chimie"><option value="SVT">
-        <option value="Éducation physique"><option value="Informatique"><option value="Allemand"><option value="Italien">
-      </datalist>
+        <select id="pmMatiere">
+          <option value="">— Choisir —</option>
+          <option value="Langue Arabe">Langue Arabe</option>
+          <option value="Langue Française">Langue Française</option>
+          <option value="Langue Anglaise">Langue Anglaise</option>
+          <option value="Langue Espagnole">Langue Espagnole</option>
+          <option value="Éducation Islamique">Éducation Islamique</option>
+          <option value="Histoire-Géographie">Histoire-Géographie</option>
+          <option value="Philosophie">Philosophie</option>
+          <option value="Mathématiques">Mathématiques</option>
+          <option value="Physique-Chimie">Physique-Chimie</option>
+          <option value="SVT">SVT</option>
+          <option value="Informatique">Informatique</option>
+          <option value="Sport et EPS">Sport et EPS</option>
+        </select></label>
       <label class="field"><span>Rôle</span>
         <select id="pmRole"><option value="prof">Professeur</option><option value="admin">Direction (toutes les classes)</option></select></label>
       <div class="field" id="pmClassesWrap"><span>Classes</span><div id="pmClasses" class="checks"></div></div>
