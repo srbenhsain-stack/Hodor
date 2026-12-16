@@ -100,6 +100,9 @@ Pestaña **Direction**, solo visible para el rol `admin`:
 - **Feuille d'absences** (mañana, tarde o día completo): alumnos en filas, horas en columnas, con la
   **matière** y el profesor encima de cada hora. «Créer dans Google Sheets» crea la pestaña
   `Abs aaaa-mm-jj …` en la hoja Hodor, lista para pasar a Massar.
+  «Télécharger Excel» descarga un archivo `.xlsx`: una pestaña «Résumé» con todos los ausentes
+  (clase, N°, código Massar, horas y materias) y una pestaña por clase (alumnos × horas, con la
+  materia y el profesor encima de cada hora; A = ausente, R = retraso, ? = appel no hecho).
 - **Emploi du temps**: qué profesor da clase a qué clase, qué día y a qué hora (la app rechaza
   los solapamientos). Al pasar lista, la app propone automáticamente la clase según el horario.
 

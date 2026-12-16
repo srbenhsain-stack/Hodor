@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1017,6 +1017,95 @@
     });
   }
 
+  /* ---------- Feuille d'absences : fichier Excel (.xlsx) ---------- */
+
+  var PERIODE_LABEL = { matin: 'Matin (8h-12h)', apres: 'Après-midi (14h-18h)', jour: 'Journée' };
+  var PERIODE_FILE = { matin: 'matin', apres: 'apres-midi', jour: 'journee' };
+
+  function feuilleWorkbook(res) {
+    var school = (CFG.SCHOOL_FR || 'Lycée Al Baroudi');
+    var sub = (res.jour || '') + ' ' + fmtDate(res.date) + ' · ' + PERIODE_LABEL[res.periode];
+    var H = function (v) { return { v: v, s: 2 }; };
+    var sheets = [];
+
+    // 1) Résumé : tous les élèves absents ou en retard, toutes classes
+    var sum = [[{ v: school + ' — Absences du ' + fmtDate(res.date), s: 1 }], [{ v: sub, s: 8 }], [],
+      [H('Classe'), H('N°'), H('Code Massar'), H('Nom et prénom'), H('Heures d\'absence (matière)'), H('Heures de retard (matière)'), H('Total A'), H('Total R')]];
+    var nonFaits = [];
+    res.blocks.forEach(function (b) {
+      b.cols.forEach(function (c) { if (!c.done) nonFaits.push(b.classe + ' ' + c.seance + (c.matiere ? ' (' + c.matiere + ')' : '')); });
+      b.students.forEach(function (st) {
+        if (!st.abs && !st.ret) return;
+        var hrs = function (code) {
+          return b.cols.filter(function (c, i) { return st.cells[i] === code; })
+            .map(function (c) { return c.seance.replace(':00-', 'h-').replace(':00', 'h') + (c.matiere ? ' ' + c.matiere : ''); }).join(' ; ');
+        };
+        sum.push([{ v: b.classe, s: 3 }, { v: st.n, s: 6 }, { v: st.massar || '', s: 3 }, { v: st.name, s: 3 },
+          { v: hrs('A'), s: 3 }, { v: hrs('R'), s: 3 }, { v: st.abs || '', s: st.abs ? 4 : 6 }, { v: st.ret || '', s: st.ret ? 5 : 6 }]);
+      });
+    });
+    if (sum.length === 4) sum.push([{ v: 'Aucune absence ni retard sur cette période.', s: 8 }]);
+    if (nonFaits.length) { sum.push([]); sum.push([{ v: 'Appels non faits : ' + nonFaits.join(' · '), s: 8 }]); }
+    sheets.push({ name: 'Résumé', rows: sum, widths: [11, 6, 14, 30, 40, 30, 8, 8], merges: ['A1:H1', 'A2:H2'], freeze: { row: 4, col: 0 } });
+
+    // 2) Une feuille par classe : élèves × heures, matière et professeur au-dessus de chaque heure
+    res.blocks.forEach(function (b) {
+      var n = b.cols.length, last = HodorXLSX.colName(3 + n + 1);
+      var rows = [
+        [{ v: school + ' — ' + b.classe + ' (' + b.niveau + ')', s: 1 }],
+        [{ v: sub, s: 8 }],
+        [],
+        [H('N°'), H('Code Massar'), H('Nom et prénom')].concat(b.cols.map(function (c) { return H(c.seance); }), [H('Total A'), H('Total R')]),
+        [{ v: '', s: 2 }, { v: '', s: 2 }, { v: 'Matière', s: 7 }].concat(b.cols.map(function (c) { return { v: c.matiere || '—', s: 7 }; }), [{ v: '', s: 2 }, { v: '', s: 2 }]),
+        [{ v: '', s: 2 }, { v: '', s: 2 }, { v: 'Professeur', s: 9 }].concat(b.cols.map(function (c) {
+          return { v: (c.prof || '—') + (c.done ? '' : ' (appel non fait)'), s: 9 };
+        }), [{ v: '', s: 2 }, { v: '', s: 2 }])
+      ];
+      b.students.forEach(function (st) {
+        rows.push([{ v: st.n, s: 6 }, { v: st.massar || '', s: 3 }, { v: st.name, s: 3 }].concat(st.cells.map(function (v) {
+          return { v: v, s: v === 'A' ? 4 : v === 'R' ? 5 : v === '?' ? 9 : 6 };
+        }), [{ v: st.abs || '', s: st.abs ? 4 : 6 }, { v: st.ret || '', s: st.ret ? 5 : 6 }]));
+      });
+      if (!n) rows.push([{ v: 'Aucun cours ni appel sur cette période.', s: 8 }]);
+      rows.push([]);
+      rows.push([{ v: 'A = absent · R = retard · ? = appel non fait', s: 8 }]);
+      sheets.push({
+        name: b.classe, rows: rows,
+        widths: [6, 14, 30].concat(b.cols.map(function () { return 16; }), [8, 8]),
+        merges: ['A1:' + last + '1', 'A2:' + last + '2', 'A4:A6', 'B4:B6'].concat(n ? [
+          HodorXLSX.colName(3 + n) + '4:' + HodorXLSX.colName(3 + n) + '6', last + '4:' + last + '6'] : []),
+        freeze: { row: 6, col: 3 }
+      });
+    });
+    return HodorXLSX.build(sheets);
+  }
+
+  function onFeuilleExcel() {
+    var btn = $('fXlsxBtn');
+    var params = feuilleParams();
+    btn.disabled = true;
+    btn.textContent = 'Préparation…';
+    api('feuille', params).then(function (res) {
+      var bytes = feuilleWorkbook(res);
+      var name = 'Absences_' + res.date + '_' + PERIODE_FILE[res.periode] + (params.classe ? '_' + params.classe : '') + '.xlsx';
+      var blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      toast('Fichier Excel téléchargé ✓', 'ok');
+    }).catch(function (err) {
+      if (err.auth) { logout(true); return; }
+      toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000);
+    }).finally(function () {
+      btn.disabled = false;
+      btn.textContent = 'Télécharger Excel';
+    });
+  }
+
   /* ---------- Emploi du temps (gestion) ---------- */
 
   function loadEdtAdmin() {
@@ -1203,6 +1292,7 @@
     $('dashBtn').addEventListener('click', loadDashboard);
     $('fShowBtn').addEventListener('click', onFeuilleShow);
     $('fSheetBtn').addEventListener('click', onFeuilleSheet);
+    $('fXlsxBtn').addEventListener('click', onFeuilleExcel);
     $('dashDate').addEventListener('change', loadDashboard);
     $('edtFilterClasse').addEventListener('change', function () { $('edtFilterProf').value = ''; renderEdtAdmin(); });
     $('edtFilterProf').addEventListener('change', function () { $('edtFilterClasse').value = ''; renderEdtAdmin(); });

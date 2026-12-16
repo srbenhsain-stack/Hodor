@@ -285,7 +285,24 @@ const SHOTS = path.join(__dirname, 'screenshots');
     await page.waitForFunction(() => document.getElementById('toast').textContent.includes('créée'));
     assert.ok(state.gas.ss.getSheets().some(x => x.name.startsWith('Abs ')));
     await popup.close();
-    ok('direction : tableau du jour, feuille d\'absences (matières) et onglet Google Sheets');
+    // fichier Excel (.xlsx) : résumé + un onglet par classe
+    await page.selectOption('#fClasse', '');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#fXlsxBtn')]);
+    assert.match(dl.suggestedFilename(), /^Absences_\d{4}-\d{2}-\d{2}_matin\.xlsx$/);
+    const xlsxPath = path.join(SHOTS, 'feuille.xlsx');
+    await dl.saveAs(xlsxPath);
+    const check = require('child_process').execFileSync('python3', ['-c', `
+import openpyxl, sys
+wb = openpyxl.load_workbook(sys.argv[1])
+print('|'.join(wb.sheetnames))
+ws = wb['2BACL-1']
+print(ws['D4'].value, ws['D5'].value, ws['D6'].value)
+print(sum(1 for r in ws.iter_rows(min_row=7, values_only=True) if 'R' in r or 'A' in r))
+`, xlsxPath]).toString().trim().split('\n');
+    assert.strictEqual(check[0], 'Résumé|2BACL-1|2BACL-2|2BACL-3', check[0]);
+    assert.match(check[1], /^08:00-09:00 Français M\. Test/, check[1]);
+    assert.ok(Number(check[2]) >= 1, check[2]);
+    ok('direction : tableau du jour, feuille d\'absences (matières), onglet Google Sheets et fichier Excel');
   } else {
     console.log('  (dimanche : tableau du jour non testé)');
   }
