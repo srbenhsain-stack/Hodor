@@ -14,7 +14,8 @@ function noopChain() {
 }
 
 class Sheet {
-  constructor(name) { this.name = name; this.data = []; }
+  constructor(name) { this.name = name; this.data = []; this.id = Sheet.next = (Sheet.next || 100) + 1; }
+  getSheetId() { return this.id; }
   getName() { return this.name; }
   getLastRow() { return this.data.length; }
   getLastColumn() { return this.data.reduce((m, r) => Math.max(m, r.length), 0); }

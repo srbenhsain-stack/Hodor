@@ -84,6 +84,7 @@
         </label>
       </div>
 
+      <div id="edtHint" class="notice edt-hint hidden"></div>
       <div id="sessionInfo" class="notice hidden"></div>
 
       <div class="counters" id="counters">
@@ -173,6 +174,63 @@
       </div>
     </section>
 
+    <!-- Direction / administration (rôle admin) -->
+    <section id="screenDirection" class="screen hidden">
+      <h2 class="screen-title">Direction</h2>
+      <div class="seg" role="tablist">
+        <button type="button" class="seg-btn active" data-dir="Jour">Aujourd'hui</button>
+        <button type="button" class="seg-btn" data-dir="Edt">Emploi du temps</button>
+        <button type="button" class="seg-btn" data-dir="Profs">Professeurs</button>
+      </div>
+
+      <div id="dirJour" class="dir-pane">
+        <div class="selectors">
+          <label class="field"><span>Date</span><input id="dashDate" type="date"></label>
+          <div class="field"><span>&nbsp;</span><button id="dashBtn" type="button" class="btn-primary btn-fill">Actualiser</button></div>
+        </div>
+        <div class="summary">
+          <div class="counter c-present"><b id="dashDone">0</b><span>Appels faits</span></div>
+          <div class="counter c-retard"><b id="dashTodo">0</b><span>À faire</span></div>
+          <div class="counter c-absent"><b id="dashAbs">0</b><span>Absences</span></div>
+        </div>
+        <p id="dashInfo" class="muted"></p>
+        <div id="dashList" class="sess-list"></div>
+
+        <h3>Feuille d'absences</h3>
+        <p class="muted small">Élèves en lignes, heures en colonnes, avec la matière et le professeur de chaque heure.
+          « Créer dans Google Sheets » ajoute un onglet dans la feuille Hodor, prêt à reporter dans Massar.</p>
+        <div class="selectors">
+          <label class="field"><span>Période</span>
+            <select id="fPeriode"><option value="matin">Matin (8h-12h)</option><option value="apres">Après-midi (14h-18h)</option><option value="jour">Journée</option></select></label>
+          <label class="field"><span>Classe</span><select id="fClasse"></select></label>
+        </div>
+        <div class="export-row">
+          <button id="fShowBtn" type="button" class="btn-outline">Afficher</button>
+          <button id="fSheetBtn" type="button" class="btn-primary">Créer dans Google Sheets</button>
+        </div>
+        <div id="feuilleOut"></div>
+      </div>
+
+      <div id="dirEdt" class="dir-pane hidden">
+        <div class="selectors">
+          <label class="field"><span>Classe</span><select id="edtFilterClasse"></select></label>
+          <label class="field"><span>Professeur</span><select id="edtFilterProf"></select></label>
+        </div>
+        <button id="addEdtBtn" type="button" class="btn-primary btn-block">+ Ajouter un cours</button>
+        <div id="edtList"></div>
+      </div>
+
+      <div id="dirProfs" class="dir-pane hidden">
+      <div id="adminCard" class="card">
+        <h3>Professeurs</h3>
+        <p class="muted small">Ajoutez un professeur avec un code provisoire : il devra le changer à sa première connexion.
+          En cas d'oubli, donnez-lui un nouveau code provisoire.</p>
+        <button id="addProfBtn" type="button" class="btn-primary btn-block">+ Ajouter un professeur</button>
+        <div id="profList" class="prof-list"></div>
+      </div>
+      </div>
+    </section>
+
     <!-- Compte -->
     <section id="screenCompte" class="screen hidden">
       <h2 class="screen-title">Compte</h2>
@@ -186,12 +244,9 @@
         <button id="installBtn2" type="button" class="btn-primary btn-block hidden">Installer l'application</button>
         <button id="logoutBtn" type="button" class="btn-danger btn-block">Se déconnecter</button>
       </div>
-      <div id="adminCard" class="card hidden">
-        <h3>Professeurs <span class="muted small">(direction)</span></h3>
-        <p class="muted small">Ajoutez un professeur avec un code provisoire : il devra le changer à sa première connexion.
-          En cas d'oubli, donnez-lui un nouveau code provisoire.</p>
-        <button id="addProfBtn" type="button" class="btn-primary btn-block">+ Ajouter un professeur</button>
-        <div id="profList" class="prof-list"></div>
+      <div id="myEdtCard" class="card hidden">
+        <h3>Mon emploi du temps</h3>
+        <div id="myEdt"></div>
       </div>
       <div class="card">
         <h3>Envois en attente</h3>
@@ -209,6 +264,10 @@
     <button type="button" data-tab="Suivi" class="tab">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16v2H4zM6 10h3v7H6zm5-5h3v12h-3zm5 8h3v4h-3z" fill="currentColor"/></svg>
       <span>Suivi</span>
+    </button>
+    <button type="button" data-tab="Direction" class="tab hidden" id="tabDirection">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z" fill="currentColor"/></svg>
+      <span>Direction</span>
     </button>
     <button type="button" data-tab="Compte" class="tab">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5z" fill="currentColor"/></svg>
@@ -253,6 +312,25 @@
         <button id="pmCancel" type="button" class="btn-outline">Annuler</button>
       </div>
       <button id="pmDelete" type="button" class="btn-danger btn-block hidden">Supprimer ce professeur</button>
+    </form>
+  </div>
+
+  <!-- Créneau d'emploi du temps (direction) -->
+  <div id="edtModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="emTitle">
+    <form id="edtForm" class="modal-box" autocomplete="off">
+      <h3 id="emTitle">Cours</h3>
+      <div class="selectors">
+        <label class="field"><span>Jour</span><select id="emJour"></select></label>
+        <label class="field"><span>Heure</span><select id="emSeance"></select></label>
+      </div>
+      <label class="field"><span>Classe</span><select id="emClasse"></select></label>
+      <label class="field"><span>Professeur</span><select id="emProf"></select></label>
+      <p id="emError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <button id="emSave" type="submit" class="btn-primary">Enregistrer</button>
+        <button id="emCancel" type="button" class="btn-outline">Annuler</button>
+      </div>
+      <button id="emDelete" type="button" class="btn-danger btn-block hidden">Supprimer ce cours</button>
     </form>
   </div>
 

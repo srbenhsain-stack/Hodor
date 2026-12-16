@@ -9,9 +9,9 @@ const abs = () => gas.ss.getSheetByName('Absences').data.slice(1);
 let n = 0;
 function test(name, fn) { fn(); n++; console.log('✔', name); }
 
-test('setup() crée les 4 feuilles avec en-têtes', () => {
+test('setup() crée les 5 feuilles avec en-têtes', () => {
   const names = gas.ss.getSheets().map(s => s.name);
-  assert.deepStrictEqual(names, ['Élèves', 'Professeurs', 'Absences', 'Journal']);
+  assert.deepStrictEqual(names, ['Élèves', 'Professeurs', 'Absences', 'Emploi du temps', 'Journal']);
   assert.strictEqual(gas.ss.getSheetByName('Absences').data[0][9], 'ID envoi');
 });
 
@@ -35,13 +35,13 @@ test('login admin : toutes les classes', () => {
 
 test('classe non autorisée refusée', () => {
   const r = call(gas, { action: 'submit', code: 'prof1234', id: 'abcdefgh1', date: '2026-12-09',
-    seance: '08:30-09:30', classe: '2BACL-3', records: [] });
+    seance: '08:00-09:00', classe: '2BACL-3', records: [] });
   assert.strictEqual(r.ok, false); assert.match(r.error, /non autorisée/);
 });
 
 test('envoi sans absence => « Tous présents »', () => {
   const r = call(gas, { action: 'submit', code: 'prof1234', id: 'id-tp-00001', createdAt: 1,
-    date: '2026-12-09', seance: '08:30-09:30', classe: '2BACL-1', records: [] });
+    date: '2026-12-09', seance: '08:00-09:00', classe: '2BACL-1', records: [] });
   assert.ok(r.ok);
   assert.strictEqual(abs().length, 1);
   assert.strictEqual(abs()[0][6], 'Tous présents');
@@ -49,7 +49,7 @@ test('envoi sans absence => « Tous présents »', () => {
 
 test('correction : remplace sans dupliquer', () => {
   const r = call(gas, { action: 'submit', code: 'prof1234', id: 'id-corr-0002', createdAt: 2,
-    date: '2026-12-09', seance: '08:30-09:30', classe: '2BACL-1',
+    date: '2026-12-09', seance: '08:00-09:00', classe: '2BACL-1',
     records: [{ n: 3, statut: 'Absent' }, { n: 7, statut: 'Retard' }] });
   assert.ok(r.ok); assert.strictEqual(r.replaced, 1);
   const rows = abs();
@@ -61,33 +61,33 @@ test('correction : remplace sans dupliquer', () => {
 
 test('même ID renvoyé => ignoré (pas de doublon)', () => {
   const r = call(gas, { action: 'submit', code: 'prof1234', id: 'id-corr-0002', createdAt: 2,
-    date: '2026-12-09', seance: '08:30-09:30', classe: '2BACL-1', records: [{ n: 1, statut: 'Absent' }] });
+    date: '2026-12-09', seance: '08:00-09:00', classe: '2BACL-1', records: [{ n: 1, statut: 'Absent' }] });
   assert.ok(r.duplicate);
   assert.strictEqual(abs().length, 2);
 });
 
 test('envoi plus ancien (file hors ligne) => ignoré', () => {
   const r = call(gas, { action: 'submit', code: 'prof1234', id: 'id-old-00003', createdAt: 1,
-    date: '2026-12-09', seance: '08:30-09:30', classe: '2BACL-1', records: [{ n: 9, statut: 'Absent' }] });
+    date: '2026-12-09', seance: '08:00-09:00', classe: '2BACL-1', records: [{ n: 9, statut: 'Absent' }] });
   assert.ok(r.stale);
   assert.strictEqual(abs().length, 2);
 });
 
 test('autres séances non touchées par une correction', () => {
   call(gas, { action: 'submit', code: 'prof1234', id: 'id-s2-000004', createdAt: 3, date: '2026-12-09',
-    seance: '09:30-10:30', classe: '2BACL-1', records: [{ n: 3, statut: 'Absent' }] });
+    seance: '09:00-10:00', classe: '2BACL-1', records: [{ n: 3, statut: 'Absent' }] });
   call(gas, { action: 'submit', code: 'prof1234', id: 'id-s3-000005', createdAt: 4, date: '2026-12-08',
-    seance: '08:30-09:30', classe: '2BACL-2', records: [] });
+    seance: '08:00-09:00', classe: '2BACL-2', records: [] });
   call(gas, { action: 'submit', code: 'prof1234', id: 'id-s1-000006', createdAt: 5, date: '2026-12-09',
-    seance: '08:30-09:30', classe: '2BACL-1', records: [{ n: 3, statut: 'Absent' }] });
+    seance: '08:00-09:00', classe: '2BACL-1', records: [{ n: 3, statut: 'Absent' }] });
   const rows = abs();
   assert.strictEqual(rows.length, 3);
-  assert.strictEqual(rows.filter(x => x[1] === '09:30-10:30').length, 1);
+  assert.strictEqual(rows.filter(x => x[1] === '09:00-10:00').length, 1);
 });
 
 test('session : recharge les absences existantes', () => {
   const r = call(gas, { action: 'session', code: 'prof1234', date: '2026-12-09',
-    seance: '08:30-09:30', classe: '2BACL-1' });
+    seance: '08:00-09:00', classe: '2BACL-1' });
   assert.ok(r.exists);
   assert.deepStrictEqual(r.records, [{ n: 3, statut: 'Absent' }]);
   assert.strictEqual(r.info.prof, 'M. Test');
@@ -96,10 +96,10 @@ test('session : recharge les absences existantes', () => {
 
 test('statut ou élève invalide refusé', () => {
   let r = call(gas, { action: 'submit', code: 'prof1234', id: 'id-bad-00007', date: '2026-12-09',
-    seance: '08:30-09:30', classe: '2BACL-1', records: [{ n: 3, statut: 'Malade' }] });
+    seance: '08:00-09:00', classe: '2BACL-1', records: [{ n: 3, statut: 'Malade' }] });
   assert.strictEqual(r.ok, false);
   r = call(gas, { action: 'submit', code: 'prof1234', id: 'id-bad-00008', date: '2026-12-09',
-    seance: '08:30-09:30', classe: '2BACL-1', records: [{ n: 99, statut: 'Absent' }] });
+    seance: '08:00-09:00', classe: '2BACL-1', records: [{ n: 99, statut: 'Absent' }] });
   assert.strictEqual(r.ok, false);
   r = call(gas, { action: 'submit', code: 'prof1234', id: 'id-bad-00009', date: '2026-12-09',
     seance: '12:30-13:30', classe: '2BACL-1', records: [] });
@@ -108,7 +108,7 @@ test('statut ou élève invalide refusé', () => {
 
 test('report : prof limité à ses classes, admin voit tout', () => {
   call(gas, { action: 'submit', code: 'prof5678', id: 'id-p2-000010', createdAt: 6, date: '2026-12-07',
-    seance: '14:30-15:30', classe: '2BACL-3', records: [{ n: 1, statut: 'Absent' }] });
+    seance: '14:00-15:00', classe: '2BACL-3', records: [{ n: 1, statut: 'Absent' }] });
   let r = call(gas, { action: 'report', code: 'prof1234', from: '2026-12-01', to: '2026-12-31' });
   assert.ok(r.rows.every(x => x.classe !== '2BACL-3'));
   r = call(gas, { action: 'report', code: 'admin999', from: '2026-12-01', to: '2026-12-31' });
@@ -121,7 +121,7 @@ test('report : prof limité à ses classes, admin voit tout', () => {
 
 test('dates stockées comme objets Date (saisie manuelle) toujours reconnues', () => {
   const sh = gas.ss.getSheetByName('Absences');
-  sh.data.push([new Date('2026-12-02T10:00:00Z'), '10:30-11:30', '2BACL-2', 4, 'X', 'T1', 'Absent', 'Manuel', '', '']);
+  sh.data.push([new Date('2026-12-02T10:00:00Z'), '10:00-11:00', '2BACL-2', 4, 'X', 'T1', 'Absent', 'Manuel', '', '']);
   const r = call(gas, { action: 'report', code: 'prof1234', from: '2026-12-02', to: '2026-12-02' });
   assert.strictEqual(r.rows.length, 1);
   assert.strictEqual(r.rows[0].date, '2026-12-02');
@@ -212,15 +212,90 @@ test('feuille Professeurs à l\'ancien format (4 colonnes, autre ordre) toujours
   assert.strictEqual(pr.data[1][1], 'nouveau-1');
 });
 
+test('emploi du temps : ajout, conflits, modification, suppression ; réservé à la direction', () => {
+  const admin = body => call(gas, Object.assign({ code: 'admin999' }, body));
+  assert.match(call(gas, { action: 'edt', code: 'prof5678' }).error, /direction/);
+  let r = admin({ action: 'edt' });
+  assert.ok(r.ok, r.error);
+  assert.deepStrictEqual(r.edt, []);
+  assert.ok(r.profs.some(p => p.name === 'Mme Essai'));
+  const save = b => admin(Object.assign({ action: 'saveEdt' }, b));
+  r = save({ jour: 'Mercredi', seance: '08:00-09:00', classe: '2BACL-3', prof: 'Mme Essai' });
+  assert.ok(r.ok, r.error);
+  const row = r.row;
+  assert.ok(save({ jour: 'Mercredi', seance: '09:00-10:00', classe: '2BACL-3', prof: 'mme essai' }).ok);
+  assert.match(save({ jour: 'Mercredi', seance: '08:00-09:00', classe: '2BACL-3', prof: 'Direction' }).error, /déjà cours/);
+  assert.match(save({ jour: 'Mercredi', seance: '08:00-09:00', classe: '2BACL-1', prof: 'Mme Essai' }).error, /déjà cours/);
+  assert.match(save({ jour: 'Dimanche', seance: '08:00-09:00', classe: '2BACL-1', prof: 'Mme Essai' }).error, /Jour/);
+  assert.match(save({ jour: 'Lundi', seance: '08:30-09:30', classe: '2BACL-1', prof: 'Mme Essai' }).error, /Séance/);
+  assert.match(save({ jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-1', prof: 'Inconnu' }).error, /inconnu/);
+  // le prof reçoit son emploi du temps à la connexion
+  const l = call(gas, { action: 'login', code: 'prof5678' });
+  assert.deepStrictEqual(l.edt.map(e => e.seance), ['08:00-09:00', '09:00-10:00']);
+  assert.deepStrictEqual(l.seances.slice(0, 2), ['08:00-09:00', '09:00-10:00']);
+  // modification puis suppression
+  r = save({ row, origKey: 'Mercredi|08:00-09:00|2BACL-3|Mme Essai', jour: 'Mercredi', seance: '10:00-11:00', classe: '2BACL-3', prof: 'Mme Essai' });
+  assert.ok(r.ok, r.error);
+  assert.match(admin({ action: 'deleteEdt', row, origKey: 'faux' }).error, /changé/);
+  assert.ok(admin({ action: 'deleteEdt', row, origKey: 'Mercredi|10:00-11:00|2BACL-3|Mme Essai' }).ok);
+  assert.strictEqual(admin({ action: 'edt' }).edt.length, 1);
+});
+
+test('tableau de bord : créneaux du jour avec état de l\'appel', () => {
+  const admin = body => call(gas, Object.assign({ code: 'admin999' }, body));
+  // 2026-12-16 est un mercredi ; créneau 09:00-10:00 2BACL-3 prévu (test précédent)
+  assert.ok(call(gas, { action: 'submit', code: 'prof5678', id: 'id-dash-0001', date: '2026-12-16', seance: '09:00-10:00',
+    classe: '2BACL-3', records: [{ n: 1, statut: 'Absent' }, { n: 2, statut: 'Retard' }] }).ok);
+  assert.ok(admin({ action: 'saveEdt', jour: 'Mercredi', seance: '11:00-12:00', classe: '2BACL-3', prof: 'Mme Essai' }).ok);
+  const r = admin({ action: 'dashboard', date: '2026-12-16' });
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(r.jour, 'Mercredi');
+  const s1 = r.slots.find(s => s.seance === '09:00-10:00');
+  assert.ok(s1.planned);
+  assert.deepStrictEqual([s1.appel.absents, s1.appel.retards, s1.matiere], [1, 1, 'Arabe']);
+  assert.strictEqual(r.slots.find(s => s.seance === '11:00-12:00').appel, null);
+  assert.strictEqual(admin({ action: 'dashboard', date: '2026-12-20' }).jour, ''); // dimanche
+  assert.match(call(gas, { action: 'dashboard', code: 'prof5678', date: '2026-12-16' }).error, /direction/);
+});
+
+test('feuille d\'absences du jour : élèves × heures avec matière, puis onglet Google Sheets', () => {
+  // Mercredi 2026-12-16 : 2BACL-3 a 09:00 (appel fait : n°1 A, n°2 R) et 11:00 (prévu, non fait)
+  let r = call(gas, { action: 'feuille', code: 'prof5678', date: '2026-12-16', periode: 'matin' });
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(r.blocks.length, 1); // prof : seulement 2BACL-3
+  const b = r.blocks[0];
+  assert.strictEqual(b.niveau, '2ème Année Bac');
+  assert.deepStrictEqual(b.cols.map(c => [c.seance, c.matiere, c.done]), [['09:00-10:00', 'Arabe', true], ['11:00-12:00', 'Arabe', false]]);
+  assert.deepStrictEqual(b.students[0].cells, ['A', '?']);
+  assert.deepStrictEqual(b.students[1].cells, ['R', '?']);
+  assert.deepStrictEqual(b.students[2].cells, ['', '?']);
+  assert.strictEqual(b.students[0].abs, 1);
+  r = call(gas, { action: 'feuille', code: 'prof5678', date: '2026-12-16', periode: 'apres' });
+  assert.deepStrictEqual(r.blocks[0].cols, []);
+  assert.match(call(gas, { action: 'feuilleSheet', code: 'prof5678', date: '2026-12-16', periode: 'matin' }).error, /direction/);
+  r = call(gas, { action: 'feuilleSheet', code: 'admin999', date: '2026-12-16', periode: 'matin' });
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(r.sheet, 'Abs 2026-12-16 matin');
+  assert.match(r.url, /#gid=\d+$/);
+  const sh = gas.ss.getSheetByName('Abs 2026-12-16 matin');
+  const flat = sh.data.map(x => x.join('|')).join('\n');
+  assert.ok(flat.includes('2BACL-3 · 2ème Année Bac'));
+  assert.ok(flat.includes('||Matière|Arabe|Arabe'));
+  assert.ok(flat.includes('N°|Nom et prénom|Code Massar|09:00-10:00|11:00-12:00|Total A|Total R'));
+  // regénérer remplace l'onglet (pas de doublon)
+  assert.ok(call(gas, { action: 'feuilleSheet', code: 'admin999', date: '2026-12-16', periode: 'matin' }).ok);
+  assert.strictEqual(gas.ss.getSheets().filter(x => x.name === 'Abs 2026-12-16 matin').length, 1);
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);
-  assert.deepStrictEqual(g.ss.getSheets().map(s => s.name), ['Élèves', 'Professeurs', 'Absences', 'Journal']);
+  assert.deepStrictEqual(g.ss.getSheets().map(s => s.name), ['Élèves', 'Professeurs', 'Absences', 'Emploi du temps', 'Journal']);
   const r = call(g, { action: 'login', code: 'prof1234' });
   assert.ok(r.ok);
   assert.strictEqual(r.classes.length, 2);
   const s = call(g, { action: 'submit', code: 'prof1234', id: 'id-sa-000001', date: '2026-12-15',
-    seance: '08:30-09:30', classe: '2BACL-1', records: [{ n: 2, statut: 'Absent' }] });
+    seance: '08:00-09:00', classe: '2BACL-1', records: [{ n: 2, statut: 'Absent' }] });
   assert.ok(s.ok);
 });
 

@@ -31,7 +31,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
   await page.goto(BASE);
   const seances = await page.evaluate(() => [8 * 60, 9 * 60 + 45, 12 * 60 + 40, 13 * 60 + 30, 14 * 60 + 35, 19 * 60]
     .map(m => self.Hodor.autoSeance(m)));
-  assert.deepStrictEqual(seances, ['08:30-09:30', '09:30-10:30', '11:30-12:30', '14:30-15:30', '14:30-15:30', '17:30-18:30']);
+  assert.deepStrictEqual(seances, ['08:00-09:00', '09:00-10:00', '14:00-15:00', '14:00-15:00', '14:00-15:00', '17:00-18:00']);
   ok('séance proposée selon l\'heure');
 
   // --- Connexion ---
@@ -64,7 +64,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
   ok('connexion, classes du professeur, tous présents par défaut, POST en text/plain');
 
   // Séance fixe pour un test reproductible
-  await page.selectOption('#selSeance', '08:30-09:30');
+  await page.selectOption('#selSeance', '08:00-09:00');
   await page.waitForTimeout(300);
 
   // --- Appel : 1 toque = Absent, 2 = Retard, 3 = Présent ---
@@ -86,14 +86,14 @@ const SHOTS = path.join(__dirname, 'screenshots');
   await page.waitForFunction(() => document.getElementById('toast').textContent.startsWith('Envoyé'));
   let rows = absRows();
   assert.deepStrictEqual(rows.map(r => [r[2], r[1], r[3], r[6]]),
-    [['2BACL-1', '08:30-09:30', 3, 'Absent'], ['2BACL-1', '08:30-09:30', 5, 'Retard']]);
+    [['2BACL-1', '08:00-09:00', 3, 'Absent'], ['2BACL-1', '08:00-09:00', 5, 'Retard']]);
   await shot('03-envoye');
   ok('envoi enregistré dans la feuille Absences');
 
   // --- Recharger : l'appel existant est chargé ; correction = remplacement ---
   await page.reload();
   await page.waitForSelector('#screenAppel:not(.hidden)');
-  await page.selectOption('#selSeance', '08:30-09:30');
+  await page.selectOption('#selSeance', '08:00-09:00');
   await page.waitForFunction(() => document.getElementById('sessionInfo').textContent.includes('déjà enregistré'));
   assert.ok(await page.$eval('.student[data-n="3"]', b => b.classList.contains('absent')));
   await page.click('.student[data-n="3"]'); // → Retard
@@ -106,12 +106,12 @@ const SHOTS = path.join(__dirname, 'screenshots');
   ok('appel existant rechargé ; correction sans doublon');
 
   // --- Tous présents ---
-  await page.selectOption('#selSeance', '09:30-10:30');
+  await page.selectOption('#selSeance', '09:00-10:00');
   await page.waitForTimeout(400);
   assert.match(await page.textContent('#sendBtn'), /Tous présents/);
   await page.click('#sendBtn');
   await page.waitForFunction(() => document.getElementById('toast').textContent.includes('Tous présents'));
-  assert.ok(absRows().some(r => r[1] === '09:30-10:30' && r[6] === 'Tous présents'));
+  assert.ok(absRows().some(r => r[1] === '09:00-10:00' && r[6] === 'Tous présents'));
   ok('aucune absence => « Tous présents »');
 
   // --- Hors ligne : file d'attente + application en cache ---
@@ -121,7 +121,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
   await context.setOffline(true);
   await page.waitForFunction(() => document.getElementById('netStatus').textContent === 'Hors ligne');
   await page.selectOption('#selClasse', '2BACL-2');
-  await page.selectOption('#selSeance', '10:30-11:30');
+  await page.selectOption('#selSeance', '10:00-11:00');
   await page.waitForTimeout(300);
   await page.click('.student[data-n="1"]');
   await page.click('.student[data-n="2"]');
@@ -130,7 +130,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
   assert.match(await page.textContent('#pendingBar'), /En attente : 1 envoi/);
   await shot('04-hors-ligne');
   // Deuxième séance hors ligne
-  await page.selectOption('#selSeance', '11:30-12:30');
+  await page.selectOption('#selSeance', '11:00-12:00');
   await page.waitForTimeout(300);
   await page.click('.student[data-n="4"]');
   await page.click('.student[data-n="4"]');
@@ -154,14 +154,14 @@ const SHOTS = path.join(__dirname, 'screenshots');
   await page.waitForFunction(() => document.getElementById('pendingBar').classList.contains('hidden'), null, { timeout: 15000 });
   rows = absRows().filter(r => r[2] === '2BACL-2');
   assert.deepStrictEqual(rows.map(r => [r[1], r[3], r[6]]).sort(),
-    [['10:30-11:30', 1, 'Absent'], ['10:30-11:30', 2, 'Absent'], ['11:30-12:30', 4, 'Retard'], ['11:30-12:30', 6, 'Absent']]);
+    [['10:00-11:00', 1, 'Absent'], ['10:00-11:00', 2, 'Absent'], ['11:00-12:00', 4, 'Retard'], ['11:00-12:00', 6, 'Absent']]);
   assert.ok(state.requests.length > before);
   ok('retour du réseau : synchronisation automatique, sans doublon');
 
   // --- Serveur en panne : l'envoi reste en file ---
   state.down = true;
   await page.selectOption('#selClasse', '2BACL-1');
-  await page.selectOption('#selSeance', '14:30-15:30');
+  await page.selectOption('#selSeance', '14:00-15:00');
   await page.waitForTimeout(300);
   await page.click('.student[data-n="2"]');
   await page.click('#sendBtn');
@@ -169,7 +169,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
   state.down = false;
   await page.click('#syncBtn');
   await page.waitForFunction(() => document.getElementById('pendingBar').classList.contains('hidden'));
-  assert.ok(absRows().some(r => r[1] === '14:30-15:30' && r[3] === 2));
+  assert.ok(absRows().some(r => r[1] === '14:00-15:00' && r[3] === 2));
   ok('serveur injoignable : envoi conservé puis synchronisé');
 
   // --- Suivi ---
@@ -210,7 +210,10 @@ const SHOTS = path.join(__dirname, 'screenshots');
   ok('admin : toutes les classes');
 
   // --- Direction : gestion des professeurs ---
-  await page.click('.tab[data-tab="Compte"]');
+  assert.ok(await page.$eval('#tabDirection', t => !t.classList.contains('hidden')));
+  await page.click('.tab[data-tab="Direction"]');
+  await page.waitForSelector('#dashList .slot, #dashList p.center');
+  await page.click('.seg-btn[data-dir="Profs"]');
   await page.waitForSelector('#profList .prof-item');
   assert.strictEqual(await page.$$eval('#profList .prof-item', x => x.length), 3);
   await page.click('#addProfBtn');
@@ -233,6 +236,76 @@ const SHOTS = path.join(__dirname, 'screenshots');
   await page.waitForSelector('#profModal.hidden', { state: 'attached' });
   await page.waitForFunction(() => document.getElementById('profList').textContent.includes('2BACL-1, 2BACL-3'));
   ok('direction : ajout et modification d\'un professeur (matière, classes, code provisoire)');
+
+  // --- Direction : emploi du temps ---
+  await page.click('.seg-btn[data-dir="Edt"]');
+  await page.waitForSelector('#edtList p, #edtList .edt-item');
+  const jourAuj = await page.evaluate(() => self.Hodor.jourOf(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())));
+  const jourTest = jourAuj || 'Lundi';
+  await page.click('#addEdtBtn');
+  await page.selectOption('#emJour', jourTest);
+  await page.selectOption('#emSeance', '08:00-09:00');
+  await page.selectOption('#emClasse', '2BACL-1');
+  await page.selectOption('#emProf', 'M. Test');
+  await page.click('#emSave');
+  await page.waitForSelector('#edtList .edt-item');
+  // conflit : même classe, même heure
+  await page.click('#addEdtBtn');
+  await page.selectOption('#emJour', jourTest);
+  await page.selectOption('#emSeance', '08:00-09:00');
+  await page.selectOption('#emClasse', '2BACL-1');
+  await page.selectOption('#emProf', 'Mme Essai');
+  await page.click('#emSave');
+  await page.waitForFunction(() => document.getElementById('emError').textContent.includes('déjà cours'));
+  await page.click('#emCancel');
+  await page.selectOption('#emProf', 'Mme Essai').catch(() => {});
+  await page.click('#addEdtBtn');
+  await page.selectOption('#emJour', jourTest);
+  await page.selectOption('#emSeance', '09:00-10:00');
+  await page.selectOption('#emClasse', '2BACL-1');
+  await page.selectOption('#emProf', 'Mme Essai');
+  await page.click('#emSave');
+  await page.waitForFunction(() => document.querySelectorAll('#edtList .edt-item').length === 2);
+  await shot('09-emploi-du-temps');
+  ok('direction : emploi du temps (ajout, conflit refusé)');
+
+  // --- Direction : tableau du jour et feuille d'absences ---
+  await page.click('.seg-btn[data-dir="Jour"]');
+  if (jourAuj) {
+    await page.waitForFunction(() => document.querySelectorAll('#dashList .slot').length >= 2);
+    await page.selectOption('#fPeriode', 'matin');
+    await page.selectOption('#fClasse', '2BACL-1');
+    await page.click('#fShowBtn');
+    await page.waitForSelector('#feuilleOut table');
+    const heads = await page.$$eval('#feuilleOut th.mat', t => t.map(x => x.textContent));
+    assert.ok(heads.includes('Français'), heads.join(','));
+    await page.evaluate(() => document.getElementById('feuilleOut').scrollIntoView());
+    await shot('10-feuille-absences');
+    const [popup] = await Promise.all([context.waitForEvent('page'), page.click('#fSheetBtn')]);
+    await page.waitForFunction(() => document.getElementById('toast').textContent.includes('créée'));
+    assert.ok(state.gas.ss.getSheets().some(x => x.name.startsWith('Abs ')));
+    await popup.close();
+    ok('direction : tableau du jour, feuille d\'absences (matières) et onglet Google Sheets');
+  } else {
+    console.log('  (dimanche : tableau du jour non testé)');
+  }
+
+  // --- Professeur : la classe est proposée par l'emploi du temps ---
+  if (jourAuj) {
+    await page.click('.tab[data-tab="Compte"]');
+    await page.click('#logoutBtn');
+    await page.waitForSelector('#screenLogin:not(.hidden)');
+    await page.fill('#codeInput', 'mon-code-1');
+    await page.click('#loginBtn');
+    await page.waitForSelector('#screenAppel:not(.hidden)');
+    await page.selectOption('#selClasse', '2BACL-2');
+    await page.selectOption('#selSeance', '08:00-09:00');
+    await page.waitForFunction(() => document.getElementById('selClasse').value === '2BACL-1');
+    assert.match(await page.textContent('#edtHint'), /Emploi du temps : 2BACL-1/);
+    await page.click('.tab[data-tab="Compte"]');
+    await page.waitForSelector('#myEdtCard:not(.hidden)');
+    ok('professeur : classe proposée selon l\'emploi du temps ; « Mon emploi du temps »');
+  }
 
   // --- Manifest / installabilité ---
   const manifest = await (await page.request.get(BASE + 'manifest.json')).json();

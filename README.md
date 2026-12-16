@@ -38,6 +38,7 @@ Prueba piloto en móviles Samsung (Android) con los grupos **2BACL-1, 2BACL-2 y 
 | **Élèves** | Classe · N° · Nom et prénom · Code Massar |
 | **Professeurs** | Code (secret) · Nom · Matière · Classes (separadas por comas, `*` = todas) · Rôle (`prof`/`admin`) · Code personnel (lo rellena la app) |
 | **Absences** | Date (yyyy-mm-dd, texto) · Séance · Classe · N° · Nom et prénom · Code Massar · Statut (Absent/Retard/Tous présents) · Professeur · Enregistré le · ID envoi · Matière |
+| **Emploi du temps** | Jour · Séance · Classe · Professeur (se gestiona desde la app, pestaña Direction) |
 | **Journal** | Registro técnico de cada envío (evita duplicados). No hace falta tocarla. |
 
 4. **Rellena las listas reales**:
@@ -80,7 +81,7 @@ API_URL: 'https://script.google.com/macros/s/AKfy..../exec',
 ### Professeur — Appel
 1. Entra con su código (queda recordado en el móvil).
 2. Elige la clase. La **fecha** es hoy y la **sesión** se propone según la hora de Marruecos
-   (08:30-09:30 … 11:30-12:30, 14:30-15:30 … 17:30-18:30).
+   (08:00-09:00 … 11:00-12:00, 14:00-15:00 … 17:00-18:00).
 3. Todos aparecen **Présents**. Un toque = **Absent** (rojo), otro = **Retard** (naranja), otro = Présent.
    Los contadores se actualizan arriba.
 4. **Envoyer**. Sin ausencias se registra «Tous présents».
@@ -92,8 +93,17 @@ API_URL: 'https://script.google.com/macros/s/AKfy..../exec',
   También puede cambiarlo cuando quiera en **Compte › Changer mon code**.
 - Los códigos no distinguen mayúsculas de minúsculas.
 
-### Direction (rol `admin`)
-En **Compte › Professeurs** la dirección puede:
+### Direction (rol `admin`: director y administradora)
+Pestaña **Direction**, solo visible para el rol `admin`:
+- **Aujourd'hui**: todos los cursos del día según el horario, con el estado del appel
+  (✔ hecho con nº de ausencias, ✖ no hecho, à venir).
+- **Feuille d'absences** (mañana, tarde o día completo): alumnos en filas, horas en columnas, con la
+  **matière** y el profesor encima de cada hora. «Créer dans Google Sheets» crea la pestaña
+  `Abs aaaa-mm-jj …` en la hoja Hodor, lista para pasar a Massar.
+- **Emploi du temps**: qué profesor da clase a qué clase, qué día y a qué hora (la app rechaza
+  los solapamientos). Al pasar lista, la app propone automáticamente la clase según el horario.
+
+En **Direction › Professeurs** la dirección puede:
 - **añadir** un profesor (nombre, **matière**, clases, código provisional; el botón «Proposer» genera `mbenali@2027`);
 - **modificar** su nombre, materia o clases;
 - **restablecer** su código si lo olvida (nuevo código provisional, que tendrá que cambiar);
@@ -149,8 +159,8 @@ tests/                         Pruebas con datos simulados (no se usan en produc
 Requieren Node.js 18+ y Playwright:
 
 ```bash
-node tests/backend.test.js   # 21 pruebas de Code.gs con una Google Sheet simulada
-node tests/e2e.test.js       # 16 etapas de extremo a extremo en un Galaxy S9+ emulado
+node tests/backend.test.js   # 24 pruebas de Code.gs con una Google Sheet simulada
+node tests/e2e.test.js       # 19 etapas de extremo a extremo en un Galaxy S9+ emulado
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```

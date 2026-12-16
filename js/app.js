@@ -2,14 +2,15 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
   var Q = self.HodorQueue;
 
-  var SEANCES = ['08:30-09:30', '09:30-10:30', '10:30-11:30', '11:30-12:30',
-                 '14:30-15:30', '15:30-16:30', '16:30-17:30', '17:30-18:30'];
+  var SEANCES = ['08:00-09:00', '09:00-10:00', '10:00-11:00', '11:00-12:00',
+                 '14:00-15:00', '15:00-16:00', '16:00-17:00', '17:00-18:00'];
+  var JOURS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   var NEXT = { '': 'Absent', Absent: 'Retard', Retard: '' };
 
   var LS = {
@@ -128,7 +129,7 @@
   function saveProfile(res) {
     state.profile = {
       name: res.prof.name, matiere: res.prof.matiere || '', role: res.prof.role,
-      mustChange: !!res.prof.mustChange, classes: res.classes, updated: Date.now()
+      mustChange: !!res.prof.mustChange, classes: res.classes, edt: res.edt || [], updated: Date.now()
     };
     writeJSON(LS.profile, state.profile);
   }
@@ -184,6 +185,7 @@
     state.code = null;
     state.profile = null;
     state.profsData = null;
+    state.edtData = null;
     state.marks = {};
     state.dirty = false;
     $('tabbar').classList.add('hidden');
@@ -195,14 +197,14 @@
   /* ================================================================ */
 
   function showScreen(name) {
-    ['Login', 'Code', 'Appel', 'Suivi', 'Compte'].forEach(function (s) {
+    ['Login', 'Code', 'Appel', 'Suivi', 'Direction', 'Compte'].forEach(function (s) {
       $('screen' + s).classList.toggle('hidden', s !== name);
     });
     document.querySelectorAll('.tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-tab') === name);
     });
     if (name !== 'Login' && name !== 'Code') state.tab = name;
-    if (name === 'Compte' && state.profile && state.profile.role === 'admin') loadProfs();
+    if (name === 'Direction' && state.profile && state.profile.role === 'admin') setDirPane(state.dirPane || 'Jour');
     window.scrollTo(0, 0);
   }
 
@@ -214,6 +216,8 @@
     $('selSeance').value = autoSeance();
     var last = readJSON(LS.last, null);
     if (last && hasClass(last.classe)) $('selClasse').value = last.classe;
+    applyEdt();
+    $('dashDate').value = today();
     $('fromDate').value = monthStart();
     $('toDate').value = today();
     renderCompte();
@@ -417,8 +421,31 @@
       if (prev != null) ev.target.value = prev;
       return;
     }
+    if (ev.target.id !== 'selClasse') applyEdt(); else $('edtHint').classList.add('hidden');
     rememberSelectors();
     loadSession();
+  }
+
+  /** Jour (Lundi…Samedi, '' le dimanche) d'une date yyyy-mm-dd. */
+  function jourOf(date) {
+    var p = String(date).split('-');
+    var i = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]))).getUTCDay();
+    return i === 0 ? '' : JOURS[i - 1];
+  }
+
+  /** Propose la classe prévue par l'emploi du temps pour la date et l'heure choisies. */
+  function applyEdt() {
+    var hint = $('edtHint');
+    var edt = (state.profile && state.profile.edt) || [];
+    var jour = jourOf($('selDate').value), seance = $('selSeance').value;
+    var slot = edt.filter(function (e) { return e.jour === jour && e.seance === seance && hasClass(e.classe); })[0];
+    if (slot) {
+      $('selClasse').value = slot.classe;
+      hint.innerHTML = '🗓 Emploi du temps : <b>' + esc(slot.classe) + '</b> — ' + esc(jour) + ' ' + esc(seance);
+      hint.classList.remove('hidden');
+    } else {
+      hint.classList.add('hidden');
+    }
   }
   function rememberSelectors() {
     ['selClasse', 'selDate', 'selSeance'].forEach(function (id) {
@@ -669,7 +696,8 @@
     $('profName').textContent = state.profile.name;
     $('profMatiere').textContent = state.profile.matiere ? 'Matière : ' + state.profile.matiere : '';
     $('profRole').textContent = state.profile.role === 'admin' ? 'Direction (toutes les classes)' : 'Professeur';
-    $('adminCard').classList.toggle('hidden', state.profile.role !== 'admin');
+    $('tabDirection').classList.toggle('hidden', state.profile.role !== 'admin');
+    renderMyEdt();
     $('profClasses').textContent = 'Classes : ' + state.profile.classes.map(function (c) { return c.name; }).join(', ');
   }
 
@@ -845,6 +873,248 @@
 
 
   /* ================================================================ */
+  /* Emploi du temps du professeur (Compte)                           */
+  /* ================================================================ */
+
+  function renderMyEdt() {
+    var edt = (state.profile && state.profile.edt) || [];
+    $('myEdtCard').classList.toggle('hidden', !edt.length);
+    $('myEdt').innerHTML = JOURS.map(function (j) {
+      var day = edt.filter(function (e) { return e.jour === j; })
+        .sort(function (a, b) { return SEANCES.indexOf(a.seance) - SEANCES.indexOf(b.seance); });
+      if (!day.length) return '';
+      return '<p class="edt-day">' + j + '</p>' + day.map(function (e) {
+        return '<div class="edt-item"><span class="h">' + esc(e.seance.slice(0, 5)) + '</span><span class="m"><b>' +
+          esc(e.classe) + '</b><small>' + esc(e.seance) + '</small></span></div>';
+      }).join('');
+    }).join('');
+  }
+
+  /* ================================================================ */
+  /* Direction : tableau de bord, emploi du temps, feuille du jour    */
+  /* ================================================================ */
+
+  function setDirPane(name) {
+    state.dirPane = name;
+    ['Jour', 'Edt', 'Profs'].forEach(function (p) {
+      $('dir' + p).classList.toggle('hidden', p !== name);
+    });
+    document.querySelectorAll('.seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-dir') === name);
+    });
+    if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); }
+    if (name === 'Edt') loadEdtAdmin();
+    if (name === 'Profs') loadProfs();
+  }
+
+  function dirError(box, err) {
+    if (err.auth) { logout(true); return; }
+    box.innerHTML = '<p class="muted">' + (err.network ? 'Connexion nécessaire.' : esc(err.message)) + '</p>';
+  }
+
+  function loadDashboard() {
+    var date = $('dashDate').value || today();
+    var box = $('dashList');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('dashboard', { date: date }).then(function (res) {
+      if ($('dashDate').value !== date && $('dashDate').value) return;
+      renderDashboard(res);
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function renderDashboard(res) {
+    var isToday = res.date === today();
+    var now = nowMinutes();
+    var done = 0, todo = 0, abs = 0;
+    $('dashList').innerHTML = res.slots.map(function (s) {
+      var end = toMin(s.seance.split('-')[1]);
+      var cls, st;
+      if (s.appel) {
+        done++;
+        abs += s.appel.absents;
+        cls = 'done';
+        st = s.appel.absents || s.appel.retards ?
+          '✔ ' + s.appel.absents + ' abs.' + (s.appel.retards ? '<br>' + s.appel.retards + ' ret.' : '') : '✔ Tous présents';
+      } else {
+        todo++;
+        var past = res.date < today() || (isToday && now >= end);
+        cls = past ? 'late' : 'todo';
+        st = past ? '✖ Appel non fait' : 'À venir';
+      }
+      return '<div class="slot ' + cls + '"><span class="h">' + esc(s.seance.slice(0, 5)) + '</span><span class="m"><b>' +
+        esc(s.classe) + (s.planned ? '' : ' <span class="muted small" style="display:inline">(hors EDT)</span>') + '</b>' +
+        '<span class="muted small">' + esc(s.prof || '—') + (s.matiere ? ' · ' + esc(s.matiere) : '') + '</span></span>' +
+        '<span class="st">' + st + '</span></div>';
+    }).join('') || '<p class="muted center">Aucun cours prévu ni appel enregistré ce jour.</p>';
+    $('dashDone').textContent = done;
+    $('dashTodo').textContent = todo;
+    $('dashAbs').textContent = abs;
+    $('dashInfo').textContent = (res.jour || 'Dimanche') + ' ' + fmtDate(res.date);
+  }
+
+  /* ---------- Feuille d'absences du jour ---------- */
+
+  function fillFeuilleClasses() {
+    var names = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+    var sel = $('fClasse'), cur = sel.value;
+    sel.innerHTML = '<option value="">Toutes</option>' + byNiveau(names).map(function (g) {
+      return '<optgroup label="' + esc(g.niveau) + '">' + g.classes.map(function (c) {
+        return '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    if (cur && names.indexOf(cur) >= 0) sel.value = cur;
+  }
+
+  function feuilleParams() {
+    return { date: $('dashDate').value || today(), periode: $('fPeriode').value, classe: $('fClasse').value };
+  }
+
+  function onFeuilleShow() {
+    var box = $('feuilleOut');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('feuille', feuilleParams()).then(function (res) {
+      box.innerHTML = res.blocks.map(renderFeuilleBlock).join('') ||
+        '<p class="muted center">Aucune classe.</p>';
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function renderFeuilleBlock(b) {
+    if (!b.cols.length) {
+      return '<h3>' + esc(b.classe) + '</h3><p class="muted">Aucun cours ni appel sur cette période.</p>';
+    }
+    var head = '<tr><th rowspan="3">N°</th><th rowspan="3">Élève</th>' + b.cols.map(function (c) {
+      return '<th class="fc">' + esc(c.seance) + '</th>';
+    }).join('') + '<th rowspan="3" class="fc">Total<br>abs.</th></tr>' +
+      '<tr>' + b.cols.map(function (c) { return '<th class="fc mat">' + esc(c.matiere || '—') + '</th>'; }).join('') + '</tr>' +
+      '<tr>' + b.cols.map(function (c) {
+        return '<th class="fc prof">' + esc(c.prof || '—') + (c.done ? '' : '<br><span class="q-err">non fait</span>') + '</th>';
+      }).join('') + '</tr>';
+    var body = b.students.map(function (s) {
+      return '<tr><td>' + s.n + '</td><td>' + esc(s.name) + '</td>' + s.cells.map(function (v) {
+        return '<td class="fc ' + (v === 'A' ? 'abs' : v === 'R' ? 'ret' : '') + '">' + esc(v) + '</td>';
+      }).join('') + '<td class="fc abs"><b>' + (s.abs || '') + '</b></td></tr>';
+    }).join('');
+    return '<h3>' + esc(b.classe) + ' <span class="muted small" style="display:inline">· ' + esc(b.niveau) + '</span></h3>' +
+      '<div class="table-wrap feuille"><table class="table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function onFeuilleSheet() {
+    var btn = $('fSheetBtn');
+    btn.disabled = true;
+    btn.textContent = 'Création…';
+    // fenêtre ouverte tout de suite (sinon bloquée par le navigateur après l'attente)
+    var win = window.open('', '_blank');
+    api('feuilleSheet', feuilleParams()).then(function (res) {
+      toast('Feuille « ' + res.sheet + ' » créée ✓', 'ok', 4000);
+      if (win) win.location.href = res.url; else window.location.href = res.url;
+    }).catch(function (err) {
+      if (win) win.close();
+      if (err.auth) { logout(true); return; }
+      toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000);
+    }).finally(function () {
+      btn.disabled = false;
+      btn.textContent = 'Créer dans Google Sheets';
+    });
+  }
+
+  /* ---------- Emploi du temps (gestion) ---------- */
+
+  function loadEdtAdmin() {
+    var box = $('edtList');
+    if (!state.edtData) box.innerHTML = '<p class="muted">Chargement…</p>';
+    return api('edt').then(function (res) {
+      state.edtData = res;
+      var fc = $('edtFilterClasse'), fp = $('edtFilterProf');
+      var cc = fc.value, cp = fp.value;
+      fc.innerHTML = '<option value="">Toutes</option>' + byNiveau(res.classes).map(function (g) {
+        return '<optgroup label="' + esc(g.niveau) + '">' + g.classes.map(function (c) {
+          return '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+        }).join('') + '</optgroup>';
+      }).join('');
+      fp.innerHTML = '<option value="">Tous</option>' + res.profs.filter(function (p) { return p.role !== 'admin'; })
+        .map(function (p) { return '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>'; }).join('');
+      if (cc) fc.value = cc;
+      if (cp) fp.value = cp;
+      renderEdtAdmin();
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function edtKey(e) { return [e.jour, e.seance, e.classe, e.prof].join('|'); }
+
+  function renderEdtAdmin() {
+    var d = state.edtData;
+    if (!d) return;
+    var fc = $('edtFilterClasse').value, fp = $('edtFilterProf').value;
+    var list = d.edt.filter(function (e) {
+      return (!fc || e.classe === fc) && (!fp || e.prof.toLowerCase() === fp.toLowerCase());
+    });
+    $('edtList').innerHTML = JOURS.map(function (j) {
+      var day = list.filter(function (e) { return e.jour === j; }).sort(function (a, b) {
+        return SEANCES.indexOf(a.seance) - SEANCES.indexOf(b.seance) || a.classe.localeCompare(b.classe);
+      });
+      if (!day.length) return '';
+      return '<p class="edt-day">' + j + '</p>' + day.map(function (e) {
+        return '<button type="button" class="edt-item" data-edt="' + e.row + '"><span class="h">' + esc(e.seance.slice(0, 5)) +
+          '</span><span class="m"><b>' + esc(e.classe) + ' · ' + esc(e.prof) + '</b><small>' +
+          esc(e.seance) + (e.matiere ? ' · ' + esc(e.matiere) : '') + '</small></span><span class="muted">✎</span></button>';
+      }).join('');
+    }).join('') || '<p class="muted center">Aucun cours. Ajoutez le premier avec « + Ajouter un cours ».</p>';
+  }
+
+  function openEdtModal(e) {
+    var d = state.edtData;
+    if (!d) return;
+    state.editEdt = e;
+    var opt = function (v, label) { return '<option value="' + esc(v) + '">' + esc(label || v) + '</option>'; };
+    $('emJour').innerHTML = JOURS.map(function (j) { return opt(j); }).join('');
+    $('emSeance').innerHTML = SEANCES.map(function (s) { return opt(s); }).join('');
+    $('emClasse').innerHTML = byNiveau(d.classes).map(function (g) {
+      return '<optgroup label="' + esc(g.niveau) + '">' + g.classes.map(function (c) { return opt(c); }).join('') + '</optgroup>';
+    }).join('');
+    $('emProf').innerHTML = d.profs.filter(function (p) { return p.role !== 'admin'; }).map(function (p) {
+      return opt(p.name, p.name + (p.matiere ? ' — ' + p.matiere : ''));
+    }).join('');
+    var fc = $('edtFilterClasse').value, fp = $('edtFilterProf').value;
+    $('emJour').value = e ? e.jour : (jourOf(today()) || 'Lundi');
+    $('emSeance').value = e ? e.seance : SEANCES[0];
+    $('emClasse').value = e ? e.classe : (fc || d.classes[0] || '');
+    if (e || fp) $('emProf').value = e ? e.prof : fp;
+    $('emTitle').textContent = e ? 'Modifier le cours' : 'Nouveau cours';
+    $('emDelete').classList.toggle('hidden', !e);
+    $('emError').textContent = '';
+    $('edtModal').classList.remove('hidden');
+  }
+
+  function onEdtSave(ev) {
+    ev.preventDefault();
+    var e = state.editEdt;
+    if (!$('emProf').value) { $('emError').textContent = 'Ajoutez d\'abord des professeurs (onglet Professeurs).'; return; }
+    var body = { jour: $('emJour').value, seance: $('emSeance').value, classe: $('emClasse').value, prof: $('emProf').value };
+    if (e) { body.row = e.row; body.origKey = edtKey(e); }
+    $('emSave').disabled = true;
+    api('saveEdt', body).then(function () {
+      $('edtModal').classList.add('hidden');
+      toast('Cours enregistré ✓', 'ok');
+      loadEdtAdmin();
+    }).catch(function (err) {
+      $('emError').textContent = err.network ? 'Pas de connexion.' : err.message;
+    }).finally(function () { $('emSave').disabled = false; });
+  }
+
+  function onEdtDelete() {
+    var e = state.editEdt;
+    if (!e || !confirm('Supprimer ce cours de l\'emploi du temps ?')) return;
+    api('deleteEdt', { row: e.row, origKey: edtKey(e) }).then(function () {
+      $('edtModal').classList.add('hidden');
+      toast('Cours supprimé', 'ok');
+      loadEdtAdmin();
+    }).catch(function (err) {
+      $('emError').textContent = err.network ? 'Pas de connexion.' : err.message;
+    });
+  }
+
+
+  /* ================================================================ */
   /* Installation                                                     */
   /* ================================================================ */
 
@@ -927,6 +1197,25 @@
       openProfModal(state.profsData.profs.filter(function (p) { return p.row === row; })[0] || null);
     });
     $('profForm').addEventListener('submit', onProfSave);
+    document.querySelectorAll('.seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () { setDirPane(b.getAttribute('data-dir')); });
+    });
+    $('dashBtn').addEventListener('click', loadDashboard);
+    $('fShowBtn').addEventListener('click', onFeuilleShow);
+    $('fSheetBtn').addEventListener('click', onFeuilleSheet);
+    $('dashDate').addEventListener('change', loadDashboard);
+    $('edtFilterClasse').addEventListener('change', function () { $('edtFilterProf').value = ''; renderEdtAdmin(); });
+    $('edtFilterProf').addEventListener('change', function () { $('edtFilterClasse').value = ''; renderEdtAdmin(); });
+    $('addEdtBtn').addEventListener('click', function () { openEdtModal(null); });
+    $('edtList').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-edt]');
+      if (!b || !state.edtData) return;
+      var row = Number(b.getAttribute('data-edt'));
+      openEdtModal(state.edtData.edt.filter(function (e) { return e.row === row; })[0] || null);
+    });
+    $('edtForm').addEventListener('submit', onEdtSave);
+    $('emCancel').addEventListener('click', function () { $('edtModal').classList.add('hidden'); });
+    $('emDelete').addEventListener('click', onEdtDelete);
     $('pmCancel').addEventListener('click', closeProfModal);
     $('pmDelete').addEventListener('click', onProfDelete);
     $('pmSuggest').addEventListener('click', function () { $('pmCode').value = suggestCode($('pmName').value); });
@@ -983,7 +1272,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, version: VERSION };
+  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
