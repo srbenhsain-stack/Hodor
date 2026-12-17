@@ -191,8 +191,3 @@ Suivi con exportación CSV, permisos admin/profesor y manifest.
 ## Actualizar la app
 Tras cambiar archivos del frontend, sube la versión de `CACHE` en `sw.js` (p. ej. `hodor-v1.0.1`)
 para que los móviles descarguen la nueva versión.
-
-## Idioma (français / العربية) y billet d'excuse
-
-- **Idioma:** el botón **ع / FR** arriba a la derecha cambia la interfaz entre francés y árabe (de derecha a izquierda). El teléfono recuerda la elección. Los Excel y las hojas para Massar siguen en francés.
-- **Billet d'excuse:** Suivi › tocar un alumno › Historique. La dirección puede imprimir un billet bilingüe de un día (**🖨 Billet**) o de un periodo (**🖨 Billet d'excuse**, con las fechas «Du/Au»). Sale en A4 con 2 ejemplares (alumno y administración). En Android: Imprimir o Guardar como PDF.
