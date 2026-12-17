@@ -326,3 +326,12 @@ input[type="date"] { -webkit-appearance: none; appearance: none; font-size: 17px
 .hist-item .m { flex: 1; min-width: 0; font-weight: 600; }
 .hist-item .m small { display: block; color: var(--muted); font-weight: 400; }
 #histModal .modal-actions { margin-top: 14px; position: sticky; bottom: calc(-18px - var(--safe-b)); background: #fff; padding: 10px 0 calc(4px + var(--safe-b)); }
+/* Feuille : plus compacte sur téléphone, nom de l'élève toujours visible */
+.feuille .table { font-size: 12px; }
+.feuille th, .feuille td { padding: 5px 4px; }
+.feuille th.fc { font-size: 11px; white-space: normal; min-width: 64px; }
+.feuille td:nth-child(2), .feuille thead tr:first-child th:nth-child(2) {
+  position: sticky; left: 0; z-index: 1; background: #fff; min-width: 118px; max-width: 150px;
+}
+.feuille thead tr:first-child th:nth-child(2) { background: var(--primary-light); }
+.feuille td:first-child, .feuille thead tr:first-child th:first-child { width: 26px; text-align: center; }
