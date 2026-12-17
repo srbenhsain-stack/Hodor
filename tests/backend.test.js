@@ -9,9 +9,9 @@ const abs = () => gas.ss.getSheetByName('Absences').data.slice(1);
 let n = 0;
 function test(name, fn) { fn(); n++; console.log('✔', name); }
 
-test('setup() crée les 7 feuilles avec en-têtes', () => {
+test('setup() crée les 8 feuilles avec en-têtes', () => {
   const names = gas.ss.getSheets().map(s => s.name);
-  assert.deepStrictEqual(names, ['Élèves', 'Professeurs', 'Absences', 'Emploi du temps', 'Vacances', 'Absences profs', 'Journal']);
+  assert.deepStrictEqual(names, ['Élèves', 'Professeurs', 'Motifs', 'Absences', 'Emploi du temps', 'Vacances', 'Absences profs', 'Journal']);
   assert.strictEqual(gas.ss.getSheetByName('Absences').data[0][9], 'ID envoi');
 });
 
@@ -385,10 +385,20 @@ test('statistiques : appels faits / prévus par professeur, hors vacances', () =
   assert.ok(r.profs.some(p => p.name === 'M. Test'));
 });
 
+test('motifs : liste par défaut, puis colonne « Motif » modifiée dans la feuille', () => {
+  const r = call(gas, { action: 'login', code: 'admin999' });
+  assert.ok(r.motifs.includes('Certificat médical'));
+  assert.ok(r.motifs.includes('Problème de transport'));
+  const sh = gas.ss.getSheetByName('Motifs');
+  assert.strictEqual(sh.data[0][0], 'Motif');
+  sh.data = [['Motif'], ['Certificat médical'], [''], ['Retard du bus'], ['Retard du bus']];
+  assert.deepStrictEqual(call(gas, { action: 'login', code: 'admin999' }).motifs, ['Certificat médical', 'Retard du bus']);
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);
-  assert.deepStrictEqual(g.ss.getSheets().map(s => s.name), ['Élèves', 'Professeurs', 'Absences', 'Emploi du temps', 'Vacances', 'Absences profs', 'Journal']);
+  assert.deepStrictEqual(g.ss.getSheets().map(s => s.name), ['Élèves', 'Professeurs', 'Motifs', 'Absences', 'Emploi du temps', 'Vacances', 'Absences profs', 'Journal']);
   const r = call(g, { action: 'login', code: 'prof1234' });
   assert.ok(r.ok);
   assert.strictEqual(r.classes.length, 2);

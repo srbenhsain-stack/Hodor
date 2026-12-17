@@ -145,6 +145,8 @@ const APPELS = [
   await page.click('#jBtn');
   await page.waitForSelector('#hOut .t-just');
   await page.click('#hOut [data-bday]');
+  await page.selectOption('#jMotif', '__autre');
+  await page.fill('#jAutre', 'Retard du bus scolaire');
   await page.click('#jPrint');
   await page.waitForSelector('#billetBar:not(.hidden)');
   if (!(await page.textContent('#billetCount')).includes('2/8')) throw new Error('2 billets attendus');
@@ -158,6 +160,8 @@ const APPELS = [
   await page.emulateMedia({ media: 'screen' });
   await page.setViewportSize(devices['Galaxy S9+'].viewport);
   const txt = await page.textContent('#printArea');
+  if (!txt.includes('Retard du bus scolaire') || !txt.includes('Certificat médical')) throw new Error('motifs du billet');
+  if (!(await page.locator('#jMotif option', { hasText: 'Problème de transport' }).count())) throw new Error('motifs de la feuille');
   if (/parent|ولي الأمر/i.test(txt)) throw new Error('le billet ne doit plus mentionner le parent');
   await browser.close();
   server.close();

@@ -191,3 +191,8 @@ Suivi con exportación CSV, permisos admin/profesor y manifest.
 ## Actualizar la app
 Tras cambiar archivos del frontend, sube la versión de `CACHE` en `sw.js` (p. ej. `hodor-v1.0.1`)
 para que los móviles descarguen la nueva versión.
+
+## Billets d'excuse y motivos
+
+- **Motivos:** pestaña **Motifs** de la hoja (columna A «Motif»). Añade, cambia o borra líneas; la app los lee al conectarse (Compte › Mettre à jour les listes). En la app también hay «Autre… (écrire)» para un motivo libre.
+- **Billet d'excuse:** Suivi › alumno › Historique. «🖨 Billet» (un día) o «🖨 Ajouter un billet» (periodo Du/Au) añaden un billete a la hoja; «🖨 Imprimer» imprime 8 billetes por A4 (1/8 de hoja). Cada billete marca ☒ Absence / ☒ Retard.

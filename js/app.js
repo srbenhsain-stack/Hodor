@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.7.0';
+  var VERSION = '1.8.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -130,7 +130,7 @@
     state.profile = {
       name: res.prof.name, matiere: res.prof.matiere || '', role: res.prof.role,
       mustChange: !!res.prof.mustChange, classes: res.classes, edt: res.edt || [],
-      vacances: res.vacances || [], updated: Date.now()
+      vacances: res.vacances || [], motifs: res.motifs || null, updated: Date.now()
     };
     writeJSON(LS.profile, state.profile);
   }
@@ -765,11 +765,14 @@
         '<div class="selectors"><label class="field"><span>Du</span><input id="jFrom" type="date" value="' + esc(state.hist.from) + '"></label>' +
         '<label class="field"><span>Au</span><input id="jTo" type="date" value="' + esc(state.hist.to) + '"></label>' +
         '<label class="field field-wide"><span>Motif</span><select id="jMotif">' +
-        ['Certificat médical', 'Raison familiale', 'Convocation officielle', 'Autorisation de la direction', 'Autre']
-          .map(function (m) { return '<option>' + m + '</option>'; }).join('') +
-        '<option value="">— Retirer la justification —</option></select></label></div>' +
-        '<div class="hist-actions"><button type="button" id="jBtn" class="btn-outline">Appliquer</button>' +
-        '<button type="button" id="jPrint" class="btn-outline">🖨 Billet d\'excuse</button></div></div>' : '') +
+        '<option value="">— Choisir un motif —</option>' +
+        motifList().map(function (m) { return '<option value="' + esc(m) + '">' + esc(m) + '</option>'; }).join('') +
+        '<option value="' + MOTIF_AUTRE + '">Autre… (écrire)</option>' +
+        '<option value="' + MOTIF_RETIRER + '">— Retirer la justification —</option></select></label>' +
+        '<label class="field field-wide hidden" id="jAutreWrap"><span>Motif (texte libre)</span>' +
+        '<input id="jAutre" type="text" maxlength="80" placeholder="Ex. : Mariage d\'un proche"></label></div>' +
+        '<div class="hist-actions"><button type="button" id="jBtn" class="btn-outline">Justifier</button>' +
+        '<button type="button" id="jPrint" class="btn-outline">🖨 Ajouter un billet</button></div></div>' : '') +
       '<div class="summary">' +
         '<div class="counter c-absent"><b>' + H.abs + '</b><span>Absences' + (H.just ? ' (' + H.just + ' J)' : '') + '</span></div>' +
         '<div class="counter c-retard"><b>' + H.ret + '</b><span>Retards</span></div>' +
@@ -843,17 +846,39 @@
     };
   }
 
+  var MOTIF_AUTRE = '__autre', MOTIF_RETIRER = '__retirer';
+  var MOTIFS_DEFAUT = ['Certificat médical', 'Maladie (sans certificat)', 'Raison familiale', 'Décès dans la famille',
+    'Convocation officielle', 'Rendez-vous médical', 'Problème de transport', 'Intempéries',
+    'Autorisation de la direction', 'Retard justifié par les parents'];
+
+  /** Motifs de la colonne « Motif » de l'onglet Motifs (envoyés au login), sinon la liste par défaut. */
+  function motifList() {
+    var m = state.profile && state.profile.motifs;
+    return m && m.length ? m : MOTIFS_DEFAUT;
+  }
+
+  /** Motif choisi dans la barre de justification : texte, '' (retirer) ou null (rien de choisi / texte libre vide). */
+  function chosenMotif() {
+    var sel = $('jMotif');
+    if (!sel) return null;
+    if (sel.value === MOTIF_RETIRER) return '';
+    if (sel.value === MOTIF_AUTRE) return $('jAutre').value.trim() || null;
+    return sel.value || null;
+  }
+
   /** Petit billet (1/8 de feuille A4, 105 × 74 mm). */
   function billetHtml(b) {
     var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
     var periode = b.first === b.last ? (b.jour ? b.jour + ' ' : '') + fmtDate(b.first) : 'du ' + fmtDate(b.first) + ' au ' + fmtDate(b.last);
-    var heures = b.abs + ' h d\'absence' + (b.ret ? ' · ' + b.ret + ' retard(s)' : '');
+    var heures = [b.abs ? b.abs + ' h d\'absence' : '', b.ret ? b.ret + ' retard' + (b.ret > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
+    var box = function (on) { return on ? '☒' : '☐'; };
     return '<div class="billet">' +
       '<div class="b-head"><span>' + esc(school) + '</span><span dir="rtl">' + esc(schoolAr) + '</span></div>' +
       '<div class="b-title">Billet d\'excuse · <span dir="rtl">ورقة تبرير الغياب</span></div>' +
       '<div class="b-name">' + esc(b.name) + '</div>' +
       '<div class="b-line">' + esc(b.classe) + ' · N° ' + esc(b.n) + (b.massar ? ' · Massar ' + esc(b.massar) : '') + '</div>' +
-      '<div class="b-line"><b>Absence :</b> ' + esc(periode) + '</div>' +
+      '<div class="b-line b-type">' + box(b.abs) + ' Absence <span dir="rtl">غياب</span> &nbsp; ' + box(b.ret) + ' Retard <span dir="rtl">تأخر</span></div>' +
+      '<div class="b-line"><b>Date :</b> ' + esc(periode) + '</div>' +
       '<div class="b-line"><b>Total :</b> ' + esc(heures) + '</div>' +
       '<div class="b-line"><b>Motif :</b> ' + (b.motif ? esc(b.motif) : '<span class="b-dots"></span>') + '</div>' +
       '<div class="b-auth">Autorisé(e) à rentrer en classe · <span dir="rtl">يُسمح بالدخول إلى القسم</span></div>' +
@@ -872,10 +897,12 @@
     var B = billetData(h, from, to);
     if (!B) { $('hError').textContent = 'Aucune absence sur cette période.'; return; }
     var st = h.student || {};
+    var c = chosenMotif();
+    var motif = c || B.motif;   // motif choisi, sinon celui déjà enregistré
     var list = state.billets = state.billets || [];
     if (list.length >= BILLETS_PAR_FEUILLE) { toast('Feuille pleine (8 billets) : imprimez-la d\'abord.', 'err'); return; }
     list.push({ name: st.name || ('N° ' + h.n), classe: h.classe, n: h.n, massar: st.massar || '',
-                first: B.first, last: B.last, jour: jourOf(B.first) || '', abs: B.abs, ret: B.ret, motif: B.motif, le: today() });
+                first: B.first, last: B.last, jour: jourOf(B.first) || '', abs: B.abs, ret: B.ret, motif: motif, le: today() });
     renderBilletBar();
     toast('Billet ajouté (' + list.length + '/' + BILLETS_PAR_FEUILLE + ')', 'ok');
   }
@@ -1878,8 +1905,17 @@
       openHist({ classe: tr.getAttribute('data-classe'), n: tr.getAttribute('data-n'),
                  from: state.report.from, to: state.report.to, rows: state.report.rows });
     });
+    $('hOut').addEventListener('change', function (ev) {
+      if (ev.target.id !== 'jMotif') return;
+      $('jAutreWrap').classList.toggle('hidden', ev.target.value !== MOTIF_AUTRE);
+      if (ev.target.value === MOTIF_AUTRE) $('jAutre').focus();
+    });
     $('hOut').addEventListener('click', function (ev) {
-      if (ev.target.id === 'jBtn') onJustify($('jFrom').value, $('jTo').value, $('jMotif').value);
+      if (ev.target.id === 'jBtn') {
+        var m = chosenMotif();
+        if (m == null) { $('hError').textContent = $('jMotif').value === MOTIF_AUTRE ? 'Écrivez le motif.' : 'Choisissez un motif.'; return; }
+        onJustify($('jFrom').value, $('jTo').value, m);
+      }
       if (ev.target.id === 'jPrint') printBillet($('jFrom').value, $('jTo').value);
       var bd = ev.target.getAttribute && ev.target.getAttribute('data-bday');
       if (bd) printBillet(bd, bd);

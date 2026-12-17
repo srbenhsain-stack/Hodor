@@ -9,7 +9,7 @@
  */
 
 var TZ = 'Africa/Casablanca';
-var VERSION = '1.3.0';
+var VERSION = '1.4.0';
 
 var SHEET_ELEVES = 'Élèves';
 var SHEET_PROFS = 'Professeurs';
@@ -18,10 +18,12 @@ var SHEET_JOURNAL = 'Journal';
 var SHEET_EDT = 'Emploi du temps';
 var SHEET_VAC = 'Vacances';
 var SHEET_CONGES = 'Absences profs';
+var SHEET_MOTIFS = 'Motifs';
 
 var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
 var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
 var HEAD_VAC = ['Du', 'Au', 'Libellé'];
+var HEAD_MOTIFS = ['Motif'];
 var HEAD_CONGES = ['Professeur', 'Du', 'Au', 'Motif', 'Remplaçant'];
 var HEAD_PROFS = ['Code (secret)', 'Nom', 'Matière', 'Classes', 'Rôle', 'Code personnel'];
 var HEAD_ABS = ['Date', 'Séance', 'Classe', 'N°', 'Nom et prénom', 'Code Massar',
@@ -36,6 +38,11 @@ var STATUTS = ['Absent', 'Retard'];
 
 /** Jours fériés nationaux à date fixe de l'année scolaire (pré-remplis ; la direction ajoute
  *  les vacances scolaires du calendrier du Ministère et les fêtes religieuses). */
+// Motifs proposés pour justifier une absence ou un retard (modifiables dans l'onglet « Motifs »).
+var MOTIFS_DEFAUT = ['Certificat médical', 'Maladie (sans certificat)', 'Raison familiale', 'Décès dans la famille',
+  'Convocation officielle', 'Rendez-vous médical', 'Problème de transport', 'Intempéries',
+  'Autorisation de la direction', 'Retard justifié par les parents'];
+
 var VACANCES_DEFAUT = [
   ['2026-11-06', '2026-11-06', 'Fête de la Marche verte'],
   ['2026-11-18', '2026-11-18', 'Fête de l\'Indépendance'],
@@ -113,6 +120,7 @@ function login_(prof) {
     seances: SEANCES,
     edt: edtOf_(prof),
     vacances: readVacances_().map(function (v) { return { du: v.du, au: v.au, label: v.label }; }),
+    motifs: readMotifs_(),
     today: today_()
   };
 }
@@ -897,6 +905,19 @@ function vacSheet_() {
   return sh;
 }
 
+/** Motifs de justification : colonne A de l'onglet « Motifs » (sinon la liste par défaut). */
+function readMotifs_() {
+  var ss = ss_();
+  var sh = ss && ss.getSheetByName(SHEET_MOTIFS);
+  if (!sh) return MOTIFS_DEFAUT.slice();
+  var seen = {}, out = [];
+  dataRows_(sh, 1).forEach(function (r) {
+    var m = String(r[0] == null ? '' : r[0]).trim().slice(0, 80);
+    if (m && !seen[m]) { seen[m] = true; out.push(m); }
+  });
+  return out.length ? out : MOTIFS_DEFAUT.slice();
+}
+
 /** Vacances et jours fériés : {row, du, au, label}. Sans feuille : les jours fériés par défaut. */
 function readVacances_() {
   var ss = ss_();
@@ -1167,6 +1188,12 @@ function setup() {
     ]);
   }
   profTable_(profs, true); // ajoute « Matière » / « Code personnel » si absentes
+
+  if (!ss.getSheetByName(SHEET_MOTIFS)) {
+    var mo = sheet_(ss, SHEET_MOTIFS, HEAD_MOTIFS);
+    mo.getRange(2, 1, MOTIFS_DEFAUT.length, 1).setNumberFormat('@')
+      .setValues(MOTIFS_DEFAUT.map(function (m) { return [m]; }));
+  }
 
   var abs = sheet_(ss, SHEET_ABS, HEAD_ABS);
   if (String(abs.getRange(1, 11).getValues()[0][0]) === '') abs.getRange(1, 11).setValues([['Matière']]);
