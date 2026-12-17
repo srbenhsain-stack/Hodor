@@ -25,7 +25,10 @@
         <div class="brand-sub" lang="ar" dir="rtl">ثانوية البارودي</div>
       </div>
     </div>
-    <span id="netStatus" class="net" role="status">…</span>
+    <div class="top-r">
+      <button id="langBtn" type="button" class="btn-lang" data-noi18n aria-label="التبديل إلى العربية">ع</button>
+      <span id="netStatus" class="net" role="status">…</span>
+    </div>
     <div id="pendingBar" class="bar bar-pending hidden" role="status">
     <span>En attente : <b id="pendingCount">0</b> <span id="pendingWord">envois</span></span>
     <button id="syncBtn" type="button" class="btn-small">Synchroniser</button>
@@ -408,11 +411,14 @@
     </form>
   </div>
 
+  <div id="printArea" data-noi18n aria-hidden="true"></div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
   <script src="js/queue.js"></script>
   <script src="js/xlsx.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

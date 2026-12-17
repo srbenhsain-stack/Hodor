@@ -139,6 +139,44 @@ const APPELS = [
   await page.waitForSelector('#hOut .hist-head');
   await page.evaluate(() => document.querySelector('#hOut .hist-head').scrollIntoView());
   await shot('6-historique');
+  // billet d'excuse : justifier puis imprimer (window.print remplacé)
+  await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+  await page.selectOption('#jMotif', 'Certificat médical');
+  await page.click('#jBtn');
+  await page.waitForSelector('#hOut .t-just');
+  await page.click('#hOut [data-bday]');
+  await page.waitForFunction(() => window.__printed === 1);
+  if ((await page.locator('#printArea .billet').count()) !== 2) throw new Error('billet : 2 exemplaires attendus');
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: 794, height: 1123 });
+  await page.screenshot({ path: path.join(SHOTS, 'demo-8-billet.png'), fullPage: true });
+  await page.emulateMedia({ media: 'screen' });
+  await page.setViewportSize(devices['Galaxy S9+'].viewport);
+  // langue arabe
+  await page.evaluate(() => document.getElementById('langBtn').click());
+  if ((await page.getAttribute('html', 'dir')) !== 'rtl') throw new Error('RTL attendu');
+  if ((await page.inputValue('#jMotif')) !== 'Certificat médical') throw new Error('valeur option modifiée par la traduction');
+  await page.evaluate(() => document.querySelector('#hOut .hist-head').scrollIntoView());
+  await shot('9-ar-historique');
+  await page.click('#hClose');
+  await page.click('.tab[data-tab="Direction"]');
+  await page.click('.seg-btn[data-dir="Jour"]');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('10-ar-direction', true);
+  await page.click('.tab[data-tab="Appel"]');
+  await page.waitForTimeout(300);
+  await shot('11-ar-appel');
+  const latin = await page.evaluate(() => {
+    const out = new Set(); const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n; while ((n = w.nextNode())) { const t = n.nodeValue.trim(); const el = n.parentElement;
+      if (t && /[a-zà-ÿ]{3}/i.test(t) && el.offsetParent !== null && !el.closest('#printArea')) out.add(t); }
+    return [...out];
+  });
+  console.log('Textes non traduits visibles :', JSON.stringify(latin));
+  await page.evaluate(() => document.getElementById('langBtn').click());
+  if ((await page.getAttribute('html', 'dir')) !== 'ltr') throw new Error('retour LTR attendu');
+  if (!(await page.textContent('.tab[data-tab="Appel"]')).includes('Appel')) throw new Error('retour au français');
   await browser.close();
   server.close();
   console.log('captures demo-*.png dans tests/screenshots/');
