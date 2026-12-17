@@ -3,24 +3,29 @@
  * Lycée Al Baroudi (ثانوية البارودي) — 2026-2027
  *
  * API : doPost reçoit un JSON {action, code, ...} envoyé en text/plain.
- * Actions : login, session, submit, report.
+ * Actions : login, session, submit, report, direction (profs, emploi du temps, calendrier,
+ * absences des professeurs, justifications, statistiques).
  * Le code du professeur est vérifié sur le serveur à CHAQUE requête.
  */
 
 var TZ = 'Africa/Casablanca';
-var VERSION = '1.2.0';
+var VERSION = '1.3.0';
 
 var SHEET_ELEVES = 'Élèves';
 var SHEET_PROFS = 'Professeurs';
 var SHEET_ABS = 'Absences';
 var SHEET_JOURNAL = 'Journal';
 var SHEET_EDT = 'Emploi du temps';
+var SHEET_VAC = 'Vacances';
+var SHEET_CONGES = 'Absences profs';
 
 var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
-var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur'];
+var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
+var HEAD_VAC = ['Du', 'Au', 'Libellé'];
+var HEAD_CONGES = ['Professeur', 'Du', 'Au', 'Motif', 'Remplaçant'];
 var HEAD_PROFS = ['Code (secret)', 'Nom', 'Matière', 'Classes', 'Rôle', 'Code personnel'];
 var HEAD_ABS = ['Date', 'Séance', 'Classe', 'N°', 'Nom et prénom', 'Code Massar',
-                'Statut', 'Professeur', 'Enregistré le', 'ID envoi', 'Matière'];
+                'Statut', 'Professeur', 'Enregistré le', 'ID envoi', 'Matière', 'Justification'];
 var HEAD_JOURNAL = ['ID envoi', 'Reçu le', 'Date', 'Séance', 'Classe', 'Professeur',
                     'Lignes', 'Créé (client, ms)'];
 
@@ -28,6 +33,17 @@ var SEANCES = ['08:00-09:00', '09:00-10:00', '10:00-11:00', '11:00-12:00',
                '14:00-15:00', '15:00-16:00', '16:00-17:00', '17:00-18:00'];
 
 var STATUTS = ['Absent', 'Retard'];
+
+/** Jours fériés nationaux à date fixe de l'année scolaire (pré-remplis ; la direction ajoute
+ *  les vacances scolaires du calendrier du Ministère et les fêtes religieuses). */
+var VACANCES_DEFAUT = [
+  ['2026-11-06', '2026-11-06', 'Fête de la Marche verte'],
+  ['2026-11-18', '2026-11-18', 'Fête de l\'Indépendance'],
+  ['2027-01-01', '2027-01-01', 'Nouvel an'],
+  ['2027-01-11', '2027-01-11', 'Manifeste de l\'Indépendance'],
+  ['2027-01-14', '2027-01-14', 'Nouvel an amazigh'],
+  ['2027-05-01', '2027-05-01', 'Fête du Travail']
+];
 var TOUS_PRESENTS = 'Tous présents';
 
 /* ------------------------------------------------------------------ */
@@ -66,6 +82,13 @@ function doPost(e) {
       case 'dashboard':  return json_(dashboard_(prof, req));
       case 'feuille':    return json_(feuille_(prof, req));
       case 'feuilleSheet': return json_(feuilleSheet_(prof, req));
+      case 'calendrier':   return json_(calendrier_(prof));
+      case 'saveVacance':  return json_(saveVacance_(prof, req));
+      case 'deleteVacance': return json_(deleteVacance_(prof, req));
+      case 'saveConge':    return json_(saveConge_(prof, req));
+      case 'deleteConge':  return json_(deleteConge_(prof, req));
+      case 'justify':      return json_(justify_(prof, req));
+      case 'stats':        return json_(stats_(prof, req));
       default:        return json_({ ok: false, error: 'Action inconnue.' });
     }
   } catch (err) {
@@ -89,6 +112,7 @@ function login_(prof) {
     classes: classes,
     seances: SEANCES,
     edt: edtOf_(prof),
+    vacances: readVacances_().map(function (v) { return { du: v.du, au: v.au, label: v.label }; }),
     today: today_()
   };
 }
@@ -140,7 +164,13 @@ function submit_(prof, req) {
       }
     }
 
-    // 3. Construire les lignes à partir de la liste officielle (serveur)
+    // 3. Justifications déjà saisies pour cette séance : conservées après une correction
+    var justifs = {};
+    readAbsences_().forEach(function (r) {
+      if (r.date === date && r.seance === seance && r.classe === classe && r.justif) justifs[String(r.n)] = r.justif;
+    });
+
+    // Construire les lignes à partir de la liste officielle (serveur)
     var students = readStudents_().byClass[classe] || [];
     var byN = {};
     students.forEach(function (s) { byN[String(s.n)] = s; });
@@ -155,15 +185,16 @@ function submit_(prof, req) {
       if (!s) throw new Error('Élève N° ' + n + ' introuvable en ' + classe + '.');
       if (seen[n]) return;
       seen[n] = true;
-      newRows.push([date, seance, classe, s.n, s.name, s.massar, st, prof.name, now, id, prof.matiere]);
+      newRows.push([date, seance, classe, s.n, s.name, s.massar, st, prof.name, now, id, prof.matiere, justifs[n] || '']);
     });
     newRows.sort(function (a, b) { return a[3] - b[3]; });
     if (newRows.length === 0) {
-      newRows.push([date, seance, classe, '', '', '', TOUS_PRESENTS, prof.name, now, id, prof.matiere]);
+      newRows.push([date, seance, classe, '', '', '', TOUS_PRESENTS, prof.name, now, id, prof.matiere, '']);
     }
 
     // 4. Remplacer (pas dupliquer) les lignes existantes de cette séance
     var abs = sheet_(ss, SHEET_ABS, HEAD_ABS);
+    ensureHeaders_(abs, HEAD_ABS);
     var replaced = deleteSessionRows_(abs, date, seance, classe);
 
     var start = abs.getLastRow() + 1;
@@ -198,7 +229,8 @@ function report_(prof, req) {
     from: from, to: to,
     rows: rows.map(function (r) {
       return { date: r.date, seance: r.seance, classe: r.classe, n: r.n, name: r.name,
-               massar: r.massar, statut: r.statut, prof: r.prof, matiere: r.matiere, savedAt: r.savedAt };
+               massar: r.massar, statut: r.statut, prof: r.prof, matiere: r.matiere, savedAt: r.savedAt,
+               justif: r.justif };
     })
   };
 }
@@ -436,7 +468,22 @@ function readStudents_() {
 
 function allowedClasses_(prof, students) {
   if (prof.role === 'admin' || prof.classes.indexOf('*') >= 0) return students.order.slice();
-  return prof.classes.filter(function (c) { return students.byClass[c]; });
+  var own = prof.classes.filter(function (c) { return students.byClass[c]; });
+  // remplaçant d'un professeur absent aujourd'hui : accès à ses classes pendant l'absence
+  var day = today_(), me = normName_(prof.name);
+  var absents = readConges_().filter(function (c) {
+    return c.remplacant && normName_(c.remplacant) === me && c.du <= day && day <= c.au;
+  });
+  if (absents.length) {
+    var t = profTable_(ss_().getSheetByName(SHEET_PROFS), false);
+    absents.forEach(function (c) {
+      t.profs.forEach(function (p) {
+        if (normName_(p.rawName) !== normName_(c.prof)) return;
+        p.classes.forEach(function (k) { if (students.byClass[k] && own.indexOf(k) < 0) own.push(k); });
+      });
+    });
+  }
+  return own;
 }
 
 function readAbsences_() {
@@ -445,6 +492,7 @@ function readAbsences_() {
   if (!sh) return [];
   return dataRows_(sh, HEAD_ABS.length).map(function (r) {
     return {
+      justif: String(r[11] == null ? '' : r[11]).trim(),
       date: cellDate_(r[0]), seance: String(r[1]).trim(), classe: String(r[2]).trim(),
       n: r[3] === '' ? '' : Number(r[3]), name: String(r[4]), massar: String(r[5]),
       statut: String(r[6]).trim(), prof: String(r[7]),
@@ -512,6 +560,14 @@ function sheet_(ss, name, headers) {
   return sh;
 }
 
+/** Ajoute les titres de colonnes manquants (feuilles créées par une version précédente). */
+function ensureHeaders_(sh, headers) {
+  var cur = sh.getRange(1, 1, 1, headers.length).getValues()[0];
+  headers.forEach(function (h, i) {
+    if (String(cur[i] == null ? '' : cur[i]).trim() === '') sh.getRange(1, i + 1).setValues([[h]]);
+  });
+}
+
 function checkDate_(d) {
   d = String(d || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('Date invalide (yyyy-mm-dd).');
@@ -557,7 +613,8 @@ function readEdt_() {
   if (!sh) return [];
   return dataRows_(sh, HEAD_EDT.length).map(function (r, i) {
     return { row: i + 2, jour: String(r[0]).trim(), seance: String(r[1]).trim(),
-             classe: String(r[2]).trim(), prof: String(r[3]).trim() };
+             classe: String(r[2]).trim(), prof: String(r[3]).trim(),
+             salle: String(r[4] == null ? '' : r[4]).trim() };
   }).filter(function (e) { return e.jour && e.seance && e.classe; });
 }
 
@@ -565,7 +622,7 @@ function readEdt_() {
 function edtOf_(prof) {
   var me = normName_(prof.name);
   return readEdt_().filter(function (e) { return normName_(e.prof) === me; }).map(function (e) {
-    return { jour: e.jour, seance: e.seance, classe: e.classe };
+    return { jour: e.jour, seance: e.seance, classe: e.classe, salle: e.salle };
   });
 }
 
@@ -608,21 +665,26 @@ function saveEdt_(prof, req) {
     return normName_(p.rawName) === normName_(name);
   });
   if (!known) throw new Error('Professeur inconnu : ' + name);
+  var salle = String(req.salle || '').trim().slice(0, 40);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     var sh = sheet_(ss_(), SHEET_EDT, HEAD_EDT);
+    ensureHeaders_(sh, HEAD_EDT);
     var row = Number(req.row) || 0;
     if (row) checkEdtTarget_(row, req.origKey);
     readEdt_().forEach(function (e) {
       if (e.row === row || e.jour !== jour || e.seance !== seance) return;
       if (e.classe === classe) throw new Error(classe + ' a déjà cours le ' + jour + ' à ' + seance + ' (' + e.prof + ').');
       if (normName_(e.prof) === normName_(name)) throw new Error(name + ' a déjà cours le ' + jour + ' à ' + seance + ' (' + e.classe + ').');
+      if (salle && normName_(e.salle) === normName_(salle)) {
+        throw new Error('La salle ' + salle + ' est déjà occupée le ' + jour + ' à ' + seance + ' (' + e.classe + ').');
+      }
     });
     if (!row) row = sh.getLastRow() + 1;
-    sh.getRange(row, 1, 1, 4).setNumberFormat('@');
-    sh.getRange(row, 1, 1, 4).setValues([[jour, seance, classe, name]]);
+    sh.getRange(row, 1, 1, 5).setNumberFormat('@');
+    sh.getRange(row, 1, 1, 5).setValues([[jour, seance, classe, name, salle]]);
     return { ok: true, row: row };
   } finally {
     lock.releaseLock();
@@ -664,11 +726,14 @@ function dashboard_(prof, req) {
     if (p.rawName) mat[normName_(p.rawName)] = p.matiere;
   });
   var used = {};
+  var conges = readConges_();
   var slots = readEdt_().filter(function (e) { return e.jour === jour; }).map(function (e) {
     var k = e.seance + '|' + e.classe;
     used[k] = true;
+    var cg = congeOf_(e.prof, date, conges);
     return { seance: e.seance, classe: e.classe, prof: e.prof, matiere: mat[normName_(e.prof)] || '',
-             planned: true, appel: sessions[k] || null };
+             salle: e.salle, planned: true, appel: sessions[k] || null,
+             conge: cg ? { motif: cg.motif, du: cg.du, au: cg.au, remplacant: cg.remplacant } : null };
   });
   Object.keys(sessions).forEach(function (k) {
     if (used[k]) return;
@@ -679,7 +744,8 @@ function dashboard_(prof, req) {
   slots.sort(function (a, b) {
     return SEANCES.indexOf(a.seance) - SEANCES.indexOf(b.seance) || a.classe.localeCompare(b.classe);
   });
-  return { ok: true, date: date, jour: jour, slots: slots, classes: readStudents_().order };
+  return { ok: true, date: date, jour: jour, slots: slots, classes: readStudents_().order,
+           vacance: vacanceOf_(date, readVacances_()) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -714,6 +780,8 @@ function buildFeuille_(prof, req) {
     if (p.rawName) mat[normName_(p.rawName)] = p.matiere;
   });
   var abs = readAbsences_().filter(function (r) { return r.date === date; });
+  var conges = readConges_();
+  var vacance = vacanceOf_(date, readVacances_());
 
   var blocks = classes.map(function (c) {
     var cols = [];
@@ -724,28 +792,34 @@ function buildFeuille_(prof, req) {
       var who = recs.length ? recs[0].prof : plan.prof;
       var marks = {};
       recs.forEach(function (r) {
-        if (r.statut === 'Absent') marks[r.n] = 'A';
+        if (r.statut === 'Absent') marks[r.n] = r.justif ? 'J' : 'A';
         else if (r.statut === 'Retard') marks[r.n] = 'R';
       });
+      var cg = recs.length ? null : congeOf_(who, date, conges);
       cols.push({
-        seance: s, prof: who, done: recs.length > 0, marks: marks,
+        seance: s, prof: who, done: recs.length > 0, marks: marks, conge: cg ? cg.motif : '',
         matiere: (recs.length && recs[0].matiere) || mat[normName_(who)] || ''
       });
     });
     var students = (all.byClass[c] || []).map(function (st) {
-      var cells = cols.map(function (col) { return col.done ? (col.marks[st.n] || '') : '?'; });
+      var cells = cols.map(function (col) {
+        return col.done ? (col.marks[st.n] || '') : (col.conge || vacance ? '' : '?');
+      });
       return {
         n: st.n, name: st.name, massar: st.massar, cells: cells,
-        abs: cells.filter(function (v) { return v === 'A'; }).length,
+        abs: cells.filter(function (v) { return v === 'A' || v === 'J'; }).length,
+        nj: cells.filter(function (v) { return v === 'A'; }).length,
         ret: cells.filter(function (v) { return v === 'R'; }).length
       };
     });
     return {
       classe: c, niveau: niveauOf_(c), students: students,
-      cols: cols.map(function (col) { return { seance: col.seance, prof: col.prof, matiere: col.matiere, done: col.done }; })
+      cols: cols.map(function (col) {
+        return { seance: col.seance, prof: col.prof, matiere: col.matiere, done: col.done, conge: col.conge };
+      })
     };
   });
-  return { ok: true, date: date, jour: jour, periode: periode, blocks: blocks };
+  return { ok: true, date: date, jour: jour, periode: periode, blocks: blocks, vacance: vacance };
 }
 
 function feuille_(prof, req) {
@@ -770,7 +844,8 @@ function feuilleSheet_(prof, req) {
     var pad = function (row) { while (row.length < width) row.push(''); return row; };
     var rows = [], bold = [], heads = [];
     rows.push(pad(['Feuille d\'absences — ' + (f.jour || 'Dimanche') + ' ' + f.date.split('-').reverse().join('/') +
-      ' — ' + label + '   (A = absent, R = retard, vide = présent, ? = appel non fait)']));
+      ' — ' + label + (f.vacance ? ' — VACANCES : ' + f.vacance : '') +
+      '   (A = absent, J = absence justifiée, R = retard, vide = présent, ? = appel non fait)']));
     bold.push(rows.length);
     f.blocks.forEach(function (b) {
       rows.push(pad([]));
@@ -782,7 +857,9 @@ function feuilleSheet_(prof, req) {
       }
       rows.push(pad(['', '', 'Matière'].concat(b.cols.map(function (c) { return c.matiere || '—'; }))));
       heads.push(rows.length);
-      rows.push(pad(['', '', 'Professeur'].concat(b.cols.map(function (c) { return c.prof + (c.done ? '' : ' (non fait)'); }))));
+      rows.push(pad(['', '', 'Professeur'].concat(b.cols.map(function (c) {
+        return c.prof + (c.done ? '' : c.conge ? ' (absent : ' + c.conge + ')' : ' (non fait)');
+      }))));
       rows.push(pad(['N°', 'Nom et prénom', 'Code Massar'].concat(b.cols.map(function (c) { return c.seance; }), ['Total A', 'Total R'])));
       heads.push(rows.length);
       b.students.forEach(function (s) {
@@ -802,6 +879,259 @@ function feuilleSheet_(prof, req) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Calendrier : vacances / jours fériés, absences des professeurs      */
+/* ------------------------------------------------------------------ */
+
+/** Feuille « Vacances », créée avec les jours fériés à date fixe si elle n'existe pas. */
+function vacSheet_() {
+  var ss = ss_();
+  var sh = ss.getSheetByName(SHEET_VAC);
+  if (!sh) {
+    sh = sheet_(ss, SHEET_VAC, HEAD_VAC);
+    sh.getRange(2, 1, VACANCES_DEFAUT.length, 3).setNumberFormat('@');
+    sh.getRange(2, 1, VACANCES_DEFAUT.length, 3).setValues(VACANCES_DEFAUT);
+  }
+  return sh;
+}
+
+/** Vacances et jours fériés : {row, du, au, label}. Sans feuille : les jours fériés par défaut. */
+function readVacances_() {
+  var ss = ss_();
+  var sh = ss && ss.getSheetByName(SHEET_VAC);
+  var rows = sh ? dataRows_(sh, HEAD_VAC.length) : VACANCES_DEFAUT;
+  return rows.map(function (r, i) {
+    var du = cellDate_(r[0]), au = cellDate_(r[1]) || du;
+    return { row: sh ? i + 2 : 0, du: du, au: au < du ? du : au, label: String(r[2] == null ? '' : r[2]).trim() };
+  }).filter(function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(v.du); });
+}
+
+function vacanceOf_(date, vacs) {
+  for (var i = 0; i < vacs.length; i++) {
+    if (vacs[i].du <= date && date <= vacs[i].au) return vacs[i].label || 'Vacances';
+  }
+  return '';
+}
+
+/** Absences des professeurs : {row, prof, du, au, motif, remplacant}. */
+function readConges_() {
+  var ss = ss_();
+  var sh = ss && ss.getSheetByName(SHEET_CONGES);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_CONGES.length).map(function (r, i) {
+    var du = cellDate_(r[1]), au = cellDate_(r[2]) || du;
+    return { row: i + 2, prof: String(r[0]).trim(), du: du, au: au < du ? du : au,
+             motif: String(r[3] == null ? '' : r[3]).trim(), remplacant: String(r[4] == null ? '' : r[4]).trim() };
+  }).filter(function (c) { return c.prof && /^\d{4}-\d{2}-\d{2}$/.test(c.du); });
+}
+
+function congeOf_(name, date, conges) {
+  var k = normName_(name);
+  for (var i = 0; i < conges.length; i++) {
+    if (normName_(conges[i].prof) === k && conges[i].du <= date && date <= conges[i].au) return conges[i];
+  }
+  return null;
+}
+
+function calendrier_(prof) {
+  requireAdmin_(prof);
+  vacSheet_();
+  var t = profTable_(ss_().getSheetByName(SHEET_PROFS), false);
+  return {
+    ok: true, today: today_(),
+    vacances: readVacances_(),
+    conges: readConges_(),
+    profs: t.profs.filter(function (p) { return p.rawName && p.role !== 'admin'; }).map(function (p) {
+      return { name: p.rawName, matiere: p.matiere };
+    })
+  };
+}
+
+function rowKey_(o, keys) { return keys.map(function (k) { return o[k]; }).join('|'); }
+
+/** Vérifie que la ligne à modifier / supprimer est toujours celle que l'utilisateur a vue. */
+function checkRowTarget_(list, row, origKey, keys) {
+  var cur = list.filter(function (x) { return x.row === row; })[0];
+  if (!cur || rowKey_(cur, keys) !== String(origKey || '')) {
+    throw new Error('Le calendrier a changé. Actualisez puis recommencez.');
+  }
+}
+
+function checkPeriod_(req) {
+  var du = checkDate_(req.du), au = checkDate_(req.au || req.du);
+  if (au < du) throw new Error('La date de fin est avant la date de début.');
+  return { du: du, au: au };
+}
+
+function saveVacance_(prof, req) {
+  requireAdmin_(prof);
+  var p = checkPeriod_(req);
+  var label = String(req.label || '').trim().slice(0, 80);
+  if (!label) throw new Error('Indiquez un libellé (ex. : Vacances de printemps).');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = vacSheet_();
+    var row = Number(req.row) || 0;
+    if (row) checkRowTarget_(readVacances_(), row, req.origKey, ['du', 'au', 'label']);
+    else row = sh.getLastRow() + 1;
+    sh.getRange(row, 1, 1, 3).setNumberFormat('@');
+    sh.getRange(row, 1, 1, 3).setValues([[p.du, p.au, label]]);
+    return { ok: true, row: row };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteVacance_(prof, req) {
+  requireAdmin_(prof);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var row = Number(req.row) || 0;
+    checkRowTarget_(readVacances_(), row, req.origKey, ['du', 'au', 'label']);
+    vacSheet_().deleteRows(row, 1);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveConge_(prof, req) {
+  requireAdmin_(prof);
+  var p = checkPeriod_(req);
+  var names = profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.map(function (x) { return x.rawName; });
+  var find = function (n) {
+    return names.filter(function (x) { return normName_(x) === normName_(n); })[0];
+  };
+  var who = find(String(req.prof || ''));
+  if (!who) throw new Error('Professeur inconnu : ' + (req.prof || ''));
+  var rempl = String(req.remplacant || '').trim();
+  if (rempl) {
+    rempl = find(rempl);
+    if (!rempl) throw new Error('Remplaçant inconnu : ' + req.remplacant);
+    if (normName_(rempl) === normName_(who)) throw new Error('Le remplaçant doit être un autre professeur.');
+  }
+  var motif = String(req.motif || '').trim().slice(0, 60) || 'Absent';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheet_(ss_(), SHEET_CONGES, HEAD_CONGES);
+    var row = Number(req.row) || 0;
+    var list = readConges_();
+    if (row) checkRowTarget_(list, row, req.origKey, ['prof', 'du', 'au']);
+    list.forEach(function (c) {
+      if (c.row !== row && normName_(c.prof) === normName_(who) && c.du <= p.au && p.du <= c.au) {
+        throw new Error(who + ' est déjà déclaré absent du ' + c.du + ' au ' + c.au + '.');
+      }
+    });
+    if (!row) row = sh.getLastRow() + 1;
+    sh.getRange(row, 1, 1, 5).setNumberFormat('@');
+    sh.getRange(row, 1, 1, 5).setValues([[who, p.du, p.au, motif, rempl || '']]);
+    return { ok: true, row: row };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteConge_(prof, req) {
+  requireAdmin_(prof);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var row = Number(req.row) || 0;
+    checkRowTarget_(readConges_(), row, req.origKey, ['prof', 'du', 'au']);
+    ss_().getSheetByName(SHEET_CONGES).deleteRows(row, 1);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Justification des absences (certificat médical…)                    */
+/* ------------------------------------------------------------------ */
+
+/** Justifie (ou, avec motif vide, dé-justifie) les absences et retards d'un élève sur une période. */
+function justify_(prof, req) {
+  requireAdmin_(prof);
+  var classe = checkClasse_(prof, req.classe);
+  var n = Number(req.n);
+  if (!n) throw new Error('Élève invalide.');
+  var p = checkPeriod_({ du: req.from, au: req.to });
+  var motif = String(req.motif == null ? '' : req.motif).trim().slice(0, 80);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = ss_().getSheetByName(SHEET_ABS);
+    if (!sh) return { ok: true, count: 0 };
+    ensureHeaders_(sh, HEAD_ABS);
+    var count = 0;
+    dataRows_(sh, HEAD_ABS.length).forEach(function (r, i) {
+      var d = cellDate_(r[0]), st = String(r[6]).trim();
+      if (d < p.du || d > p.au || String(r[2]).trim() !== classe || Number(r[3]) !== n) return;
+      if (STATUTS.indexOf(st) < 0) return;
+      sh.getRange(i + 2, 12).setValues([[motif]]);
+      count++;
+    });
+    return { ok: true, count: count };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Statistiques : appels faits par professeur (emploi du temps)        */
+/* ------------------------------------------------------------------ */
+
+function addDays_(date, k) {
+  var p = date.split('-');
+  var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + k));
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Pour chaque professeur de l'emploi du temps : cours prévus (jours de classe passés, hors vacances),
+ * appels faits, cours non assurés pour absence déclarée. Plus le nombre de jours de classe et de vacances.
+ */
+function stats_(prof, req) {
+  requireAdmin_(prof);
+  var from = checkDate_(req.from), to = checkDate_(req.to);
+  if (to < from) throw new Error('Période invalide.');
+  if (addDays_(from, 366) < to) throw new Error('Période trop longue (1 an maximum).');
+  var day = today_();
+  var edt = readEdt_(), vacs = readVacances_(), conges = readConges_();
+  var mat = {};
+  profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.forEach(function (p) {
+    if (p.rawName) mat[normName_(p.rawName)] = p.matiere;
+  });
+  var done = {};
+  readAbsences_().forEach(function (r) {
+    if (r.date >= from && r.date <= to) done[r.date + '|' + r.seance + '|' + r.classe] = true;
+  });
+  var byProf = {}, jours = 0, vacJours = 0;
+  for (var d = from; d <= to && d <= day; d = addDays_(d, 1)) {
+    var jour = jourOf_(d);
+    if (!jour) continue;
+    if (vacanceOf_(d, vacs)) { vacJours++; continue; }
+    jours++;
+    edt.forEach(function (e) {
+      if (e.jour !== jour) return;
+      var k = normName_(e.prof);
+      if (!byProf[k]) byProf[k] = { name: e.prof, matiere: mat[k] || '', prevus: 0, faits: 0, absent: 0 };
+      var b = byProf[k];
+      if (done[d + '|' + e.seance + '|' + e.classe]) { b.prevus++; b.faits++; }
+      else if (congeOf_(e.prof, d, conges)) b.absent++;
+      else if (d < day) b.prevus++; // aujourd'hui : la journée n'est pas finie
+    });
+  }
+  var profs = Object.keys(byProf).map(function (k) { return byProf[k]; }).sort(function (a, b) {
+    var ra = a.prevus ? a.faits / a.prevus : 1, rb = b.prevus ? b.faits / b.prevus : 1;
+    return ra - rb || a.name.localeCompare(b.name);
+  });
+  return { ok: true, from: from, to: to, jours: jours, vacJours: vacJours, profs: profs };
 }
 
 /* ------------------------------------------------------------------ */
@@ -844,7 +1174,11 @@ function setup() {
   abs.getRange('I:J').setNumberFormat('@');
 
   var edt = sheet_(ss, SHEET_EDT, HEAD_EDT);
-  edt.getRange('A:D').setNumberFormat('@');
+  ensureHeaders_(edt, HEAD_EDT);
+  edt.getRange('A:E').setNumberFormat('@');
+  ensureHeaders_(abs, HEAD_ABS);
+  vacSheet_();
+  sheet_(ss, SHEET_CONGES, HEAD_CONGES).getRange('A:E').setNumberFormat('@');
 
   var journal = sheet_(ss, SHEET_JOURNAL, HEAD_JOURNAL);
   journal.getRange('A:E').setNumberFormat('@');

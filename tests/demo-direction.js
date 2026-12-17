@@ -56,7 +56,8 @@ const APPELS = [
   const p = today.split('-').map(Number);
   const jour = jours[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()] || 'Lundi';
   for (const [classe, seance, prof] of EDT) {
-    const r = call(gas, { action: 'saveEdt', code: 'admin999', jour, seance, classe, prof });
+    const salle = { '2BACL-1': 'Salle 12', '2BACL-2': 'Salle 14', '2BACL-3': 'Labo' }[classe];
+    const r = call(gas, { action: 'saveEdt', code: 'admin999', jour, seance, classe, prof, salle });
     if (!r.ok) throw new Error(JSON.stringify(r));
   }
   // quelques cours les autres jours (pour la vue Emploi du temps)
@@ -65,6 +66,8 @@ const APPELS = [
     call(gas, { action: 'saveEdt', code: 'admin999', jour: j, seance: '08:00-09:00', classe: '2BACL-1', prof: 'Mme Fassi' });
     call(gas, { action: 'saveEdt', code: 'admin999', jour: j, seance: '09:00-10:00', classe: '2BACL-1', prof: 'M. Ennaji' });
   }
+  call(gas, { action: 'saveConge', code: 'admin999', prof: 'Mme Dahbi', du: today, au: shift(today, 3), motif: 'Maladie', remplacant: 'M. Ghali' });
+  call(gas, { action: 'saveVacance', code: 'admin999', du: '2026-12-21', au: '2027-01-03', label: 'Vacances de mi-année' });
   let id = 0;
   for (const [classe, seance, code, recs] of APPELS) {
     // les jours précédents aussi, pour l'historique
@@ -80,6 +83,7 @@ const APPELS = [
   const context = await browser.newContext({ ...devices['Galaxy S9+'], acceptDownloads: true, locale: 'fr-FR' });
   const page = await context.newPage();
   page.on('dialog', d => d.accept());
+  page.on('pageerror', e => { console.error('ERREUR JS', e.message); process.exitCode = 1; });
   // capture pleine page : barre d'onglets et en-tête « non collants » le temps de la capture
   const setFull = f => page.evaluate(f => {
     document.getElementById('tabbar').style.display = f ? 'none' : '';
@@ -121,6 +125,16 @@ const APPELS = [
   await page.waitForSelector('#reportOut:not(.hidden)');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('5-suivi', true);
+  await page.waitForSelector('#statsOut .bars');
+  await page.waitForSelector('#statProfs table');
+  await page.evaluate(() => document.getElementById('statsOut').previousElementSibling.scrollIntoView());
+  await shot('5b-statistiques');
+  await page.click('.tab[data-tab="Direction"]');
+  await page.click('.seg-btn[data-dir="Cal"]');
+  await page.waitForSelector('#congeList .cal-item');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('7-calendrier');
+  await page.click('.tab[data-tab="Suivi"]');
   await page.click('#totTable tbody tr:first-child');
   await page.waitForSelector('#hOut .hist-head');
   await page.evaluate(() => document.querySelector('#hOut .hist-head').scrollIntoView());

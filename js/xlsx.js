@@ -97,7 +97,7 @@
 
   var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<fonts count="7">' +
+    '<fonts count="8">' +
     '<font><sz val="11"/><name val="Calibri"/></font>' +
     '<font><b/><sz val="14"/><color rgb="FF1F4E79"/><name val="Calibri"/></font>' +
     '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
@@ -105,20 +105,22 @@
     '<font><b/><sz val="11"/><color rgb="FFB45309"/><name val="Calibri"/></font>' +
     '<font><b/><sz val="11"/><color rgb="FF1F4E79"/><name val="Calibri"/></font>' +
     '<font><i/><sz val="10"/><color rgb="FF6B7280"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FF2E7D32"/><name val="Calibri"/></font>' +
     '</fonts>' +
-    '<fills count="6">' +
+    '<fills count="7">' +
     '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FF1F4E79"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFFDECEA"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF3E0"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFE8F0F8"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE8F5E9"/></patternFill></fill>' +
     '</fills>' +
     '<borders count="2"><border/><border>' +
     '<left style="thin"><color rgb="FFB0BCCB"/></left><right style="thin"><color rgb="FFB0BCCB"/></right>' +
     '<top style="thin"><color rgb="FFB0BCCB"/></top><bottom style="thin"><color rgb="FFB0BCCB"/></bottom>' +
     '</border></borders>' +
     '<cellStyleXfs count="1"><xf/></cellStyleXfs>' +
-    '<cellXfs count="10">' +
+    '<cellXfs count="11">' +
     '<xf/>' +                                                                                   // 0 normal
     '<xf fontId="1" applyFont="1"/>' +                                                           // 1 titre
     '<xf fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' + // 2 en-tête
@@ -129,6 +131,7 @@
     '<xf fontId="5" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' + // 7 matière
     '<xf fontId="6" applyFont="1"/>' +                                                           // 8 sous-titre
     '<xf fontId="6" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' + // 9 prof / non fait
+    '<xf fontId="7" fillId="6" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' + // 10 justifiée
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
   function sheetName(name, used) {

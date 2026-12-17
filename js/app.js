@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.5.0';
+  var VERSION = '1.6.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -129,7 +129,8 @@
   function saveProfile(res) {
     state.profile = {
       name: res.prof.name, matiere: res.prof.matiere || '', role: res.prof.role,
-      mustChange: !!res.prof.mustChange, classes: res.classes, edt: res.edt || [], updated: Date.now()
+      mustChange: !!res.prof.mustChange, classes: res.classes, edt: res.edt || [],
+      vacances: res.vacances || [], updated: Date.now()
     };
     writeJSON(LS.profile, state.profile);
   }
@@ -434,14 +435,27 @@
   }
 
   /** Propose la classe prévue par l'emploi du temps pour la date et l'heure choisies. */
+  /** Libellé des vacances / jour férié pour une date (calendrier reçu à la connexion). */
+  function vacanceOf(date, list) {
+    list = list || (state.profile && state.profile.vacances) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].du <= date && date <= list[i].au) return list[i].label || 'Vacances';
+    }
+    return '';
+  }
+
   function applyEdt() {
+    var vac = vacanceOf($('selDate').value);
+    $('vacHint').innerHTML = vac ? '🏖 <b>' + esc(vac) + '</b> — pas de cours prévus ce jour.' : '';
+    $('vacHint').classList.toggle('hidden', !vac);
     var hint = $('edtHint');
     var edt = (state.profile && state.profile.edt) || [];
     var jour = jourOf($('selDate').value), seance = $('selSeance').value;
     var slot = edt.filter(function (e) { return e.jour === jour && e.seance === seance && hasClass(e.classe); })[0];
     if (slot) {
       $('selClasse').value = slot.classe;
-      hint.innerHTML = '🗓 Emploi du temps : <b>' + esc(slot.classe) + '</b> — ' + esc(jour) + ' ' + esc(seance);
+      hint.innerHTML = '🗓 Emploi du temps : <b>' + esc(slot.classe) + '</b> — ' + esc(jour) + ' ' + esc(seance) +
+        (slot.salle ? ' · ' + esc(slot.salle) : '');
       hint.classList.remove('hidden');
     } else {
       hint.classList.add('hidden');
@@ -605,8 +619,9 @@
       sessions[sk].items.push(r);
       if (r.statut === 'Absent') abs++; else ret++;
       var tk = r.classe + '|' + r.n;
-      if (!totals[tk]) totals[tk] = { classe: r.classe, n: r.n, name: r.name, massar: r.massar, abs: 0, ret: 0 };
+      if (!totals[tk]) totals[tk] = { classe: r.classe, n: r.n, name: r.name, massar: r.massar, abs: 0, ret: 0, just: 0 };
       if (r.statut === 'Absent') totals[tk].abs++; else totals[tk].ret++;
+      if (r.statut === 'Absent' && r.justif) totals[tk].just++;
     });
     var tot = Object.keys(totals).map(function (k) { return totals[k]; }).sort(function (a, b) {
       return (b.abs - a.abs) || (b.ret - a.ret) || a.classe.localeCompare(b.classe) || (a.n - b.n);
@@ -627,18 +642,20 @@
     $('sumSess').textContent = R.sessions.length;
     $('totTable').querySelector('tbody').innerHTML = R.totals.map(function (t) {
       return '<tr class="tap" data-classe="' + esc(t.classe) + '" data-n="' + t.n + '"><td>' + esc(t.name) + '<span class="sub">N° ' + t.n + (t.massar ? ' · ' + esc(t.massar) : '') + '</span></td>' +
-        '<td>' + esc(t.classe) + '</td><td class="num abs">' + t.abs + '</td><td class="num ret">' + t.ret + '</td></tr>';
+        '<td>' + esc(t.classe) + '</td><td class="num abs">' + t.abs +
+        (t.just ? '<span class="sub just">dont ' + t.just + ' J</span>' : '') + '</td><td class="num ret">' + t.ret + '</td></tr>';
     }).join('');
     $('totTable').parentNode.classList.toggle('hidden', R.totals.length === 0);
     $('totEmpty').classList.toggle('hidden', R.totals.length > 0);
     $('sessList').innerHTML = R.sessions.length ? R.sessions.map(function (s) {
       var chips = s.items.length ? s.items.map(function (r) {
         return '<span class="chip ' + (r.statut === 'Absent' ? 'absent' : 'retard') + '">' +
-          r.n + '. ' + esc(r.name) + (r.statut === 'Retard' ? ' (R)' : '') + '</span>';
+          r.n + '. ' + esc(r.name) + (r.statut === 'Retard' ? ' (R)' : '') + (r.justif ? ' ✓J' : '') + '</span>';
       }).join('') : '<span class="chip ok">Tous présents</span>';
       return '<div class="sess"><div class="sess-head"><span>' + fmtDate(s.date) + ' · ' + esc(s.seance) + '</span><span>' +
         esc(s.classe) + '</span></div><div class="sess-meta">' + esc(s.prof) + (s.matiere ? ' · ' + esc(s.matiere) : '') + '</div><div class="chips">' + chips + '</div></div>';
     }).join('') : '<p class="muted center">Aucune séance enregistrée sur la période.</p>';
+    renderStats();
   }
 
   /* ---------- Historique des absences d'un élève ---------- */
@@ -724,9 +741,10 @@
     var mats = Object.keys(parMat).map(function (k) { return parMat[k]; })
       .sort(function (a, b) { return (b.abs - a.abs) || (b.ret - a.ret) || a.matiere.localeCompare(b.matiere); });
     var abs = items.filter(function (r) { return r.statut === 'Absent'; }).length;
+    var just = items.filter(function (r) { return r.statut === 'Absent' && r.justif; }).length;
     var jours = {};
     items.forEach(function (r) { if (r.statut === 'Absent') jours[r.date] = true; });
-    return { items: items, matieres: mats, abs: abs, ret: items.length - abs,
+    return { items: items, matieres: mats, abs: abs, ret: items.length - abs, just: just,
              jours: Object.keys(jours).length, seances: Object.keys(seances).length };
   }
 
@@ -735,7 +753,7 @@
     var c = ((state.profile && state.profile.classes) || []).filter(function (x) { return x.name === classe; })[0];
     var st = c && c.students.filter(function (x) { return String(x.n) === String(n); })[0];
     var H = computeHist(rows, classe, n);
-    state.hist = { classe: classe, n: n, student: st || { n: n, name: '', massar: '' }, from: $('hFrom').value, to: $('hTo').value, H: H };
+    state.hist = { classe: classe, n: n, student: st || { n: n, name: '', massar: '' }, from: $('hFrom').value, to: $('hTo').value, H: H, rows: rows };
     $('hXlsxBtn').disabled = false;
     var byDay = {};
     H.items.forEach(function (r) { (byDay[r.date] = byDay[r.date] || []).push(r); });
@@ -743,8 +761,16 @@
     $('hOut').innerHTML =
       '<div class="hist-head"><b>' + esc(st ? st.name : 'N° ' + n) + '</b><span class="muted small">' + esc(classe) + ' · N° ' + esc(n) +
         (st && st.massar ? ' · Massar ' + esc(st.massar) : '') + ' · du ' + fmtDate(state.hist.from) + ' au ' + fmtDate(state.hist.to) + '</span></div>' +
+      (isAdmin() && H.items.length ? '<div class="just-bar" id="justBar"><b>Justifier des absences</b>' +
+        '<div class="selectors"><label class="field"><span>Du</span><input id="jFrom" type="date" value="' + esc(state.hist.from) + '"></label>' +
+        '<label class="field"><span>Au</span><input id="jTo" type="date" value="' + esc(state.hist.to) + '"></label>' +
+        '<label class="field field-wide"><span>Motif</span><select id="jMotif">' +
+        ['Certificat médical', 'Raison familiale', 'Convocation officielle', 'Autorisation de la direction', 'Autre']
+          .map(function (m) { return '<option>' + m + '</option>'; }).join('') +
+        '<option value="">— Retirer la justification —</option></select></label></div>' +
+        '<button type="button" id="jBtn" class="btn-outline btn-block">Appliquer</button></div>' : '') +
       '<div class="summary">' +
-        '<div class="counter c-absent"><b>' + H.abs + '</b><span>Absences</span></div>' +
+        '<div class="counter c-absent"><b>' + H.abs + '</b><span>Absences' + (H.just ? ' (' + H.just + ' J)' : '') + '</span></div>' +
         '<div class="counter c-retard"><b>' + H.ret + '</b><span>Retards</span></div>' +
         '<div class="counter c-info"><b>' + H.jours + '</b><span>Jours</span></div></div>' +
       (H.seances ? '<h4 class="hist-t">Par matière</h4><div class="table-wrap"><table class="table"><thead><tr><th>Matière</th>' +
@@ -758,9 +784,10 @@
         return '<div class="hist-day"><div class="hist-date">' + esc(jourOf(d) || 'Dimanche') + ' ' + fmtDate(d) + '</div>' +
           byDay[d].map(function (r) {
             return '<div class="hist-item"><span class="h">' + esc(r.seance) + '</span><span class="m">' + esc(r.matiere || '—') +
-              '<small>' + esc(r.prof || '') + '</small></span><span class="chip ' + (r.statut === 'Absent' ? 'absent' : 'retard') + '">' +
-              esc(r.statut) + '</span></div>';
-          }).join('') + '</div>';
+              '<small>' + esc(r.prof || '') + (r.justif ? ' · <span class="t-just">Justifiée : ' + esc(r.justif) + '</span>' : '') +
+              '</small></span><span class="chip ' + (r.justif ? 'ok' : r.statut === 'Absent' ? 'absent' : 'retard') + '">' +
+              esc(r.statut) + (r.justif ? ' ✓' : '') + '</span></div>';
+          }).join('') + (isAdmin() ? '<button type="button" class="btn-link" data-jday="' + d + '">Justifier ce jour</button>' : '') + '</div>';
       }).join('') : '<p class="muted center">Aucune absence ni retard sur cette période. 👍</p>');
   }
 
@@ -774,11 +801,11 @@
       [{ v: h.student.name + ' · ' + h.classe + ' · N° ' + h.n + (h.student.massar ? ' · Massar ' + h.student.massar : ''), s: 8 }],
       [{ v: 'Du ' + fmtDate(h.from) + ' au ' + fmtDate(h.to) + ' — ' + h.H.abs + ' absence(s), ' + h.H.ret + ' retard(s), ' + h.H.jours + ' jour(s)', s: 8 }],
       [],
-      [Hd('Date'), Hd('Jour'), Hd('Séance'), Hd('Matière'), Hd('Professeur'), Hd('Statut')]
+      [Hd('Date'), Hd('Jour'), Hd('Séance'), Hd('Matière'), Hd('Professeur'), Hd('Statut'), Hd('Justification')]
     ];
     h.H.items.slice().reverse().forEach(function (r) {
       rows.push([{ v: fmtDate(r.date), s: 6 }, { v: jourOf(r.date), s: 3 }, { v: r.seance, s: 6 }, { v: r.matiere || '', s: 3 },
-        { v: r.prof || '', s: 3 }, { v: r.statut, s: r.statut === 'Absent' ? 4 : 5 }]);
+        { v: r.prof || '', s: 3 }, { v: r.statut, s: r.justif ? 10 : r.statut === 'Absent' ? 4 : 5 }, { v: r.justif || '', s: 3 }]);
     });
     if (!h.H.items.length) rows.push([{ v: 'Aucune absence ni retard sur cette période.', s: 8 }]);
     rows.push([]);
@@ -786,10 +813,253 @@
     h.H.matieres.forEach(function (m) {
       rows.push([{ v: m.matiere, s: 3 }, { v: m.abs || '', s: m.abs ? 4 : 6 }, { v: m.ret || '', s: m.ret ? 5 : 6 }, { v: m.seances, s: 6 }]);
     });
-    var bytes = HodorXLSX.build([{ name: 'Historique', rows: rows, widths: [12, 11, 14, 24, 22, 10], merges: ['A1:F1', 'A2:F2', 'A3:F3'], freeze: { row: 5, col: 0 } }]);
+    var bytes = HodorXLSX.build([{ name: 'Historique', rows: rows, widths: [12, 11, 14, 24, 22, 10, 22], merges: ['A1:G1', 'A2:G2', 'A3:G3'], freeze: { row: 5, col: 0 } }]);
     var safe = String(h.student.name || ('N' + h.n)).replace(/[\\\/:*?"<>|]+/g, '').replace(/\s+/g, '_');
     downloadBlob('Historique_' + h.classe + '_' + h.n + '_' + safe + '.xlsx', bytes,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  function isAdmin() { return !!(state.profile && state.profile.role === 'admin'); }
+
+  function onJustify(from, to, motif) {
+    var h = state.hist;
+    if (!h) return;
+    if (!from || !to || from > to) { $('hError').textContent = 'Période invalide.'; return; }
+    api('justify', { classe: h.classe, n: h.n, from: from, to: to, motif: motif }).then(function (res) {
+      toast(motif ? res.count + ' absence(s) justifiée(s) ✓' : 'Justification retirée (' + res.count + ')', 'ok');
+      // recharger l'historique (et le Suivi s'il est affiché)
+      $('hFrom').value = h.from; $('hTo').value = h.to;
+      onHistShow();
+      if (state.report && !$('reportOut').classList.contains('hidden')) onReport();
+    }).catch(function (err) {
+      $('hError').textContent = err.network ? 'Connexion nécessaire.' : err.message;
+    });
+  }
+
+  /* ---------- Statistiques (Suivi) ---------- */
+
+  var JOURS_COURTS = { Lundi: 'Lun', Mardi: 'Mar', Mercredi: 'Mer', Jeudi: 'Jeu', Vendredi: 'Ven', Samedi: 'Sam' };
+
+  /** Calcule les indicateurs à partir des lignes du Suivi et de l'effectif des classes. */
+  function computeStats(rows, classes, seuil) {
+    var size = {};
+    (classes || []).forEach(function (c) { size[c.name] = c.students.length; });
+    var sessions = {}, perClasse = {}, perMat = {}, perJour = {}, perHeure = {}, perSem = {}, perEleve = {};
+    rows.forEach(function (r) {
+      var sk = r.date + '|' + r.seance + '|' + r.classe;
+      if (!sessions[sk]) {
+        sessions[sk] = true;
+        var pc = perClasse[r.classe] = perClasse[r.classe] || { label: r.classe, abs: 0, places: 0 };
+        pc.places += size[r.classe] || 0;
+      }
+      if (r.statut !== 'Absent') return;
+      perClasse[r.classe].abs++;
+      var m = r.matiere || '—';
+      perMat[m] = (perMat[m] || 0) + 1;
+      var j = jourOf(r.date) || 'Dimanche';
+      perJour[j] = (perJour[j] || 0) + 1;
+      var h = r.seance.slice(0, 5);
+      perHeure[h] = (perHeure[h] || 0) + 1;
+      var w = weekStart(r.date);
+      perSem[w] = (perSem[w] || 0) + 1;
+      var ek = r.classe + '|' + r.n;
+      var e = perEleve[ek] = perEleve[ek] || { classe: r.classe, n: r.n, name: r.name, nj: 0, abs: 0 };
+      e.abs++;
+      if (!r.justif) e.nj++;
+    });
+    var totAbs = 0, totPlaces = 0;
+    var classesList = Object.keys(perClasse).map(function (k) {
+      var c = perClasse[k];
+      totAbs += c.abs; totPlaces += c.places;
+      return { label: c.label, value: c.places ? c.abs / c.places * 100 : 0, abs: c.abs };
+    }).sort(function (a, b) { return b.value - a.value; });
+    var toList = function (o, order) {
+      var keys = order ? order.filter(function (k) { return o[k] != null; }) : Object.keys(o);
+      var l = keys.map(function (k) { return { label: k, value: o[k] }; });
+      return order ? l : l.sort(function (a, b) { return b.value - a.value; });
+    };
+    return {
+      taux: totPlaces ? totAbs / totPlaces * 100 : 0, abs: totAbs, sessions: Object.keys(sessions).length,
+      classes: classesList,
+      matieres: toList(perMat),
+      jours: toList(perJour, JOURS),
+      heures: toList(perHeure, SEANCES.map(function (s) { return s.slice(0, 5); })),
+      semaines: toList(perSem, Object.keys(perSem).sort()),
+      alertes: Object.keys(perEleve).map(function (k) { return perEleve[k]; })
+        .filter(function (e) { return e.nj >= seuil; })
+        .sort(function (a, b) { return b.nj - a.nj || a.classe.localeCompare(b.classe) || a.n - b.n; })
+    };
+  }
+
+  function weekStart(date) {
+    var p = date.split('-').map(Number);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    var k = (d.getUTCDay() + 6) % 7; // lundi = 0
+    d.setUTCDate(d.getUTCDate() - k);
+    return d.toISOString().slice(0, 10);
+  }
+
+  /** Barres horizontales : une seule série, valeurs écrites au bout de chaque barre. */
+  function bars(list, fmt, labelFmt) {
+    if (!list.length) return '<p class="muted small">Pas de données.</p>';
+    var max = Math.max.apply(null, list.map(function (x) { return x.value; })) || 1;
+    return '<div class="bars">' + list.map(function (x) {
+      var lab = labelFmt ? labelFmt(x.label) : x.label;
+      var val = fmt ? fmt(x) : String(x.value);
+      return '<div class="bar-row" title="' + esc(lab + ' : ' + val) + '"><span class="bar-l">' + esc(lab) + '</span>' +
+        '<span class="bar-t"><span class="bar-f" style="width:' + Math.max(2, x.value / max * 100).toFixed(1) + '%"></span></span>' +
+        '<span class="bar-v">' + esc(val) + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  function pct(v) { return v.toFixed(1).replace('.', ',') + ' %'; }
+
+  function renderStats() {
+    var box = $('statsOut');
+    if (!state.report) { box.innerHTML = ''; return; }
+    var seuil = Number($('statSeuil') && $('statSeuil').value) || 5;
+    var S = computeStats(state.report.rows, state.profile && state.profile.classes, seuil);
+    state.report.stats = S;
+    box.innerHTML =
+      '<div class="stat-hero"><b>' + pct(S.taux) + '</b><span>taux d\'absence (absences ÷ élèves attendus sur ' + S.sessions + ' séances)</span></div>' +
+      '<h4 class="hist-t">Taux d\'absence par classe</h4>' + bars(S.classes, function (x) { return pct(x.value); }) +
+      '<h4 class="hist-t">Absences par matière</h4>' + bars(S.matieres) +
+      '<h4 class="hist-t">Absences par jour de la semaine</h4>' + bars(S.jours) +
+      '<h4 class="hist-t">Absences par heure</h4>' + bars(S.heures) +
+      (S.semaines.length > 1 ? '<h4 class="hist-t">Évolution par semaine</h4>' +
+        bars(S.semaines, null, function (w) { return 'Sem. ' + fmtDate(w).slice(0, 5); }) : '') +
+      '<h4 class="hist-t">⚠ Alertes : élèves avec au moins ' +
+        '<input id="statSeuil" type="number" min="1" max="99" value="' + seuil + '" class="mini-input"> absences non justifiées</h4>' +
+      (S.alertes.length ? '<div class="table-wrap"><table class="table"><thead><tr><th>Élève</th><th>Classe</th>' +
+        '<th class="num">Non just.</th><th class="num">Total</th></tr></thead><tbody>' +
+        S.alertes.map(function (e) {
+          return '<tr class="tap" data-classe="' + esc(e.classe) + '" data-n="' + e.n + '"><td>' + esc(e.name) +
+            '<span class="sub">N° ' + e.n + '</span></td><td>' + esc(e.classe) + '</td><td class="num abs">' + e.nj +
+            '</td><td class="num">' + e.abs + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted small">Aucun élève au-dessus du seuil. 👍</p>') +
+      (isAdmin() ? '<h4 class="hist-t">Appels faits par professeur</h4><div id="statProfs"><p class="muted small">Chargement…</p></div>' : '');
+    if (isAdmin()) loadStatProfs();
+  }
+
+  function loadStatProfs() {
+    var r = state.report;
+    api('stats', { from: r.from, to: r.to }).then(function (res) {
+      var el = $('statProfs');
+      if (!el) return;
+      el.innerHTML = '<p class="muted small">' + res.jours + ' jour(s) de classe' +
+        (res.vacJours ? ', ' + res.vacJours + ' jour(s) de vacances exclus' : '') + '.</p>' +
+        (res.profs.length ? '<div class="table-wrap"><table class="table"><thead><tr><th>Professeur</th>' +
+          '<th class="num">Faits</th><th class="num">Prévus</th><th class="num">%</th><th class="num">Absent</th></tr></thead><tbody>' +
+          res.profs.map(function (p) {
+            var rate = p.prevus ? p.faits / p.prevus * 100 : 100;
+            var cls = rate >= 90 ? 'good' : rate >= 70 ? 'warn' : 'bad';
+            return '<tr><td>' + esc(p.name) + (p.matiere ? '<span class="sub">' + esc(p.matiere) + '</span>' : '') + '</td>' +
+              '<td class="num">' + p.faits + '</td><td class="num">' + p.prevus + '</td>' +
+              '<td class="num"><span class="rate ' + cls + '">' + (cls === 'good' ? '✔ ' : cls === 'warn' ? '▲ ' : '✖ ') +
+              Math.round(rate) + '</span></td><td class="num">' + (p.absent ? '<span class="t-absent">' + p.absent + '</span>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted small">Pas encore d\'emploi du temps.</p>');
+    }).catch(function (err) {
+      var el = $('statProfs');
+      if (el) el.innerHTML = '<p class="muted small">' + esc(err.network ? 'Connexion nécessaire.' : err.message) + '</p>';
+    });
+  }
+
+  /* ---------- Calendrier : vacances et absences des professeurs (direction) ---------- */
+
+  function loadCal() {
+    var box = $('vacList');
+    if (!state.calData) box.innerHTML = '<p class="muted">Chargement…</p>';
+    return api('calendrier').then(function (res) {
+      state.calData = res;
+      // le calendrier sert aussi à l'écran d'appel
+      if (state.profile) {
+        state.profile.vacances = res.vacances.map(function (v) { return { du: v.du, au: v.au, label: v.label }; });
+        writeJSON(LS.profile, state.profile);
+      }
+      renderCal();
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function periodTxt(du, au) {
+    return du === au ? fmtDate(du) : 'du ' + fmtDate(du) + ' au ' + fmtDate(au);
+  }
+
+  function renderCal() {
+    var d = state.calData, t = d.today;
+    var vac = d.vacances.slice().sort(function (a, b) { return a.du.localeCompare(b.du); });
+    $('vacList').innerHTML = vac.map(function (v) {
+      var st = v.au < t ? 'past' : v.du <= t ? 'now' : '';
+      return '<button type="button" class="cal-item ' + st + '" data-vac="' + v.row + '"><span class="m"><b>' + esc(v.label) + '</b>' +
+        '<small>' + periodTxt(v.du, v.au) + (st === 'now' ? ' · en cours' : '') + '</small></span><span class="muted">✎</span></button>';
+    }).join('') || '<p class="muted">Aucune date.</p>';
+    var cg = d.conges.slice().sort(function (a, b) { return b.du.localeCompare(a.du); });
+    $('congeList').innerHTML = cg.map(function (c) {
+      var st = c.au < t ? 'past' : c.du <= t ? 'now' : '';
+      return '<button type="button" class="cal-item conge ' + st + '" data-conge="' + c.row + '"><span class="m"><b>' + esc(c.prof) +
+        '</b><small>' + esc(c.motif) + ' · ' + periodTxt(c.du, c.au) + (c.remplacant ? ' · remplacé par ' + esc(c.remplacant) : '') +
+        '</small></span>' + (st === 'now' ? '<span class="tag absent">Absent</span>' : '<span class="muted">✎</span>') + '</button>';
+    }).join('') || '<p class="muted">Aucune absence déclarée.</p>';
+  }
+
+  function openCalModal(type, item) {
+    var d = state.calData;
+    if (!d) return;
+    state.editCal = { type: type, item: item };
+    var isVac = type === 'vac';
+    $('cmTitle').textContent = isVac ? (item ? 'Modifier les vacances' : 'Vacances / jour férié') :
+      (item ? 'Modifier l\'absence' : 'Absence d\'un professeur');
+    ['cmProfWrap', 'cmMotifWrap', 'cmRemplWrap'].forEach(function (id) { $(id).classList.toggle('hidden', isVac); });
+    $('cmLabelWrap').classList.toggle('hidden', !isVac);
+    var opts = d.profs.map(function (p) {
+      return '<option value="' + esc(p.name) + '">' + esc(p.name + (p.matiere ? ' — ' + p.matiere : '')) + '</option>';
+    }).join('');
+    $('cmProf').innerHTML = opts;
+    $('cmRempl').innerHTML = '<option value="">— Aucun —</option>' + opts;
+    $('cmDu').value = item ? item.du : d.today;
+    $('cmAu').value = item ? item.au : d.today;
+    $('cmLabel').value = item && isVac ? item.label : '';
+    if (!isVac) {
+      $('cmProf').value = item ? item.prof : (d.profs[0] ? d.profs[0].name : '');
+      $('cmMotif').value = item ? item.motif : 'Maladie';
+      if ($('cmMotif').value !== (item ? item.motif : 'Maladie')) $('cmMotif').value = 'Autre';
+      $('cmRempl').value = item ? item.remplacant : '';
+    }
+    $('cmDelete').classList.toggle('hidden', !item);
+    $('cmError').textContent = '';
+    $('calModal').classList.remove('hidden');
+  }
+
+  function calKey(type, it) {
+    return type === 'vac' ? [it.du, it.au, it.label].join('|') : [it.prof, it.du, it.au].join('|');
+  }
+
+  function onCalSave(ev) {
+    ev.preventDefault();
+    var e = state.editCal, isVac = e.type === 'vac';
+    var body = { du: $('cmDu').value, au: $('cmAu').value };
+    if (isVac) body.label = $('cmLabel').value;
+    else { body.prof = $('cmProf').value; body.motif = $('cmMotif').value; body.remplacant = $('cmRempl').value; }
+    if (e.item) { body.row = e.item.row; body.origKey = calKey(e.type, e.item); }
+    $('cmSave').disabled = true;
+    api(isVac ? 'saveVacance' : 'saveConge', body).then(function () {
+      $('calModal').classList.add('hidden');
+      toast('Enregistré ✓', 'ok');
+      loadCal();
+    }).catch(function (err) {
+      $('cmError').textContent = err.network ? 'Pas de connexion.' : err.message;
+    }).finally(function () { $('cmSave').disabled = false; });
+  }
+
+  function onCalDelete() {
+    var e = state.editCal;
+    if (!e || !e.item || !confirm('Supprimer ?')) return;
+    api(e.type === 'vac' ? 'deleteVacance' : 'deleteConge', { row: e.item.row, origKey: calKey(e.type, e.item) }).then(function () {
+      $('calModal').classList.add('hidden');
+      toast('Supprimé', 'ok');
+      loadCal();
+    }).catch(function (err) {
+      $('cmError').textContent = err.network ? 'Pas de connexion.' : err.message;
+    });
   }
 
   function downloadBlob(name, data, type) {
@@ -827,23 +1097,23 @@
 
   function onExport() {
     if (!state.report) return;
-    var rows = [['Date', 'Séance', 'Niveau', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Statut', 'Professeur', 'Matière']];
+    var rows = [['Date', 'Séance', 'Niveau', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Statut', 'Professeur', 'Matière', 'Justification']];
     state.report.rows.filter(function (r) { return r.statut === 'Absent' || r.statut === 'Retard'; })
       .sort(function (a, b) {
         return a.date.localeCompare(b.date) || a.seance.localeCompare(b.seance) ||
           a.classe.localeCompare(b.classe) || (a.n - b.n);
       })
       .forEach(function (r) {
-        rows.push([fmtDate(r.date), r.seance, niveauOf(r.classe), r.classe, r.n, r.name, r.massar, r.statut, r.prof, r.matiere || '']);
+        rows.push([fmtDate(r.date), r.seance, niveauOf(r.classe), r.classe, r.n, r.name, r.massar, r.statut, r.prof, r.matiere || '', r.justif || '']);
       });
     downloadCSV(exportName('absences'), rows);
   }
 
   function onExportTotals() {
     if (!state.report) return;
-    var rows = [['Niveau', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Absences', 'Retards']];
+    var rows = [['Niveau', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Absences', 'Dont justifiées', 'Retards']];
     state.report.computed.totals.forEach(function (t) {
-      rows.push([niveauOf(t.classe), t.classe, t.n, t.name, t.massar, t.abs, t.ret]);
+      rows.push([niveauOf(t.classe), t.classe, t.n, t.name, t.massar, t.abs, t.just, t.ret]);
     });
     downloadCSV(exportName('totaux'), rows);
   }
@@ -1046,7 +1316,7 @@
       if (!day.length) return '';
       return '<p class="edt-day">' + j + '</p>' + day.map(function (e) {
         return '<div class="edt-item"><span class="h">' + esc(e.seance.slice(0, 5)) + '</span><span class="m"><b>' +
-          esc(e.classe) + '</b><small>' + esc(e.seance) + '</small></span></div>';
+          esc(e.classe) + '</b><small>' + esc(e.seance) + (e.salle ? ' · ' + esc(e.salle) : '') + '</small></span></div>';
       }).join('');
     }).join('');
   }
@@ -1057,7 +1327,7 @@
 
   function setDirPane(name) {
     state.dirPane = name;
-    ['Jour', 'Edt', 'Profs'].forEach(function (p) {
+    ['Jour', 'Edt', 'Profs', 'Cal'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
     document.querySelectorAll('.seg-btn').forEach(function (b) {
@@ -1066,6 +1336,7 @@
     if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); }
     if (name === 'Edt') loadEdtAdmin();
     if (name === 'Profs') loadProfs();
+    if (name === 'Cal') loadCal();
   }
 
   function dirError(box, err) {
@@ -1087,10 +1358,19 @@
     var isToday = res.date === today();
     var now = nowMinutes();
     var done = 0, todo = 0, abs = 0;
+    $('dashVac').innerHTML = res.vacance ? '🏖 <b>' + esc(res.vacance) + '</b> — jour sans cours.' : '';
+    $('dashVac').classList.toggle('hidden', !res.vacance);
     $('dashList').innerHTML = res.slots.map(function (s) {
       var end = toMin(s.seance.split('-')[1]);
       var cls, st;
-      if (s.appel) {
+      if (!s.appel && res.vacance) {
+        cls = 'vac';
+        st = 'Vacances';
+      } else if (!s.appel && s.conge) {
+        cls = 'conge';
+        st = 'Prof absent<br><small>' + esc(s.conge.motif) + (s.conge.au ? ' · jusqu\'au ' + fmtDate(s.conge.au).slice(0, 5) : '') +
+          (s.conge.remplacant ? '<br>Rempl. : ' + esc(s.conge.remplacant) : '') + '</small>';
+      } else if (s.appel) {
         done++;
         abs += s.appel.absents;
         cls = 'done';
@@ -1104,7 +1384,8 @@
       }
       return '<div class="slot ' + cls + '"><span class="h">' + esc(s.seance.slice(0, 5)) + '</span><span class="m"><b>' +
         esc(s.classe) + (s.planned ? '' : ' <span class="muted small" style="display:inline">(hors EDT)</span>') + '</b>' +
-        '<span class="muted small">' + esc(s.prof || '—') + (s.matiere ? ' · ' + esc(s.matiere) : '') + '</span></span>' +
+        '<span class="muted small">' + esc(s.prof || '—') + (s.matiere ? ' · ' + esc(s.matiere) : '') +
+        (s.salle ? ' · ' + esc(s.salle) : '') + '</span></span>' +
         '<span class="st">' + st + '</span></div>';
     }).join('') || '<p class="muted center">Aucun cours prévu ni appel enregistré ce jour.</p>';
     $('dashDone').textContent = done;
@@ -1134,8 +1415,9 @@
     var box = $('feuilleOut');
     box.innerHTML = '<p class="muted">Chargement…</p>';
     api('feuille', feuilleParams()).then(function (res) {
-      box.innerHTML = res.blocks.map(renderFeuilleBlock).join('') ||
-        '<p class="muted center">Aucune classe.</p>';
+      box.innerHTML = (res.vacance ? '<div class="notice vac-hint">🏖 <b>' + esc(res.vacance) + '</b></div>' : '') +
+        (res.blocks.map(renderFeuilleBlock).join('') || '<p class="muted center">Aucune classe.</p>') +
+        '<p class="muted small">A = absent · J = absence justifiée · R = retard · ? = appel non fait</p>';
     }).catch(function (err) { dirError(box, err); });
   }
 
@@ -1148,11 +1430,12 @@
     }).join('') + '<th rowspan="3" class="fc">Total<br>abs.</th></tr>' +
       '<tr>' + b.cols.map(function (c) { return '<th class="fc mat">' + esc(c.matiere || '—') + '</th>'; }).join('') + '</tr>' +
       '<tr>' + b.cols.map(function (c) {
-        return '<th class="fc prof">' + esc(c.prof || '—') + (c.done ? '' : '<br><span class="q-err">non fait</span>') + '</th>';
+        return '<th class="fc prof">' + esc(c.prof || '—') + (c.done ? '' : c.conge ?
+          '<br><span class="q-err">absent : ' + esc(c.conge) + '</span>' : '<br><span class="q-err">non fait</span>') + '</th>';
       }).join('') + '</tr>';
     var body = b.students.map(function (s) {
       return '<tr><td>' + s.n + '</td><td>' + esc(s.name) + '</td>' + s.cells.map(function (v) {
-        return '<td class="fc ' + (v === 'A' ? 'abs' : v === 'R' ? 'ret' : '') + '">' + esc(v) + '</td>';
+        return '<td class="fc ' + (v === 'A' ? 'abs' : v === 'R' ? 'ret' : v === 'J' ? 'just' : '') + '">' + esc(v) + '</td>';
       }).join('') + '<td class="fc abs"><b>' + (s.abs || '') + '</b></td></tr>';
     }).join('');
     return '<h3>' + esc(b.classe) + ' <span class="muted small" style="display:inline">· ' + esc(b.niveau) + '</span></h3>' +
@@ -1185,7 +1468,8 @@
 
   function feuilleWorkbook(res) {
     var school = (CFG.SCHOOL_FR || 'Lycée Al Baroudi');
-    var sub = (res.jour || '') + ' ' + fmtDate(res.date) + ' · ' + PERIODE_LABEL[res.periode];
+    var sub = (res.jour || '') + ' ' + fmtDate(res.date) + ' · ' + PERIODE_LABEL[res.periode] +
+      (res.vacance ? ' · VACANCES : ' + res.vacance : '');
     var H = function (v) { return { v: v, s: 2 }; };
     var sheets = [];
 
@@ -1194,7 +1478,7 @@
       [H('Classe'), H('N°'), H('Code Massar'), H('Nom et prénom'), H('Heures d\'absence (matière)'), H('Heures de retard (matière)'), H('Total A'), H('Total R')]];
     var nonFaits = [];
     res.blocks.forEach(function (b) {
-      b.cols.forEach(function (c) { if (!c.done) nonFaits.push(b.classe + ' ' + c.seance + (c.matiere ? ' (' + c.matiere + ')' : '')); });
+      b.cols.forEach(function (c) { if (!c.done && !c.conge) nonFaits.push(b.classe + ' ' + c.seance + (c.matiere ? ' (' + c.matiere + ')' : '')); });
       b.students.forEach(function (st) {
         if (!st.abs && !st.ret) return;
         var hrs = function (code) {
@@ -1202,7 +1486,8 @@
             .map(function (c) { return c.seance.replace(':00-', 'h-').replace(':00', 'h') + (c.matiere ? ' ' + c.matiere : ''); }).join(' ; ');
         };
         sum.push([{ v: b.classe, s: 3 }, { v: st.n, s: 6 }, { v: st.massar || '', s: 3 }, { v: st.name, s: 3 },
-          { v: hrs('A'), s: 3 }, { v: hrs('R'), s: 3 }, { v: st.abs || '', s: st.abs ? 4 : 6 }, { v: st.ret || '', s: st.ret ? 5 : 6 }]);
+          { v: [hrs('A'), hrs('J') ? 'justifiées : ' + hrs('J') : ''].filter(Boolean).join(' — '), s: 3 }, { v: hrs('R'), s: 3 },
+          { v: st.abs || '', s: st.abs ? 4 : 6 }, { v: st.ret || '', s: st.ret ? 5 : 6 }]);
       });
     });
     if (sum.length === 4) sum.push([{ v: 'Aucune absence ni retard sur cette période.', s: 8 }]);
@@ -1219,17 +1504,17 @@
         [H('N°'), H('Code Massar'), H('Nom et prénom')].concat(b.cols.map(function (c) { return H(c.seance); }), [H('Total A'), H('Total R')]),
         [{ v: '', s: 2 }, { v: '', s: 2 }, { v: 'Matière', s: 7 }].concat(b.cols.map(function (c) { return { v: c.matiere || '—', s: 7 }; }), [{ v: '', s: 2 }, { v: '', s: 2 }]),
         [{ v: '', s: 2 }, { v: '', s: 2 }, { v: 'Professeur', s: 9 }].concat(b.cols.map(function (c) {
-          return { v: (c.prof || '—') + (c.done ? '' : ' (appel non fait)'), s: 9 };
+          return { v: (c.prof || '—') + (c.done ? '' : c.conge ? ' (absent : ' + c.conge + ')' : ' (appel non fait)'), s: 9 };
         }), [{ v: '', s: 2 }, { v: '', s: 2 }])
       ];
       b.students.forEach(function (st) {
         rows.push([{ v: st.n, s: 6 }, { v: st.massar || '', s: 3 }, { v: st.name, s: 3 }].concat(st.cells.map(function (v) {
-          return { v: v, s: v === 'A' ? 4 : v === 'R' ? 5 : v === '?' ? 9 : 6 };
+          return { v: v, s: v === 'A' ? 4 : v === 'R' ? 5 : v === 'J' ? 10 : v === '?' ? 9 : 6 };
         }), [{ v: st.abs || '', s: st.abs ? 4 : 6 }, { v: st.ret || '', s: st.ret ? 5 : 6 }]));
       });
       if (!n) rows.push([{ v: 'Aucun cours ni appel sur cette période.', s: 8 }]);
       rows.push([]);
-      rows.push([{ v: 'A = absent · R = retard · ? = appel non fait', s: 8 }]);
+      rows.push([{ v: 'A = absent · J = absence justifiée · R = retard · ? = appel non fait', s: 8 }]);
       sheets.push({
         name: b.classe, rows: rows,
         widths: [6, 14, 30].concat(b.cols.map(function () { return 16; }), [8, 8]),
@@ -1306,7 +1591,8 @@
       return '<p class="edt-day">' + j + '</p>' + day.map(function (e) {
         return '<button type="button" class="edt-item" data-edt="' + e.row + '"><span class="h">' + esc(e.seance.slice(0, 5)) +
           '</span><span class="m"><b>' + esc(e.classe) + ' · ' + esc(e.prof) + '</b><small>' +
-          esc(e.seance) + (e.matiere ? ' · ' + esc(e.matiere) : '') + '</small></span><span class="muted">✎</span></button>';
+          esc(e.seance) + (e.matiere ? ' · ' + esc(e.matiere) : '') + (e.salle ? ' · ' + esc(e.salle) : '') +
+          '</small></span><span class="muted">✎</span></button>';
       }).join('');
     }).join('') || '<p class="muted center">Aucun cours. Ajoutez le premier avec « + Ajouter un cours ».</p>';
   }
@@ -1329,6 +1615,10 @@
     $('emSeance').value = e ? e.seance : SEANCES[0];
     $('emClasse').value = e ? e.classe : (fc || d.classes[0] || '');
     if (e || fp) $('emProf').value = e ? e.prof : fp;
+    $('emSalle').value = e ? (e.salle || '') : '';
+    var salles = {};
+    d.edt.forEach(function (x) { if (x.salle) salles[x.salle] = true; });
+    $('sallesList').innerHTML = Object.keys(salles).sort().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
     $('emTitle').textContent = e ? 'Modifier le cours' : 'Nouveau cours';
     $('emDelete').classList.toggle('hidden', !e);
     $('emError').textContent = '';
@@ -1339,7 +1629,8 @@
     ev.preventDefault();
     var e = state.editEdt;
     if (!$('emProf').value) { $('emError').textContent = 'Ajoutez d\'abord des professeurs (onglet Professeurs).'; return; }
-    var body = { jour: $('emJour').value, seance: $('emSeance').value, classe: $('emClasse').value, prof: $('emProf').value };
+    var body = { jour: $('emJour').value, seance: $('emSeance').value, classe: $('emClasse').value, prof: $('emProf').value,
+                 salle: $('emSalle').value.trim() };
     if (e) { body.row = e.row; body.origKey = edtKey(e); }
     $('emSave').disabled = true;
     api('saveEdt', body).then(function () {
@@ -1480,6 +1771,39 @@
     $('edtForm').addEventListener('submit', onEdtSave);
     $('emCancel').addEventListener('click', function () { $('edtModal').classList.add('hidden'); });
     $('emDelete').addEventListener('click', onEdtDelete);
+    $('addVacBtn').addEventListener('click', function () { openCalModal('vac', null); });
+    $('addCongeBtn').addEventListener('click', function () { openCalModal('conge', null); });
+    $('vacList').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-vac]');
+      if (!b || !state.calData) return;
+      var row = Number(b.getAttribute('data-vac'));
+      openCalModal('vac', state.calData.vacances.filter(function (v) { return v.row === row; })[0] || null);
+    });
+    $('congeList').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-conge]');
+      if (!b || !state.calData) return;
+      var row = Number(b.getAttribute('data-conge'));
+      openCalModal('conge', state.calData.conges.filter(function (c) { return c.row === row; })[0] || null);
+    });
+    $('calForm').addEventListener('submit', onCalSave);
+    $('cmCancel').addEventListener('click', function () { $('calModal').classList.add('hidden'); });
+    $('cmDelete').addEventListener('click', onCalDelete);
+    $('statsOut').addEventListener('change', function (ev) { if (ev.target.id === 'statSeuil') renderStats(); });
+    $('statsOut').addEventListener('click', function (ev) {
+      var tr = ev.target.closest('tr[data-n]');
+      if (!tr || !state.report) return;
+      openHist({ classe: tr.getAttribute('data-classe'), n: tr.getAttribute('data-n'),
+                 from: state.report.from, to: state.report.to, rows: state.report.rows });
+    });
+    $('hOut').addEventListener('click', function (ev) {
+      if (ev.target.id === 'jBtn') onJustify($('jFrom').value, $('jTo').value, $('jMotif').value);
+      var d = ev.target.getAttribute && ev.target.getAttribute('data-jday');
+      if (d) {
+        $('jFrom').value = d; $('jTo').value = d;
+        $('justBar').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        $('jMotif').focus();
+      }
+    });
     $('pmCancel').addEventListener('click', closeProfModal);
     $('pmDelete').addEventListener('click', onProfDelete);
     $('pmSuggest').addEventListener('click', function () { $('pmCode').value = suggestCode($('pmName').value); });
@@ -1536,7 +1860,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, version: VERSION };
+  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

@@ -282,7 +282,7 @@ input[type="date"] { -webkit-appearance: none; appearance: none; font-size: 17px
 .niv-title { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: .3px; }
 
 /* ---------- Direction ---------- */
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #e3eaf2; padding: 4px; border-radius: 12px; margin-bottom: 14px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: #e3eaf2; padding: 4px; border-radius: 12px; margin-bottom: 14px; }
 .seg-btn { background: transparent; color: var(--primary-dark); font-weight: 700; font-size: 14px; padding: 10px 4px; border-radius: 9px; }
 .seg-btn.active { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 .btn-fill { width: 100%; min-height: 50px; }
@@ -335,3 +335,43 @@ input[type="date"] { -webkit-appearance: none; appearance: none; font-size: 17px
 }
 .feuille thead tr:first-child th:nth-child(2) { background: var(--primary-light); }
 .feuille td:first-child, .feuille thead tr:first-child th:first-child { width: 26px; text-align: center; }
+
+/* ---------- Calendrier, absences des professeurs, justifications ---------- */
+.vac-hint { background: #fff8e1; color: #6d4c00; border-color: #ffe08a; }
+.slot.conge { border-left-color: var(--absent); background: var(--absent-bg); }
+.slot.conge .st { color: var(--absent); }
+.slot.conge .st small { font-weight: 600; }
+.slot.vac { border-left-color: #f2b705; }
+.slot.vac .st { color: #8a6500; }
+.cal-list { margin-top: 10px; }
+.cal-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: #fff;
+  border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; color: var(--text); }
+.cal-item .m { flex: 1; min-width: 0; }
+.cal-item .m small { display: block; color: var(--muted); }
+.cal-item.past { opacity: .55; }
+.cal-item.now { border-color: #f2b705; background: #fffbea; }
+.cal-item.conge.now { border-color: var(--absent); background: var(--absent-bg); }
+.tag.absent { background: var(--absent); color: #fff; }
+.feuille td.just { color: var(--present); font-weight: 800; }
+.sub.just { color: var(--present); }
+.t-just { color: var(--present); font-weight: 600; }
+.btn-link { background: none; color: var(--primary); font-weight: 700; font-size: 14px; padding: 6px 0 2px; text-decoration: underline; }
+.just-bar { background: var(--present-bg); border: 1px solid #c8e6c9; border-radius: 12px; padding: 10px 12px; margin: 12px 0 4px; }
+.just-bar b { color: var(--present); display: block; margin-bottom: 6px; }
+/* ---------- Statistiques ---------- */
+.stat-hero { display: flex; align-items: baseline; gap: 10px; background: #fff; border-radius: var(--radius); padding: 14px 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.stat-hero b { white-space: nowrap; font-size: 32px; color: var(--primary-dark); font-variant-numeric: tabular-nums; }
+.stat-hero span { color: var(--muted); font-size: 14px; }
+.bars { background: #fff; border-radius: var(--radius); padding: 10px 12px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+  display: flex; flex-direction: column; gap: 2px; }
+.bar-row { display: grid; grid-template-columns: minmax(72px, 34%) 1fr auto; align-items: center; gap: 8px; min-height: 26px; }
+.bar-l { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-t { height: 12px; }
+.bar-f { display: block; height: 12px; background: var(--primary); border-radius: 0 4px 4px 0; }
+.bar-v { font-size: 13px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+.mini-input { width: 56px; min-height: 32px; padding: 2px 6px; font-size: 15px; display: inline-block; }
+.rate { font-weight: 800; white-space: nowrap; }
+.rate.good { color: var(--present); }
+.rate.warn { color: #b45309; }
+.rate.bad { color: var(--absent); }

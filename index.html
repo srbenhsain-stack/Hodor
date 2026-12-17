@@ -84,6 +84,7 @@
         </label>
       </div>
 
+      <div id="vacHint" class="notice vac-hint hidden"></div>
       <div id="edtHint" class="notice edt-hint hidden"></div>
       <div id="sessionInfo" class="notice hidden"></div>
 
@@ -148,6 +149,9 @@
         </div>
         <p id="totEmpty" class="muted center hidden">Aucune absence ni retard sur la période.</p>
 
+        <h3>Statistiques</h3>
+        <div id="statsOut"></div>
+
         <h3>Détail par séance</h3>
         <div id="sessList" class="sess-list"></div>
       </div>
@@ -181,8 +185,9 @@
       <h2 class="screen-title">Direction</h2>
       <div class="seg" role="tablist">
         <button type="button" class="seg-btn active" data-dir="Jour">Aujourd'hui</button>
-        <button type="button" class="seg-btn" data-dir="Edt">Emploi du temps</button>
-        <button type="button" class="seg-btn" data-dir="Profs">Professeurs</button>
+        <button type="button" class="seg-btn" data-dir="Edt">Horaire</button>
+        <button type="button" class="seg-btn" data-dir="Profs">Profs</button>
+        <button type="button" class="seg-btn" data-dir="Cal">Calendrier</button>
       </div>
 
       <div id="dirJour" class="dir-pane">
@@ -196,6 +201,7 @@
           <div class="counter c-absent"><b id="dashAbs">0</b><span>Absences</span></div>
         </div>
         <p id="dashInfo" class="muted"></p>
+        <div id="dashVac" class="notice vac-hint hidden"></div>
         <div id="dashList" class="sess-list"></div>
 
         <h3>Feuille d'absences</h3>
@@ -222,6 +228,23 @@
         </div>
         <button id="addEdtBtn" type="button" class="btn-primary btn-block">+ Ajouter un cours</button>
         <div id="edtList"></div>
+      </div>
+
+      <div id="dirCal" class="dir-pane hidden">
+        <div class="card">
+          <h3>Absences des professeurs</h3>
+          <p class="muted small">Maladie, congé, formation… Pendant l'absence, ses cours apparaissent en rouge
+            « Prof absent » (et non « appel non fait »). Le remplaçant peut faire l'appel dans ses classes.</p>
+          <button id="addCongeBtn" type="button" class="btn-primary btn-block">+ Déclarer une absence</button>
+          <div id="congeList" class="cal-list"></div>
+        </div>
+        <div class="card">
+          <h3>Vacances et jours fériés</h3>
+          <p class="muted small">Ces jours-là, aucun appel n'est attendu ; ils sont exclus des statistiques.
+            Ajoutez les vacances du calendrier du Ministère et les fêtes religieuses.</p>
+          <button id="addVacBtn" type="button" class="btn-outline btn-block">+ Ajouter des vacances / un jour férié</button>
+          <div id="vacList" class="cal-list"></div>
+        </div>
       </div>
 
       <div id="dirProfs" class="dir-pane hidden">
@@ -329,6 +352,9 @@
       </div>
       <label class="field"><span>Classe</span><select id="emClasse"></select></label>
       <label class="field"><span>Professeur</span><select id="emProf"></select></label>
+      <label class="field"><span>Salle (facultatif)</span>
+        <input id="emSalle" type="text" list="sallesList" maxlength="40" placeholder="Ex. : Salle 12, Labo, Salle info"></label>
+      <datalist id="sallesList"></datalist>
       <p id="emError" class="error" role="alert"></p>
       <div class="modal-actions">
         <button id="emSave" type="submit" class="btn-primary">Enregistrer</button>
@@ -356,6 +382,30 @@
         <button id="hClose" type="button" class="btn-outline">Fermer</button>
       </div>
     </div>
+  </div>
+
+  <!-- Vacances / absence d'un professeur (direction) -->
+  <div id="calModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+    <form id="calForm" class="modal-box" autocomplete="off">
+      <h3 id="cmTitle">Calendrier</h3>
+      <label class="field" id="cmProfWrap"><span>Professeur absent</span><select id="cmProf"></select></label>
+      <label class="field" id="cmLabelWrap"><span>Libellé</span>
+        <input id="cmLabel" type="text" maxlength="80" placeholder="Ex. : Vacances de printemps, Aïd al-Fitr"></label>
+      <div class="selectors">
+        <label class="field"><span>Du</span><input id="cmDu" type="date" required></label>
+        <label class="field"><span>Au (inclus)</span><input id="cmAu" type="date" required></label>
+      </div>
+      <label class="field" id="cmMotifWrap"><span>Motif</span>
+        <select id="cmMotif"><option>Maladie</option><option>Congé</option><option>Formation</option>
+          <option>Mission</option><option>Congé de maternité</option><option>Autre</option></select></label>
+      <label class="field" id="cmRemplWrap"><span>Remplaçant (facultatif)</span><select id="cmRempl"></select></label>
+      <p id="cmError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <button id="cmSave" type="submit" class="btn-primary">Enregistrer</button>
+        <button id="cmCancel" type="button" class="btn-outline">Annuler</button>
+      </div>
+      <button id="cmDelete" type="button" class="btn-danger btn-block hidden">Supprimer</button>
+    </form>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

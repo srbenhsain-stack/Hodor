@@ -93,6 +93,17 @@ API_URL: 'https://script.google.com/macros/s/AKfy..../exec',
   También puede cambiarlo cuando quiera en **Compte › Changer mon code**.
 - Los códigos no distinguen mayúsculas de minúsculas.
 
+### Calendario, bajas de profesores, salas, justificaciones y estadísticas
+- **Direction › Calendrier**: vacaciones y días festivos (pestaña «Vacances»; vienen precargados los
+  festivos de fecha fija) y **ausencias de profesores** (pestaña «Absences profs»: motivo, fechas,
+  sustituto). Esos cursos salen en rojo «Prof absent» y no cuentan como «appel non fait»; el sustituto
+  puede pasar lista en las clases del ausente durante ese periodo.
+- **Salle**: columna «Salle» del horario; la app avisa si dos clases coinciden en la misma sala.
+- **Justificación**: en el historial de un alumno (dirección), «Justifier» marca sus ausencias de un
+  periodo (columna «Justification» de Absences). Salen como **J** en la hoja y el Excel.
+- **Statistiques** (en Suivi): tasa de ausencia, por clase/materia/día/hora/semana, alertas por
+  número de ausencias no justificadas y, para la dirección, % de appels hechos por profesor.
+
 ### Historial por alumno
 En **Suivi**, toca un alumno en «Total par élève» (o pulsa «Historique d'un élève»): ves sus ausencias
 y retrasos día por día (hora, materia, profesor), un resumen por materia y puedes descargarlo en Excel.
