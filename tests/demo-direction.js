@@ -139,6 +139,21 @@ const APPELS = [
   await page.waitForSelector('#hOut .hist-head');
   await page.evaluate(() => document.querySelector('#hOut .hist-head').scrollIntoView());
   await shot('6-historique');
+  // billet d'excuse : justifier puis imprimer (window.print remplacé)
+  await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+  await page.selectOption('#jMotif', 'Certificat médical');
+  await page.click('#jBtn');
+  await page.waitForSelector('#hOut .t-just');
+  await page.click('#hOut [data-bday]');
+  await page.waitForFunction(() => window.__printed === 1);
+  if ((await page.locator('#printArea .billet').count()) !== 2) throw new Error('billet : 2 exemplaires attendus');
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: 794, height: 1123 });
+  await page.screenshot({ path: path.join(SHOTS, 'demo-8-billet.png'), fullPage: true });
+  await page.emulateMedia({ media: 'screen' });
+  await page.setViewportSize(devices['Galaxy S9+'].viewport);
+  const txt = await page.textContent('#printArea');
+  if (/parent|ولي الأمر/i.test(txt)) throw new Error('le billet ne doit plus mentionner le parent');
   await browser.close();
   server.close();
   console.log('captures demo-*.png dans tests/screenshots/');

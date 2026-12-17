@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.6.0';
+  var VERSION = '1.7.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -768,7 +768,8 @@
         ['Certificat médical', 'Raison familiale', 'Convocation officielle', 'Autorisation de la direction', 'Autre']
           .map(function (m) { return '<option>' + m + '</option>'; }).join('') +
         '<option value="">— Retirer la justification —</option></select></label></div>' +
-        '<button type="button" id="jBtn" class="btn-outline btn-block">Appliquer</button></div>' : '') +
+        '<div class="hist-actions"><button type="button" id="jBtn" class="btn-outline">Appliquer</button>' +
+        '<button type="button" id="jPrint" class="btn-outline">🖨 Billet d\'excuse</button></div></div>' : '') +
       '<div class="summary">' +
         '<div class="counter c-absent"><b>' + H.abs + '</b><span>Absences' + (H.just ? ' (' + H.just + ' J)' : '') + '</span></div>' +
         '<div class="counter c-retard"><b>' + H.ret + '</b><span>Retards</span></div>' +
@@ -787,7 +788,8 @@
               '<small>' + esc(r.prof || '') + (r.justif ? ' · <span class="t-just">Justifiée : ' + esc(r.justif) + '</span>' : '') +
               '</small></span><span class="chip ' + (r.justif ? 'ok' : r.statut === 'Absent' ? 'absent' : 'retard') + '">' +
               esc(r.statut) + (r.justif ? ' ✓' : '') + '</span></div>';
-          }).join('') + (isAdmin() ? '<button type="button" class="btn-link" data-jday="' + d + '">Justifier ce jour</button>' : '') + '</div>';
+          }).join('') + (isAdmin() ? '<div class="hist-actions"><button type="button" class="btn-link" data-jday="' + d + '">Justifier ce jour</button>' +
+            '<button type="button" class="btn-link" data-bday="' + d + '">🖨 Billet</button></div>' : '') + '</div>';
       }).join('') : '<p class="muted center">Aucune absence ni retard sur cette période. 👍</p>');
   }
 
@@ -817,6 +819,75 @@
     var safe = String(h.student.name || ('N' + h.n)).replace(/[\\\/:*?"<>|]+/g, '').replace(/\s+/g, '_');
     downloadBlob('Historique_' + h.classe + '_' + h.n + '_' + safe + '.xlsx', bytes,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  /* ---------- Billet d'excuse (imprimé par la direction, bilingue) ---------- */
+
+  var JOURS_AR = { Lundi: 'الإثنين', Mardi: 'الثلاثاء', Mercredi: 'الأربعاء', Jeudi: 'الخميس', Vendredi: 'الجمعة', Samedi: 'السبت', Dimanche: 'الأحد' };
+
+  /** Prépare le contenu d'un billet pour les absences/retards de l'élève entre from et to (inclus). */
+  function billetData(h, from, to) {
+    var items = h.H.items.filter(function (r) { return r.date >= from && r.date <= to; })
+      .sort(function (a, b) { return a.date.localeCompare(b.date) || a.seance.localeCompare(b.seance); });
+    if (!items.length) return null;
+    var byDay = {}, motifs = {};
+    items.forEach(function (r) {
+      (byDay[r.date] = byDay[r.date] || []).push(r);
+      if (r.justif) motifs[r.justif] = true;
+    });
+    var abs = items.filter(function (r) { return r.statut === 'Absent'; }).length;
+    return {
+      items: items, abs: abs, ret: items.length - abs,
+      first: items[0].date, last: items[items.length - 1].date,
+      days: Object.keys(byDay).sort().map(function (d) { return { date: d, rows: byDay[d] }; }),
+      motif: Object.keys(motifs).join(' ; ')
+    };
+  }
+
+  function billetHtml(h, B, copie) {
+    var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
+    var st = h.student || {};
+    var periode = B.first === B.last ? fmtDate(B.first) : fmtDate(B.first) + ' → ' + fmtDate(B.last);
+    var seances = B.days.map(function (d) {
+      var j = jourOf(d.date) || 'Dimanche';
+      return '<div><b>' + esc(j) + ' ' + fmtDate(d.date) + '</b> <span dir="rtl">(' + esc(JOURS_AR[j] || '') + ')</span> : ' +
+        d.rows.map(function (r) {
+          return esc(r.seance) + (r.matiere ? ' ' + esc(r.matiere) : '') + (r.statut === 'Retard' ? ' (retard / تأخر)' : '');
+        }).join(' · ') + '</div>';
+    }).join('');
+    var row = function (fr, ar, v) {
+      return '<tr><td class="k">' + fr + '</td><td>' + v + '</td><td class="k ar" dir="rtl">' + ar + '</td></tr>';
+    };
+    return '<div class="billet">' +
+      '<div class="b-head"><div>Royaume du Maroc<br>Ministère de l\'Éducation nationale,<br>du Préscolaire et des Sports<br><b>' + esc(school) + '</b></div>' +
+        '<div class="ar" dir="rtl">المملكة المغربية<br>وزارة التربية الوطنية<br>والتعليم الأولي والرياضة<br><b>' + esc(schoolAr) + '</b></div></div>' +
+      '<h2>Billet d\'excuse<small dir="rtl">ورقة تبرير الغياب</small></h2>' +
+      '<table>' +
+        row('Élève', 'التلميذ(ة)', '<b>' + esc(st.name || ('N° ' + h.n)) + '</b>') +
+        row('Classe · N°', 'القسم · الرقم', esc(h.classe) + ' · N° ' + esc(h.n) + (st.massar ? ' · Massar <b>' + esc(st.massar) + '</b>' : '')) +
+        row('Date(s)', 'تاريخ الغياب', periode) +
+        row('Séances', 'الحصص', seances) +
+        row('Total', 'المجموع', B.abs + ' h d\'absence / ساعة غياب' + (B.ret ? ' · ' + B.ret + ' retard(s) / تأخر' : '')) +
+        row('Motif', 'السبب', B.motif ? esc(B.motif) : '<span style="letter-spacing:2px">……………………………………………</span>') +
+      '</table>' +
+      '<div class="b-auth"><span>L\'élève est autorisé(e) à rentrer en classe.</span><span dir="rtl">يُسمح للتلميذ(ة) بالدخول إلى القسم.</span></div>' +
+      '<div class="b-sign"><div>Le Surveillant général / الحارس العام<br><small>Signature et cachet / التوقيع والخاتم</small></div></div>' +
+      '<div class="b-copy">Le ' + fmtDate(today()) + ' — ' + copie + '</div>' +
+    '</div>';
+  }
+
+  function printBillet(from, to) {
+    var h = state.hist;
+    if (!h) return;
+    $('hError').textContent = '';
+    if (!from || !to || from > to) { $('hError').textContent = 'Période invalide.'; return; }
+    var B = billetData(h, from, to);
+    if (!B) { $('hError').textContent = 'Aucune absence sur cette période.'; return; }
+    var area = $('printArea');
+    area.innerHTML = billetHtml(h, B, 'Exemplaire élève · نسخة التلميذ(ة)') +
+      '<div class="cut"><span>✂</span></div>' +
+      billetHtml(h, B, 'Exemplaire administration · نسخة الإدارة');
+    setTimeout(function () { window.print(); }, 50);
   }
 
   function isAdmin() { return !!(state.profile && state.profile.role === 'admin'); }
@@ -1797,6 +1868,9 @@
     });
     $('hOut').addEventListener('click', function (ev) {
       if (ev.target.id === 'jBtn') onJustify($('jFrom').value, $('jTo').value, $('jMotif').value);
+      if (ev.target.id === 'jPrint') printBillet($('jFrom').value, $('jTo').value);
+      var bd = ev.target.getAttribute && ev.target.getAttribute('data-bday');
+      if (bd) printBillet(bd, bd);
       var d = ev.target.getAttribute && ev.target.getAttribute('data-jday');
       if (d) {
         $('jFrom').value = d; $('jTo').value = d;
@@ -1860,7 +1934,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, version: VERSION };
+  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
