@@ -145,8 +145,13 @@ const APPELS = [
   await page.click('#jBtn');
   await page.waitForSelector('#hOut .t-just');
   await page.click('#hOut [data-bday]');
+  await page.click('#jPrint');
+  await page.waitForSelector('#billetBar:not(.hidden)');
+  if (!(await page.textContent('#billetCount')).includes('2/8')) throw new Error('2 billets attendus');
+  await page.click('#billetPrint');
   await page.waitForFunction(() => window.__printed === 1);
-  if ((await page.locator('#printArea .billet').count()) !== 2) throw new Error('billet : 2 exemplaires attendus');
+  if ((await page.locator('#printArea .billet:not(.empty)').count()) !== 2) throw new Error('billets : 2 attendus');
+  if ((await page.locator('#printArea .billet').count()) !== 8) throw new Error('feuille : 8 cases attendues');
   await page.emulateMedia({ media: 'print' });
   await page.setViewportSize({ width: 794, height: 1123 });
   await page.screenshot({ path: path.join(SHOTS, 'demo-8-billet.png'), fullPage: true });

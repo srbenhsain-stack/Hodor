@@ -823,7 +823,6 @@
 
   /* ---------- Billet d'excuse (imprimé par la direction, bilingue) ---------- */
 
-  var JOURS_AR = { Lundi: 'الإثنين', Mardi: 'الثلاثاء', Mercredi: 'الأربعاء', Jeudi: 'الخميس', Vendredi: 'الجمعة', Samedi: 'السبت', Dimanche: 'الأحد' };
 
   /** Prépare le contenu d'un billet pour les absences/retards de l'élève entre from et to (inclus). */
   function billetData(h, from, to) {
@@ -844,38 +843,27 @@
     };
   }
 
-  function billetHtml(h, B, copie) {
+  /** Petit billet (1/8 de feuille A4, 105 × 74 mm). */
+  function billetHtml(b) {
     var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
-    var st = h.student || {};
-    var periode = B.first === B.last ? fmtDate(B.first) : fmtDate(B.first) + ' → ' + fmtDate(B.last);
-    var seances = B.days.map(function (d) {
-      var j = jourOf(d.date) || 'Dimanche';
-      return '<div><b>' + esc(j) + ' ' + fmtDate(d.date) + '</b> <span dir="rtl">(' + esc(JOURS_AR[j] || '') + ')</span> : ' +
-        d.rows.map(function (r) {
-          return esc(r.seance) + (r.matiere ? ' ' + esc(r.matiere) : '') + (r.statut === 'Retard' ? ' (retard / تأخر)' : '');
-        }).join(' · ') + '</div>';
-    }).join('');
-    var row = function (fr, ar, v) {
-      return '<tr><td class="k">' + fr + '</td><td>' + v + '</td><td class="k ar" dir="rtl">' + ar + '</td></tr>';
-    };
+    var periode = b.first === b.last ? (b.jour ? b.jour + ' ' : '') + fmtDate(b.first) : 'du ' + fmtDate(b.first) + ' au ' + fmtDate(b.last);
+    var heures = b.abs + ' h d\'absence' + (b.ret ? ' · ' + b.ret + ' retard(s)' : '');
     return '<div class="billet">' +
-      '<div class="b-head"><div>Royaume du Maroc<br>Ministère de l\'Éducation nationale,<br>du Préscolaire et des Sports<br><b>' + esc(school) + '</b></div>' +
-        '<div class="ar" dir="rtl">المملكة المغربية<br>وزارة التربية الوطنية<br>والتعليم الأولي والرياضة<br><b>' + esc(schoolAr) + '</b></div></div>' +
-      '<h2>Billet d\'excuse<small dir="rtl">ورقة تبرير الغياب</small></h2>' +
-      '<table>' +
-        row('Élève', 'التلميذ(ة)', '<b>' + esc(st.name || ('N° ' + h.n)) + '</b>') +
-        row('Classe · N°', 'القسم · الرقم', esc(h.classe) + ' · N° ' + esc(h.n) + (st.massar ? ' · Massar <b>' + esc(st.massar) + '</b>' : '')) +
-        row('Date(s)', 'تاريخ الغياب', periode) +
-        row('Séances', 'الحصص', seances) +
-        row('Total', 'المجموع', B.abs + ' h d\'absence / ساعة غياب' + (B.ret ? ' · ' + B.ret + ' retard(s) / تأخر' : '')) +
-        row('Motif', 'السبب', B.motif ? esc(B.motif) : '<span style="letter-spacing:2px">……………………………………………</span>') +
-      '</table>' +
-      '<div class="b-auth"><span>L\'élève est autorisé(e) à rentrer en classe.</span><span dir="rtl">يُسمح للتلميذ(ة) بالدخول إلى القسم.</span></div>' +
-      '<div class="b-sign"><div>Le Surveillant général / الحارس العام<br><small>Signature et cachet / التوقيع والخاتم</small></div></div>' +
-      '<div class="b-copy">Le ' + fmtDate(today()) + ' — ' + copie + '</div>' +
+      '<div class="b-head"><span>' + esc(school) + '</span><span dir="rtl">' + esc(schoolAr) + '</span></div>' +
+      '<div class="b-title">Billet d\'excuse · <span dir="rtl">ورقة تبرير الغياب</span></div>' +
+      '<div class="b-name">' + esc(b.name) + '</div>' +
+      '<div class="b-line">' + esc(b.classe) + ' · N° ' + esc(b.n) + (b.massar ? ' · Massar ' + esc(b.massar) : '') + '</div>' +
+      '<div class="b-line"><b>Absence :</b> ' + esc(periode) + '</div>' +
+      '<div class="b-line"><b>Total :</b> ' + esc(heures) + '</div>' +
+      '<div class="b-line"><b>Motif :</b> ' + (b.motif ? esc(b.motif) : '<span class="b-dots"></span>') + '</div>' +
+      '<div class="b-auth">Autorisé(e) à rentrer en classe · <span dir="rtl">يُسمح بالدخول إلى القسم</span></div>' +
+      '<div class="b-sign"><span>Le ' + fmtDate(b.le) + '</span><span class="b-sig">Le Surveillant général<br><span dir="rtl">الحارس العام</span></span></div>' +
     '</div>';
   }
 
+  var BILLETS_PAR_FEUILLE = 8;
+
+  /** Ajoute un billet à la feuille en cours (8 par feuille A4). */
   function printBillet(from, to) {
     var h = state.hist;
     if (!h) return;
@@ -883,11 +871,33 @@
     if (!from || !to || from > to) { $('hError').textContent = 'Période invalide.'; return; }
     var B = billetData(h, from, to);
     if (!B) { $('hError').textContent = 'Aucune absence sur cette période.'; return; }
-    var area = $('printArea');
-    area.innerHTML = billetHtml(h, B, 'Exemplaire élève · نسخة التلميذ(ة)') +
-      '<div class="cut"><span>✂</span></div>' +
-      billetHtml(h, B, 'Exemplaire administration · نسخة الإدارة');
+    var st = h.student || {};
+    var list = state.billets = state.billets || [];
+    if (list.length >= BILLETS_PAR_FEUILLE) { toast('Feuille pleine (8 billets) : imprimez-la d\'abord.', 'err'); return; }
+    list.push({ name: st.name || ('N° ' + h.n), classe: h.classe, n: h.n, massar: st.massar || '',
+                first: B.first, last: B.last, jour: jourOf(B.first) || '', abs: B.abs, ret: B.ret, motif: B.motif, le: today() });
+    renderBilletBar();
+    toast('Billet ajouté (' + list.length + '/' + BILLETS_PAR_FEUILLE + ')', 'ok');
+  }
+
+  function renderBilletBar() {
+    var n = (state.billets || []).length;
+    $('billetBar').classList.toggle('hidden', !n);
+    $('billetCount').textContent = 'Billets à imprimer : ' + n + '/' + BILLETS_PAR_FEUILLE;
+  }
+
+  function printBilletSheet() {
+    var list = state.billets || [];
+    if (!list.length) return;
+    var cells = list.map(billetHtml);
+    while (cells.length < BILLETS_PAR_FEUILLE) cells.push('<div class="billet empty"></div>');
+    $('printArea').innerHTML = '<div class="billets">' + cells.join('') + '</div>';
     setTimeout(function () { window.print(); }, 50);
+  }
+
+  function clearBillets() {
+    state.billets = [];
+    renderBilletBar();
   }
 
   function isAdmin() { return !!(state.profile && state.profile.role === 'admin'); }
@@ -1803,6 +1813,8 @@
     $('hEleve').addEventListener('change', function () { $('hOut').innerHTML = ''; $('hXlsxBtn').disabled = true; });
     $('hShowBtn').addEventListener('click', onHistShow);
     $('hXlsxBtn').addEventListener('click', onHistExcel);
+    $('billetPrint').addEventListener('click', printBilletSheet);
+    $('billetClear').addEventListener('click', function () { if (confirm('Vider la feuille de billets ?')) clearBillets(); });
     $('hClose').addEventListener('click', closeHist);
     $('histModal').addEventListener('click', function (ev) { if (ev.target.id === 'histModal') closeHist(); });
     $('refreshBtn').addEventListener('click', function () { refreshProfile(true); });
