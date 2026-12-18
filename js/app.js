@@ -1278,7 +1278,7 @@
     if (!list.length) { box.innerHTML = ''; return; }
     box.innerHTML = list.map(function (b) {
       var ret = b.type === 'Retard';
-      return '<div class="bil-digit' + (b.recuPar ? ' recu' : '') + '">' +
+      return '<div class="bil-digit' + (ret ? '' : ' exc') + (b.recuPar ? ' recu' : '') + '">' +
         '<div class="bd-head"><span class="bd-tag ' + (ret ? 'r' : 'a') + '">🧾 ' + (ret ? 'Billet d\'entrée · ورقة الدخول' : 'Billet d\'excuse · ورقة التبرير') + '</span>' +
         '<span class="muted small">' + esc(b.heure) + '</span></div>' +
         '<div class="bd-name">' + esc(b.name) + ' <span class="muted small">N° ' + esc(b.n) + '</span></div>' +

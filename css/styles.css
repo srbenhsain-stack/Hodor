@@ -526,6 +526,7 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 /* Billets digitaux (écran d'appel du professeur) */
 .bil-digit { background: #fff; border: 1px solid #e6ecf3; border-left: 5px solid var(--t-orange); border-radius: 14px;
   padding: 10px 12px; margin-bottom: 10px; box-shadow: 0 2px 8px rgba(15, 23, 42, .05); }
+.bil-digit.exc { border-left-color: var(--t-blue); }
 .bil-digit.recu { border-left-color: var(--present); opacity: .8; }
 .bd-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .bd-tag { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
