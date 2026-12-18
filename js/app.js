@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.8.0';
+  var VERSION = '1.9.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -15,7 +15,7 @@
 
   var LS = {
     code: 'hodor.code', profile: 'hodor.profile', last: 'hodor.last',
-    sent: 'hodor.sent', iosHint: 'hodor.iosHintClosed'
+    sent: 'hodor.sent', iosHint: 'hodor.iosHintClosed', avisVus: 'hodor.avisVus'
   };
 
   var state = {
@@ -130,7 +130,7 @@
     state.profile = {
       name: res.prof.name, matiere: res.prof.matiere || '', role: res.prof.role,
       mustChange: !!res.prof.mustChange, classes: res.classes, edt: res.edt || [],
-      vacances: res.vacances || [], motifs: res.motifs || null, updated: Date.now()
+      vacances: res.vacances || [], motifs: res.motifs || null, avis: res.avis || [], updated: Date.now()
     };
     writeJSON(LS.profile, state.profile);
   }
@@ -198,14 +198,15 @@
   /* ================================================================ */
 
   function showScreen(name) {
-    ['Login', 'Code', 'Appel', 'Suivi', 'Direction', 'Compte'].forEach(function (s) {
+    ['Login', 'Code', 'Appel', 'Suivi', 'Rapports', 'Direction', 'Compte'].forEach(function (s) {
       $('screen' + s).classList.toggle('hidden', s !== name);
     });
     document.querySelectorAll('.tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-tab') === name);
     });
     if (name !== 'Login' && name !== 'Code') state.tab = name;
-    if (name === 'Direction' && state.profile && state.profile.role === 'admin') setDirPane(state.dirPane || 'Jour');
+    if (name === 'Direction' && isStaff()) setDirPane(state.dirPane && canPane(state.dirPane) ? state.dirPane : 'Jour');
+    if (name === 'Rapports') openRapports();
     window.scrollTo(0, 0);
   }
 
@@ -327,6 +328,7 @@
     state.dirty = false;
     setMarks([]);
     setInfo('');
+    $('cahierInput').value = '';
     renderStudents();
 
     var local = sentCache()[k.date + '|' + k.seance + '|' + k.classe];
@@ -335,6 +337,7 @@
       if (token !== state.loadToken) return;
       if (pending) {
         setMarks(pending.records);
+        $('cahierInput').value = pending.cahier || '';
         renderStudents();
         setInfo('⏳ Appel enregistré sur ce téléphone, <b>en attente d\'envoi</b>.' +
           (pending.error ? '<br><span class="q-err">Erreur : ' + esc(pending.error) + '</span>' : ''), true);
@@ -350,12 +353,19 @@
       api('session', k).then(function (res) {
         if (token !== state.loadToken || state.dirty) return;
         setMarks(res.records);
+        $('cahierInput').value = res.cahier || '';
+        var ent = res.entree || [];
+        if (!res.exists && ent.length) {
+          // élèves notés en retard à l'entrée par la surveillance : pré-cochés
+          ent.forEach(function (n) { state.marks[String(n)] = 'Retard'; });
+          state.dirty = true;
+        }
         renderStudents();
         if (res.exists) {
           rememberSent(k, res.records, res.info);
           setInfo(infoText(res.info));
         } else {
-          setInfo('');
+          setInfo(ent.length ? '🚪 ' + ent.length + ' élève(s) noté(s) en retard à l\'entrée par la surveillance : déjà cochés « Retard ».' : '');
         }
       }).catch(function (err) {
         if (token !== state.loadToken) return;
@@ -476,7 +486,8 @@
     var a = records.filter(function (r) { return r.statut === 'Absent'; }).length;
     var item = {
       id: uuid(), createdAt: Date.now(), code: state.code,
-      date: k.date, seance: k.seance, classe: k.classe, records: records
+      date: k.date, seance: k.seance, classe: k.classe, records: records,
+      cahier: $('cahierInput').value.trim()
     };
     var btn = $('sendBtn');
     btn.disabled = true;
@@ -690,6 +701,9 @@
     $('hError').textContent = '';
     $('hOut').innerHTML = '';
     $('hXlsxBtn').disabled = true;
+    $('hFiche').innerHTML = '';
+    $('hFicheBtn').disabled = true;
+    $('hConvBtn').disabled = true;
     state.hist = null;
     $('histModal').classList.remove('hidden');
     if (opts.rows) renderHist(opts.rows); else if (opts.n != null) onHistShow();
@@ -761,7 +775,7 @@
     $('hOut').innerHTML =
       '<div class="hist-head"><b>' + esc(st ? st.name : 'N° ' + n) + '</b><span class="muted small">' + esc(classe) + ' · N° ' + esc(n) +
         (st && st.massar ? ' · Massar ' + esc(st.massar) : '') + ' · du ' + fmtDate(state.hist.from) + ' au ' + fmtDate(state.hist.to) + '</span></div>' +
-      (isAdmin() && H.items.length ? '<div class="just-bar" id="justBar"><b>Justifier des absences</b>' +
+      (can('justif') && H.items.length ? '<div class="just-bar" id="justBar"><b>Justifier des absences</b>' +
         '<div class="selectors"><label class="field"><span>Du</span><input id="jFrom" type="date" value="' + esc(state.hist.from) + '"></label>' +
         '<label class="field"><span>Au</span><input id="jTo" type="date" value="' + esc(state.hist.to) + '"></label>' +
         '<label class="field field-wide"><span>Motif</span><select id="jMotif">' +
@@ -791,9 +805,10 @@
               '<small>' + esc(r.prof || '') + (r.justif ? ' · <span class="t-just">Justifiée : ' + esc(r.justif) + '</span>' : '') +
               '</small></span><span class="chip ' + (r.justif ? 'ok' : r.statut === 'Absent' ? 'absent' : 'retard') + '">' +
               esc(r.statut) + (r.justif ? ' ✓' : '') + '</span></div>';
-          }).join('') + (isAdmin() ? '<div class="hist-actions"><button type="button" class="btn-link" data-jday="' + d + '">Justifier ce jour</button>' +
+          }).join('') + (can('justif') ? '<div class="hist-actions"><button type="button" class="btn-link" data-jday="' + d + '">Justifier ce jour</button>' +
             '<button type="button" class="btn-link" data-bday="' + d + '">🖨 Billet</button></div>' : '') + '</div>';
       }).join('') : '<p class="muted center">Aucune absence ni retard sur cette période. 👍</p>');
+    loadFiche();
   }
 
   function onHistExcel() {
@@ -869,12 +884,14 @@
   /** Petit billet (1/8 de feuille A4, 105 × 74 mm). */
   function billetHtml(b) {
     var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
-    var periode = b.first === b.last ? (b.jour ? b.jour + ' ' : '') + fmtDate(b.first) : 'du ' + fmtDate(b.first) + ' au ' + fmtDate(b.last);
+    var periode = b.first === b.last ? (b.jour ? b.jour + ' ' : '') + fmtDate(b.first) + (b.heure ? ' à ' + b.heure : '') :
+      'du ' + fmtDate(b.first) + ' au ' + fmtDate(b.last);
     var heures = [b.abs ? b.abs + ' h d\'absence' : '', b.ret ? b.ret + ' retard' + (b.ret > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
     var box = function (on) { return on ? '☒' : '☐'; };
     return '<div class="billet">' +
       '<div class="b-head"><span>' + esc(school) + '</span><span dir="rtl">' + esc(schoolAr) + '</span></div>' +
-      '<div class="b-title">Billet d\'excuse · <span dir="rtl">ورقة تبرير الغياب</span></div>' +
+      (b.abs ? '<div class="b-title">Billet d\'excuse · <span dir="rtl">ورقة تبرير الغياب</span></div>' :
+        '<div class="b-title">Billet d\'entrée · <span dir="rtl">ورقة الدخول</span></div>') +
       '<div class="b-name">' + esc(b.name) + '</div>' +
       '<div class="b-line">' + esc(b.classe) + ' · N° ' + esc(b.n) + (b.massar ? ' · Massar ' + esc(b.massar) : '') + '</div>' +
       '<div class="b-line b-type">' + box(b.abs) + ' Absence <span dir="rtl">غياب</span> &nbsp; ' + box(b.ret) + ' Retard <span dir="rtl">تأخر</span></div>' +
@@ -899,10 +916,14 @@
     var st = h.student || {};
     var c = chosenMotif();
     var motif = c || B.motif;   // motif choisi, sinon celui déjà enregistré
+    addBillet({ name: st.name || ('N° ' + h.n), classe: h.classe, n: h.n, massar: st.massar || '',
+                first: B.first, last: B.last, jour: jourOf(B.first) || '', abs: B.abs, ret: B.ret, motif: motif, le: today() });
+  }
+
+  function addBillet(b) {
     var list = state.billets = state.billets || [];
     if (list.length >= BILLETS_PAR_FEUILLE) { toast('Feuille pleine (8 billets) : imprimez-la d\'abord.', 'err'); return; }
-    list.push({ name: st.name || ('N° ' + h.n), classe: h.classe, n: h.n, massar: st.massar || '',
-                first: B.first, last: B.last, jour: jourOf(B.first) || '', abs: B.abs, ret: B.ret, motif: motif, le: today() });
+    list.push(b);
     renderBilletBar();
     toast('Billet ajouté (' + list.length + '/' + BILLETS_PAR_FEUILLE + ')', 'ok');
   }
@@ -910,7 +931,7 @@
   function renderBilletBar() {
     var n = (state.billets || []).length;
     $('billetBar').classList.toggle('hidden', !n);
-    $('billetCount').textContent = 'Billets à imprimer : ' + n + '/' + BILLETS_PAR_FEUILLE;
+    $('billetCount').textContent = '🧾 ' + n + '/' + BILLETS_PAR_FEUILLE + ' billet' + (n > 1 ? 's' : '');
   }
 
   function printBilletSheet() {
@@ -927,7 +948,632 @@
     renderBilletBar();
   }
 
-  function isAdmin() { return !!(state.profile && state.profile.role === 'admin'); }
+
+  /* ================================================================ */
+  /* Avis internes                                                    */
+  /* ================================================================ */
+
+  function renderAvis() {
+    var seen = readJSON(LS.avisVus, []);
+    var list = ((state.profile && state.profile.avis) || []).filter(function (a) { return seen.indexOf(a.id) < 0; });
+    $('avisBox').innerHTML = list.map(function (a) {
+      return '<div class="notice avis"><div><b>📣</b> ' + esc(a.message) +
+        '<small>' + esc(a.par) + ' · ' + fmtDate(a.date) + '</small></div>' +
+        '<button type="button" class="btn-link" data-avis="' + esc(a.id) + '">OK</button></div>';
+    }).join('');
+  }
+
+  function loadAvis() {
+    if (!$('avDu').value) $('avDu').value = today();
+    var box = $('avList');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('avis').then(function (res) {
+      var t = today();
+      box.innerHTML = res.avis.length ? res.avis.map(function (a) {
+        var fini = a.jusqua && a.jusqua < t;
+        return '<div class="card avis-item' + (fini ? ' past' : '') + '"><p>' + esc(a.message) + '</p>' +
+          '<div class="row"><span class="muted small">' + esc(a.pour) + ' · ' + fmtDate(a.date) +
+          (a.jusqua ? ' → ' + fmtDate(a.jusqua) : '') + ' · ' + esc(a.par) + (fini ? ' · terminé' : '') + '</span>' +
+          '<button type="button" class="btn-link" data-delavis="' + esc(a.id) + '">Supprimer</button></div></div>';
+      }).join('') : '<p class="muted">Aucun avis publié.</p>';
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function onAvisPublish() {
+    var msg = $('avMsg').value.trim();
+    if (!msg) { toast('Écrivez le message.', 'warn'); return; }
+    api('saveAvis', { message: msg, pour: $('avPour').value, date: $('avDu').value || today(), jusqua: $('avAu').value })
+      .then(function () {
+        $('avMsg').value = '';
+        toast('Avis publié ✓', 'ok');
+        loadAvis();
+        refreshProfile(false);
+      }).catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+  }
+
+  /* ================================================================ */
+  /* Rapports de comportement                                         */
+  /* ================================================================ */
+
+  var TYPES_COMPORT = ['Bavardage', 'Téléphone', 'Insolence', 'Refus de travailler', 'Triche', 'Violence',
+    'Matériel oublié', 'Retards répétés', 'Autre', 'Positif'];
+
+  function hhmm() { var p = casaParts(); return p.hour + ':' + p.minute; }
+
+  function classOptions(sel, withAll) {
+    var names = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+    var cur = sel.value;
+    sel.innerHTML = (withAll ? '<option value="">Toutes</option>' : '') + byNiveau(names).map(function (g) {
+      return '<optgroup label="' + esc(g.niveau) + '">' + g.classes.map(function (c) {
+        return '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    if (cur && (withAll || names.indexOf(cur) >= 0)) sel.value = cur;
+  }
+
+  function eleveOptions(sel, classe) {
+    var c = ((state.profile && state.profile.classes) || []).filter(function (x) { return x.name === classe; })[0];
+    sel.innerHTML = (c ? c.students : []).map(function (st) {
+      return '<option value="' + st.n + '">' + st.n + '. ' + esc(st.name) + '</option>';
+    }).join('');
+  }
+
+  function studentByN(classe, n) {
+    var c = ((state.profile && state.profile.classes) || []).filter(function (x) { return x.name === classe; })[0];
+    return (c && c.students.filter(function (s) { return String(s.n) === String(n); })[0]) || { n: n, name: 'N° ' + n, massar: '' };
+  }
+
+  function openRapports() {
+    if (!$('rTypes').children.length) {
+      $('rTypes').innerHTML = TYPES_COMPORT.map(function (t) {
+        return '<button type="button" class="chip-btn' + (t === 'Positif' ? ' pos' : '') + '" data-type="' + esc(t) + '">' +
+          (t === 'Positif' ? '★ ' : '') + esc(t) + '</button>';
+      }).join('');
+    }
+    classOptions($('rClasse'));
+    if (!$('rClasse').value) $('rClasse').value = $('selClasse').value;
+    eleveOptions($('rEleve'), $('rClasse').value);
+    $('rDate').value = today();
+    $('rDate').max = today();
+    $('rHeure').value = hhmm();
+    loadRapports();
+  }
+
+  function setRType(t) {
+    state.rType = t;
+    document.querySelectorAll('#rTypes .chip-btn').forEach(function (b) { b.classList.toggle('sel', b.getAttribute('data-type') === t); });
+    $('rGravWrap').classList.toggle('hidden', t === 'Positif');
+    if (t === 'Positif') $('rMesure').value = 'Félicitations';
+  }
+
+  function setRGrav(g) {
+    state.rGrav = g;
+    document.querySelectorAll('#rGrav .seg-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-g') === g); });
+  }
+
+  function onRapportSend() {
+    $('rError').textContent = '';
+    if (!$('rEleve').value) { $('rError').textContent = 'Choisissez un élève.'; return; }
+    if (!state.rType) { $('rError').textContent = 'Choisissez le type.'; return; }
+    if (state.rType !== 'Positif' && !state.rGrav) { $('rError').textContent = 'Choisissez la gravité.'; return; }
+    if (!$('rDesc').value.trim()) { $('rError').textContent = 'Décrivez ce qui s\'est passé.'; return; }
+    var btn = $('rSend');
+    btn.disabled = true;
+    api('saveRapport', {
+      id: uuid(), classe: $('rClasse').value, n: Number($('rEleve').value), date: $('rDate').value || today(),
+      heure: $('rHeure').value || hhmm(), type: state.rType, gravite: state.rGrav || '',
+      description: $('rDesc').value.trim(), mesure: $('rMesure').value
+    }).then(function () {
+      toast('Rapport envoyé ✓', 'ok');
+      $('rDesc').value = '';
+      setRType(null); setRGrav(null);
+      $('rMesure').value = 'Aucune';
+      loadRapports();
+    }).catch(function (err) {
+      $('rError').textContent = err.network ? 'Le rapport nécessite une connexion Internet.' : err.message;
+    }).finally(function () { btn.disabled = false; });
+  }
+
+  function loadRapports() {
+    var box = $('rList');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('rapports', { from: schoolYearStart() }).then(function (res) {
+      state.rapports = res.rapports;
+      renderRapports();
+    }).catch(function (err) {
+      if (err.auth) { logout(true); return; }
+      box.innerHTML = '<p class="muted">' + (err.network ? 'Connexion nécessaire.' : esc(err.message)) + '</p>';
+    });
+  }
+
+  function gravClass(g) { return g === 'Grave' ? 'absent' : g === 'Moyen' ? 'retard' : g === 'Positif' ? 'ok' : 'info'; }
+
+  function rapportHtml(r, actions) {
+    return '<div class="rap-item g-' + gravClass(r.gravite) + '">' +
+      '<div class="row"><b>' + esc(r.name) + '</b><span class="chip ' + gravClass(r.gravite) + '">' + esc(r.type) +
+        (r.type !== 'Positif' ? ' · ' + esc(r.gravite) : '') + '</span></div>' +
+      '<div class="muted small">' + esc(r.classe) + ' · N° ' + esc(r.n) + ' · ' + fmtDate(r.date) + ' ' + esc(r.heure) +
+        ' · ' + esc(r.auteur) + '</div>' +
+      '<p class="rap-desc">' + esc(r.description) + '</p>' +
+      (r.mesure && r.mesure !== 'Aucune' ? '<div class="muted small">Mesure : ' + esc(r.mesure) + '</div>' : '') +
+      '<div class="rap-foot"><span class="tag st-' + esc(r.statut).toLowerCase() + '">' + esc(r.statut) + '</span>' +
+        (r.suivi ? ' <span class="muted small">' + esc(r.suivi) + '</span>' : '') + '</div>' +
+      (actions && can('traiter') ? '<div class="hist-actions">' +
+        (r.statut === 'Nouveau' ? '<button type="button" class="btn-link" data-rap="Vu" data-id="' + esc(r.id) + '">✓ Vu</button>' : '') +
+        (r.statut !== 'Traité' ? '<button type="button" class="btn-link" data-rap="Traité" data-id="' + esc(r.id) + '">Traité…</button>' : '') +
+        '<button type="button" class="btn-link" data-rapconv="' + esc(r.id) + '">✉ Convoquer</button>' +
+        '<button type="button" class="btn-link" data-rapfiche="' + esc(r.id) + '">Fiche élève</button></div>' : '') +
+    '</div>';
+  }
+
+  function renderRapports() {
+    var f = $('rFiltre').value;
+    var list = (state.rapports || []).filter(function (r) { return !f || r.statut === f; });
+    if (isStaff()) {
+      var rank = function (r) { return (r.statut === 'Nouveau' ? 0 : 2) + (r.gravite === 'Grave' ? 0 : 1); };
+      list = list.slice().sort(function (a, b) { return rank(a) - rank(b) || (b.date + b.heure).localeCompare(a.date + a.heure); });
+    }
+    $('rList').innerHTML = list.length ? list.map(function (r) { return rapportHtml(r, true); }).join('') :
+      '<p class="muted center">Aucun rapport.</p>';
+  }
+
+  function onRapportAction(ev) {
+    var t = ev.target, id;
+    var find = function (x) { return (state.rapports || []).filter(function (r) { return r.id === x; })[0]; };
+    if ((id = t.getAttribute('data-id')) && t.getAttribute('data-rap')) {
+      var statut = t.getAttribute('data-rap');
+      var suivi = null;
+      if (statut === 'Traité') {
+        suivi = prompt('Suivi (facultatif) : ce qui a été fait', (find(id) || {}).suivi || '');
+        if (suivi === null) return;
+      }
+      api('traiterRapport', { id: id, statut: statut, suivi: suivi }).then(function () {
+        toast('Enregistré ✓', 'ok');
+        loadRapports();
+      }).catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+    } else if ((id = t.getAttribute('data-rapconv'))) {
+      var r = find(id);
+      if (r) openConvModal(null, { classe: r.classe, n: r.n, motif: 'Comportement', detail: r.type + ' le ' + fmtDate(r.date) + ' : ' + r.description.slice(0, 200) });
+    } else if ((id = t.getAttribute('data-rapfiche'))) {
+      var r2 = find(id);
+      if (r2) openHist({ classe: r2.classe, n: r2.n });
+    }
+  }
+
+  /** Bandeau « rapports graves à traiter » sur l'écran Aujourd'hui. */
+  function loadRapAlert() {
+    var box = $('dashRap');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!can('traiter')) return;
+    api('rapports', { from: schoolYearStart() }).then(function (res) {
+      var nouveaux = res.rapports.filter(function (r) { return r.statut === 'Nouveau'; });
+      var graves = nouveaux.filter(function (r) { return r.gravite === 'Grave'; }).length;
+      if (!nouveaux.length) return;
+      box.innerHTML = '<button type="button" class="notice rap-alert" id="dashRapBtn">⚠ ' + nouveaux.length +
+        ' rapport(s) à traiter' + (graves ? ' dont <b>' + graves + ' grave(s)</b>' : '') + ' →</button>';
+    }).catch(function () { /* silencieux */ });
+  }
+
+  /* ================================================================ */
+  /* Cahier de textes (nadir / directeur)                             */
+  /* ================================================================ */
+
+  function openCahier() {
+    if (!$('cahFrom').value) $('cahFrom').value = weekStart(today());
+    if (!$('cahTo').value) $('cahTo').value = today();
+    classOptions($('cahClasse'), true);
+    loadCahier();
+  }
+
+  function loadCahier() {
+    var box = $('cahOut');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('cahier', { from: $('cahFrom').value, to: $('cahTo').value, classe: $('cahClasse').value }).then(function (res) {
+      var rate = function (p) { return p.appels ? Math.round(p.remplis / p.appels * 100) : 0; };
+      box.innerHTML = '<h3>Remplissage par professeur</h3>' +
+        (res.profs.length ? '<div class="table-wrap"><table class="table"><thead><tr><th>Professeur</th><th class="num">Appels</th>' +
+          '<th class="num">Cahier</th><th class="num">%</th></tr></thead><tbody>' + res.profs.map(function (p) {
+            var r = rate(p);
+            return '<tr><td>' + esc(p.name) + '</td><td class="num">' + p.appels + '</td><td class="num">' + p.remplis +
+              '</td><td class="num"><span class="rate ' + (r >= 90 ? 'good' : r >= 60 ? 'warn' : 'bad') + '">' + r + ' %</span></td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted">Aucun appel sur cette période.</p>') +
+        '<h3>Contenu des séances</h3>' +
+        (res.entries.length ? res.entries.map(function (c) {
+          return '<div class="cah-item"><div class="muted small">' + esc(jourOf(c.date) || '') + ' ' + fmtDate(c.date) + ' · ' +
+            esc(c.seance) + ' · <b>' + esc(c.classe) + '</b> · ' + esc(c.prof) + (c.matiere ? ' (' + esc(c.matiere) + ')' : '') +
+            '</div><div>' + esc(c.contenu) + '</div></div>';
+        }).join('') : '<p class="muted">Rien d\'écrit sur cette période.</p>');
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  /* ================================================================ */
+  /* Retards à l'entrée (surveillance)                                */
+  /* ================================================================ */
+
+  function norm(t) {
+    return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0652]/g, '')
+      .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  }
+
+  function openEntree() {
+    $('entHeure').value = hhmm();
+    var cur = $('entMotif').value;
+    $('entMotif').innerHTML = '<option value="">—</option>' + motifList().map(function (m) {
+      return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+    }).join('');
+    $('entMotif').value = cur;
+    renderEntResults();
+    loadEntrees();
+  }
+
+  function renderEntResults() {
+    var q = norm($('entSearch').value.trim());
+    var box = $('entResults');
+    if (q.length < 2) { box.innerHTML = ''; return; }
+    var out = [];
+    ((state.profile && state.profile.classes) || []).forEach(function (c) {
+      c.students.forEach(function (st) {
+        if (out.length < 12 && (norm(st.name).indexOf(q) >= 0 || norm(c.name) === q)) out.push({ classe: c.name, st: st });
+      });
+    });
+    box.innerHTML = out.length ? out.map(function (o) {
+      return '<button type="button" class="ent-res" data-ent="' + esc(o.classe) + '|' + o.st.n + '"><b>' + esc(o.st.name) +
+        '</b><span class="muted small">' + esc(o.classe) + ' · N° ' + o.st.n + '</span><span class="chip retard">+ Retard</span></button>';
+    }).join('') : '<p class="muted small">Aucun élève trouvé.</p>';
+  }
+
+  function onEntreeAdd(classe, n) {
+    api('retardEntree', { classe: classe, n: Number(n), heure: $('entHeure').value || hhmm(), motif: $('entMotif').value })
+      .then(function (res) {
+        toast('Retard enregistré ✓ ' + res.entree.name, 'ok');
+        $('entSearch').value = '';
+        renderEntResults();
+        state.entrees = [res.entree].concat(state.entrees || []);
+        renderEntrees();
+      }).catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+  }
+
+  function loadEntrees() {
+    api('entrees', { date: today() }).then(function (res) {
+      state.entrees = res.entrees;
+      renderEntrees();
+    }).catch(function (err) { dirError($('entList'), err); });
+  }
+
+  function renderEntrees() {
+    var list = state.entrees || [];
+    $('entList').innerHTML = list.length ? list.map(function (e) {
+      return '<div class="ent-item"><span class="h">' + esc(e.heure) + '</span><div><b>' + esc(e.name) + '</b>' +
+        '<span class="muted small">' + esc(e.classe) + ' · N° ' + e.n + (e.motif ? ' · ' + esc(e.motif) : '') + '</span></div>' +
+        '<button type="button" class="btn-outline btn-small-x" data-entbillet="' + esc(e.id) + '">🖨 Billet</button>' +
+        '<button type="button" class="btn-link" data-entdel="' + esc(e.id) + '" aria-label="Supprimer">✕</button></div>';
+    }).join('') : '<p class="muted">Aucun retard enregistré aujourd\'hui.</p>';
+  }
+
+  function onEntreeListClick(ev) {
+    var id = ev.target.getAttribute('data-entbillet');
+    var e = id && (state.entrees || []).filter(function (x) { return x.id === id; })[0];
+    if (e) {
+      addBillet({ name: e.name, classe: e.classe, n: e.n, massar: e.massar, first: e.date, last: e.date, jour: jourOf(e.date) || '',
+                  heure: e.heure, abs: 0, ret: 1, motif: e.motif, le: today() });
+      return;
+    }
+    id = ev.target.getAttribute('data-entdel');
+    if (id && confirm('Supprimer ce retard ?')) {
+      api('deleteEntree', { id: id }).then(function () {
+        state.entrees = state.entrees.filter(function (x) { return x.id !== id; });
+        renderEntrees();
+      }).catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+    }
+  }
+
+  /* ================================================================ */
+  /* Convocations des parents                                         */
+  /* ================================================================ */
+
+  var MOTIF_CONV_AR = { 'Absences non justifiées': 'الغياب غير المبرر', 'Retards répétés': 'التأخرات المتكررة',
+    'Comportement': 'سلوك التلميذ(ة)', 'Résultats scolaires': 'النتائج الدراسية', 'Autre': 'أمر يخص التلميذ(ة)' };
+  var JOURS_AR = { Lundi: 'الإثنين', Mardi: 'الثلاثاء', Mercredi: 'الأربعاء', Jeudi: 'الخميس', Vendredi: 'الجمعة', Samedi: 'السبت', Dimanche: 'الأحد' };
+
+  function loadConvocations() {
+    var box = $('convList');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('convocations').then(function (res) {
+      state.convs = res.convocations;
+      renderConvocations();
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function renderConvocations() {
+    var f = $('convFiltre').value;
+    var list = (state.convs || []).filter(function (c) { return !f || c.statut === f; });
+    $('convList').innerHTML = list.length ? list.map(function (c) {
+      return '<div class="conv-item"><div class="row"><b>' + esc(c.name) + '</b><span class="tag cv-' +
+        esc(c.statut).replace(/\s+/g, '-').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '">' + esc(c.statut) + '</span></div>' +
+        '<div class="muted small">' + esc(c.classe) + ' · N° ' + c.n + ' · ' + esc(c.motif) +
+        (c.dateRdv ? ' · RDV ' + fmtDate(c.dateRdv) + (c.heureRdv ? ' ' + esc(c.heureRdv) : '') : '') + '</div>' +
+        (c.detail ? '<div class="small">' + esc(c.detail) + '</div>' : '') +
+        (c.note ? '<div class="muted small">📝 ' + esc(c.note) + '</div>' : '') +
+        '<div class="hist-actions"><button type="button" class="btn-link" data-convprint="' + esc(c.id) + '">🖨 Imprimer</button>' +
+        '<button type="button" class="btn-link" data-convedit="' + esc(c.id) + '">Modifier / suivi</button></div></div>';
+    }).join('') : '<p class="muted">Aucune convocation.</p>';
+  }
+
+  function openConvModal(conv, preset) {
+    state.editConv = conv || null;
+    preset = preset || {};
+    $('cvWho').classList.toggle('hidden', !!conv);
+    $('cvName').classList.toggle('hidden', !conv);
+    if (conv) {
+      $('cvName').textContent = conv.name + ' · ' + conv.classe;
+    } else {
+      classOptions($('cvClasse'));
+      if (preset.classe) $('cvClasse').value = preset.classe;
+      eleveOptions($('cvEleve'), $('cvClasse').value);
+      if (preset.n != null) $('cvEleve').value = String(preset.n);
+    }
+    var c = conv || {};
+    $('cvMotif').value = c.motif || preset.motif || 'Absences non justifiées';
+    $('cvDetail').value = c.detail || preset.detail || '';
+    $('cvDate').value = c.dateRdv || '';
+    $('cvHeure').value = c.heureRdv || '10:00';
+    $('cvStatut').value = c.statut || 'À envoyer';
+    $('cvNote').value = c.note || '';
+    $('cvError').textContent = '';
+    $('convModal').classList.remove('hidden');
+  }
+
+  function closeConvModal() { $('convModal').classList.add('hidden'); }
+
+  function onConvSave(ev) {
+    ev.preventDefault();
+    var c = state.editConv;
+    var body = { motif: $('cvMotif').value, detail: $('cvDetail').value.trim(), dateRdv: $('cvDate').value,
+                 heureRdv: $('cvHeure').value, statut: $('cvStatut').value, note: $('cvNote').value.trim() };
+    if (c) body.id = c.id; else { body.classe = $('cvClasse').value; body.n = Number($('cvEleve').value); }
+    if (!c && !body.n) { $('cvError').textContent = 'Choisissez un élève.'; return; }
+    $('cvSave').disabled = true;
+    api('saveConvocation', body).then(function (res) {
+      closeConvModal();
+      toast('Convocation enregistrée ✓', 'ok');
+      var printed = !c && confirm('Imprimer la convocation maintenant ?');
+      var after = function () {
+        if (state.dirPane === 'Parents' && !$('screenDirection').classList.contains('hidden')) renderConvocations();
+        if (!$('histModal').classList.contains('hidden') && state.hist) loadFiche();
+        if (printed) {
+          var cv = (state.convs || []).filter(function (x) { return x.id === res.id; })[0];
+          if (cv) printConvocation(cv);
+        }
+      };
+      api('convocations').then(function (r) { state.convs = r.convocations; after(); }).catch(after);
+    }).catch(function (err) {
+      $('cvError').textContent = err.network ? 'Pas de connexion.' : err.message;
+    }).finally(function () { $('cvSave').disabled = false; });
+  }
+
+  function onConvListClick(ev) {
+    var id = ev.target.getAttribute('data-convprint');
+    var find = function (x) { return (state.convs || []).filter(function (c) { return c.id === x; })[0]; };
+    if (id) { var c = find(id); if (c) printConvocation(c); return; }
+    id = ev.target.getAttribute('data-convedit');
+    if (id) { var c2 = find(id); if (c2) openConvModal(c2); return; }
+    var al = ev.target.getAttribute('data-alconv');
+    if (al) {
+      var p = al.split('|');
+      openConvModal(null, { classe: p[0], n: p[1], motif: 'Absences non justifiées',
+        detail: p[2] + ' heure(s) d\'absence non justifiées depuis le ' + fmtDate(schoolYearStart()) + '.' });
+    }
+  }
+
+  function convHtml(c, copie) {
+    var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
+    var j = c.dateRdv ? (jourOf(c.dateRdv) || 'Dimanche') : '';
+    var quandFr = c.dateRdv ? 'le <b>' + esc(j) + ' ' + fmtDate(c.dateRdv) + '</b>' + (c.heureRdv ? ' à <b>' + esc(c.heureRdv) + '</b>' : '') :
+      '<b>dans les plus brefs délais</b>';
+    var quandAr = c.dateRdv ? 'يوم <b>' + esc(JOURS_AR[j] || '') + ' ' + fmtDate(c.dateRdv) + '</b>' + (c.heureRdv ? ' على الساعة <b>' + esc(c.heureRdv) + '</b>' : '') :
+      '<b>في أقرب الآجال</b>';
+    return '<div class="convoc">' +
+      '<div class="c-head"><div>Royaume du Maroc<br>Ministère de l\'Éducation nationale,<br>du Préscolaire et des Sports<br><b>' + esc(school) + '</b></div>' +
+        '<div class="ar" dir="rtl">المملكة المغربية<br>وزارة التربية الوطنية<br>والتعليم الأولي والرياضة<br><b>' + esc(schoolAr) + '</b></div></div>' +
+      '<h2>Convocation · <span dir="rtl">استدعاء</span></h2>' +
+      '<div class="c-ref">' + esc(c.name) + ' · ' + esc(c.classe) + ' · N° ' + esc(c.n) + (c.massar ? ' · Massar ' + esc(c.massar) : '') + '</div>' +
+      '<div class="c-cols"><div class="fr">' +
+        '<p>Madame, Monsieur,</p>' +
+        '<p>Vous êtes prié(e) de vous présenter au lycée ' + quandFr + ', auprès du Surveillant général, au sujet de votre enfant <b>' +
+          esc(c.name) + '</b> (classe ' + esc(c.classe) + ') : <b>' + esc(c.motif) + '</b>.</p>' +
+        (c.detail ? '<p class="c-detail">' + esc(c.detail) + '</p>' : '') +
+        '<p>Veuillez agréer nos salutations distinguées.</p></div>' +
+      '<div class="ar" dir="rtl">' +
+        '<p>السيد(ة) ولي أمر التلميذ(ة)،</p>' +
+        '<p>المرجو منكم الحضور إلى الثانوية ' + quandAr + '، لدى الحارس العام، بخصوص ابنكم/ابنتكم <b>' + esc(c.name) +
+          '</b> (القسم ' + esc(c.classe) + '): <b>' + esc(MOTIF_CONV_AR[c.motif] || c.motif) + '</b>.</p>' +
+        '<p>وتقبلوا فائق التقدير والاحترام.</p></div></div>' +
+      '<div class="c-sign"><span>Le ' + fmtDate(today()) + '</span><span class="b-sig">Le Directeur · <span dir="rtl">المدير</span><br><small>Signature et cachet · التوقيع والخاتم</small></span></div>' +
+      '<div class="c-copy">' + copie + '</div>' +
+    '</div>';
+  }
+
+  function printConvocation(c) {
+    $('printArea').innerHTML = '<div class="convocs">' + convHtml(c, 'Exemplaire parent · نسخة ولي الأمر') +
+      convHtml(c, 'Exemplaire administration · نسخة الإدارة') + '</div>';
+    setTimeout(function () { window.print(); }, 50);
+  }
+
+  function onConvAlerts() {
+    var box = $('convAlerts');
+    var seuil = 10;
+    box.innerHTML = '<p class="muted">Calcul…</p>';
+    api('report', { from: schoolYearStart(), to: today() }).then(function (res) {
+      var S = computeStats(res.rows, state.profile.classes, seuil);
+      box.innerHTML = '<div class="card"><h3>⚠ Élèves avec ' + seuil + ' h ou plus non justifiées</h3>' +
+        (S.alertes.length ? S.alertes.map(function (e) {
+          return '<div class="row al-row"><span><b>' + esc(e.name) + '</b> <span class="muted small">' + esc(e.classe) + ' · N° ' + e.n +
+            '</span></span><span class="chip absent">' + e.nj + ' h</span>' +
+            '<button type="button" class="btn-link" data-alconv="' + esc(e.classe) + '|' + e.n + '|' + e.nj + '">✉ Convoquer</button></div>';
+        }).join('') : '<p class="muted">Aucun élève au-dessus du seuil. 👍</p>') + '</div>';
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  /* ================================================================ */
+  /* Fiche élève (historique + comportement + convocations)           */
+  /* ================================================================ */
+
+  function loadFiche() {
+    var h = state.hist;
+    var box = $('hFiche');
+    if (!h || !isStaff()) { box.innerHTML = ''; return; }
+    box.innerHTML = '<p class="muted">Chargement de la fiche…</p>';
+    api('fiche', { classe: h.classe, n: h.n, from: h.from, to: h.to }).then(function (res) {
+      if (!state.hist || state.hist.n !== h.n || state.hist.classe !== h.classe) return;
+      h.fiche = res;
+      $('hFicheBtn').disabled = false;
+      $('hConvBtn').disabled = false;
+      box.innerHTML =
+        '<h4 class="hist-t">Comportement (' + res.rapports.length + ')</h4>' +
+        (res.rapports.length ? res.rapports.map(function (r) { return rapportHtml(r, false); }).join('') : '<p class="muted small">Aucun rapport.</p>') +
+        '<h4 class="hist-t">Retards à l\'entrée (' + res.entrees.length + ')</h4>' +
+        (res.entrees.length ? res.entrees.map(function (e) {
+          return '<div class="small">' + fmtDate(e.date) + ' à ' + esc(e.heure) + (e.motif ? ' · ' + esc(e.motif) : '') + '</div>';
+        }).join('') : '<p class="muted small">Aucun.</p>') +
+        '<h4 class="hist-t">Convocations des parents (' + res.convocations.length + ')</h4>' +
+        (res.convocations.length ? res.convocations.map(function (c) {
+          return '<div class="small">' + esc(c.motif) + (c.dateRdv ? ' · RDV ' + fmtDate(c.dateRdv) : '') + ' · <b>' + esc(c.statut) + '</b>' +
+            (c.note ? ' · ' + esc(c.note) : '') + '</div>';
+        }).join('') : '<p class="muted small">Aucune.</p>');
+    }).catch(function (err) {
+      box.innerHTML = '<p class="muted small">' + (err.network ? 'Fiche : connexion nécessaire.' : esc(err.message)) + '</p>';
+    });
+  }
+
+  function printFiche() {
+    var h = state.hist;
+    if (!h || !h.fiche) return;
+    var H = h.H, f = h.fiche, st = h.student || {};
+    var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
+    var tr = function (cells) { return '<tr>' + cells.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; };
+    var th = function (cells) { return '<tr>' + cells.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr>'; };
+    $('printArea').innerHTML = '<div class="fiche">' +
+      '<div class="c-head"><div><b>' + esc(school) + '</b><br>Année scolaire ' + esc(CFG.YEAR || '') + '</div>' +
+        '<div class="ar" dir="rtl"><b>' + esc(schoolAr) + '</b></div></div>' +
+      '<h2>Fiche de suivi de l\'élève · <span dir="rtl">بطاقة تتبع التلميذ(ة)</span></h2>' +
+      '<p class="f-id"><b>' + esc(st.name || ('N° ' + h.n)) + '</b> · ' + esc(h.classe) + ' · N° ' + esc(h.n) +
+        (st.massar ? ' · Massar ' + esc(st.massar) : '') + ' · du ' + fmtDate(h.from) + ' au ' + fmtDate(h.to) + '</p>' +
+      '<table class="f-sum"><tr><td><b>' + H.abs + '</b> h d\'absence</td><td><b>' + H.just + '</b> justifiées</td>' +
+        '<td><b>' + (H.abs - H.just) + '</b> non justifiées</td><td><b>' + H.ret + '</b> retards</td><td><b>' + f.entrees.length +
+        '</b> retards à l\'entrée</td><td><b>' + f.rapports.length + '</b> rapports</td></tr></table>' +
+      '<h3>Absences par matière</h3><table>' + th(['Matière', 'Absences', 'Retards', 'Séances']) +
+        H.matieres.map(function (m) { return tr([esc(m.matiere), m.abs || '', m.ret || '', m.seances]); }).join('') + '</table>' +
+      '<h3>Comportement</h3>' + (f.rapports.length ? '<table>' + th(['Date', 'Type', 'Gravité', 'Faits', 'Professeur', 'Suivi']) +
+        f.rapports.map(function (r) {
+          return tr([fmtDate(r.date), esc(r.type), esc(r.gravite), esc(r.description), esc(r.auteur), esc(r.statut + (r.suivi ? ' : ' + r.suivi : ''))]);
+        }).join('') + '</table>' : '<p>Aucun rapport.</p>') +
+      '<h3>Convocations des parents</h3>' + (f.convocations.length ? '<table>' + th(['Créée le', 'Motif', 'Rendez-vous', 'Statut', 'Note']) +
+        f.convocations.map(function (c) {
+          return tr([fmtDate(c.creee.slice(0, 10)), esc(c.motif), c.dateRdv ? fmtDate(c.dateRdv) + ' ' + esc(c.heureRdv) : '', esc(c.statut), esc(c.note)]);
+        }).join('') + '</table>' : '<p>Aucune.</p>') +
+      '<h3>Observations du conseil de classe · <span dir="rtl">ملاحظات مجلس القسم</span></h3><div class="f-obs"></div>' +
+      '<p class="f-date">Imprimé le ' + fmtDate(today()) + '</p></div>';
+    setTimeout(function () { window.print(); }, 50);
+  }
+
+  function bindRoles() {
+    $('avisBox').addEventListener('click', function (ev) {
+      var id = ev.target.getAttribute('data-avis');
+      if (!id) return;
+      var seen = readJSON(LS.avisVus, []);
+      seen.push(id);
+      writeJSON(LS.avisVus, seen.slice(-100));
+      renderAvis();
+    });
+    $('avBtn').addEventListener('click', onAvisPublish);
+    $('avList').addEventListener('click', function (ev) {
+      var id = ev.target.getAttribute('data-delavis');
+      if (id && confirm('Supprimer cet avis ?')) {
+        api('deleteAvis', { id: id }).then(function () { loadAvis(); refreshProfile(false); })
+          .catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+      }
+    });
+    $('rClasse').addEventListener('change', function () { eleveOptions($('rEleve'), $('rClasse').value); });
+    $('rTypes').addEventListener('click', function (ev) {
+      var t = ev.target.closest('[data-type]');
+      if (t) setRType(t.getAttribute('data-type'));
+    });
+    $('rGrav').addEventListener('click', function (ev) {
+      var g = ev.target.getAttribute('data-g');
+      if (g) setRGrav(g);
+    });
+    $('rSend').addEventListener('click', onRapportSend);
+    $('rFiltre').addEventListener('change', renderRapports);
+    $('rList').addEventListener('click', onRapportAction);
+    $('hFiche').addEventListener('click', onRapportAction);
+    $('cahBtn').addEventListener('click', loadCahier);
+    $('entSearch').addEventListener('input', renderEntResults);
+    $('entResults').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-ent]');
+      if (b) { var p = b.getAttribute('data-ent').split('|'); onEntreeAdd(p[0], p[1]); }
+    });
+    $('entList').addEventListener('click', onEntreeListClick);
+    $('addConvBtn').addEventListener('click', function () { openConvModal(null); });
+    $('convFiltre').addEventListener('change', renderConvocations);
+    $('convAlertBtn').addEventListener('click', onConvAlerts);
+    $('convList').addEventListener('click', onConvListClick);
+    $('convAlerts').addEventListener('click', onConvListClick);
+    $('cvClasse').addEventListener('change', function () { eleveOptions($('cvEleve'), $('cvClasse').value); });
+    $('convForm').addEventListener('submit', onConvSave);
+    $('cvCancel').addEventListener('click', closeConvModal);
+    $('hFicheBtn').addEventListener('click', printFiche);
+    $('hConvBtn').addEventListener('click', function () {
+      var h = state.hist;
+      if (!h) return;
+      var nj = h.H.abs - h.H.just;
+      openConvModal(null, { classe: h.classe, n: h.n, motif: nj ? 'Absences non justifiées' : 'Comportement',
+        detail: nj ? nj + ' heure(s) d\'absence non justifiées du ' + fmtDate(h.from) + ' au ' + fmtDate(h.to) + '.' : '' });
+    });
+    $('cahierInput').addEventListener('input', function () { state.dirty = true; });
+    document.addEventListener('click', function (ev) {
+      if (ev.target.closest && ev.target.closest('#dashRapBtn')) showScreen('Rapports');
+    });
+  }
+
+  /* ---------- Rôles ---------- */
+
+  var ROLE_LABEL = { prof: 'Professeur', directeur: 'Directeur', nadir: 'Nadir (directeur des études)', surveillant: 'Surveillant général' };
+  var ROLE_TAB = { directeur: 'Direction', nadir: 'Nadir', surveillant: 'Surveillance' };
+  var PERMS = {
+    profs: ['directeur', 'nadir'], edt: ['directeur', 'nadir'], cal: ['directeur', 'nadir'], cahier: ['directeur', 'nadir'],
+    avis: ['directeur', 'nadir'], justif: ['directeur', 'surveillant'], parents: ['directeur', 'surveillant'],
+    entree: ['directeur', 'surveillant'], traiter: ['directeur', 'surveillant']
+  };
+
+  /** Rôle du compte connecté (« admin » des anciennes versions = directeur). */
+  function role() {
+    var r = state.profile && state.profile.role;
+    return r === 'admin' ? 'directeur' : (ROLE_LABEL[r] ? r : 'prof');
+  }
+  function isStaff() { return !!state.profile && role() !== 'prof'; }
+  function can(what) { return isStaff() && (PERMS[what] || []).indexOf(role()) >= 0; }
+  function isAdmin() { return isStaff(); }
+  function canPane(name) {
+    var b = document.querySelector('.seg-btn[data-dir="' + name + '"]');
+    var r = b && b.getAttribute('data-roles');
+    return !!b && (!r || r.split(' ').indexOf(role()) >= 0);
+  }
+
+  /** Onglets et volets selon le rôle. */
+  function applyRole() {
+    var staff = isStaff();
+    $('tabDirection').classList.toggle('hidden', !staff);
+    $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
+    $('dirTitle').textContent = ROLE_TAB[role()] === 'Nadir' ? 'Nadir · الناظر' :
+      ROLE_TAB[role()] === 'Surveillance' ? 'Surveillance générale · الحراسة العامة' : 'Direction · الإدارة';
+    document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
+      b.classList.toggle('hidden', !canPane(b.getAttribute('data-dir')));
+    });
+    $('hStaffBtns').classList.toggle('hidden', !staff);
+    $('hConvBtn').classList.toggle('hidden', !can('parents'));
+    $('rListTitle').textContent = staff ? 'Rapports reçus' : 'Mes rapports';
+  }
 
   function onJustify(from, to, motif) {
     var h = state.hist;
@@ -1234,9 +1880,10 @@
     if (!state.profile) return;
     $('profName').textContent = state.profile.name;
     $('profMatiere').textContent = state.profile.matiere ? 'Matière : ' + state.profile.matiere : '';
-    $('profRole').textContent = state.profile.role === 'admin' ? 'Direction (toutes les classes)' : 'Professeur';
-    $('tabDirection').classList.toggle('hidden', state.profile.role !== 'admin');
+    $('profRole').textContent = ROLE_LABEL[role()] + (isStaff() ? ' (toutes les classes)' : '');
+    applyRole();
     renderMyEdt();
+    renderAvis();
     $('profClasses').textContent = 'Classes : ' + state.profile.classes.map(function (c) { return c.name; }).join(', ');
   }
 
@@ -1322,13 +1969,13 @@
 
   function renderProfs() {
     var list = state.profsData.profs.slice().sort(function (a, b) {
-      return (a.role === b.role ? 0 : a.role === 'admin' ? -1 : 1) || a.name.localeCompare(b.name);
+      return ((a.role === 'prof') - (b.role === 'prof')) || a.name.localeCompare(b.name);
     });
     $('profList').innerHTML = list.map(function (p) {
-      var classes = p.role === 'admin' || p.classes.indexOf('*') >= 0 ? 'Toutes les classes' : p.classes.join(', ');
+      var classes = p.role !== 'prof' || p.classes.indexOf('*') >= 0 ? 'Toutes les classes' : p.classes.join(', ');
       return '<div class="prof-item"><div><b>' + esc(p.name) + (p.self ? ' <span class="muted small" style="display:inline">(vous)</span>' : '') + '</b>' +
         '<span class="muted small">' + (p.matiere ? esc(p.matiere) + ' · ' : '') + esc(classes) + '</span>' +
-        (p.role === 'admin' ? '<span class="tag admin">Direction</span> ' : '') +
+        (p.role !== 'prof' ? '<span class="tag admin">' + esc(ROLE_LABEL[p.role === 'admin' ? 'directeur' : p.role] || 'Direction') + '</span> ' : '') +
         (p.personal ? '<span class="tag ok">Code personnel</span>' : '<span class="tag temp">Code provisoire</span>') +
         '</div><button type="button" class="btn-outline btn-small-x" data-prof="' + p.row + '">Modifier</button></div>';
     }).join('') || '<p class="muted">Aucun professeur.</p>';
@@ -1349,8 +1996,12 @@
       msel.appendChild(o);
     }
     msel.value = mat;
-    $('pmRole').value = p ? p.role : 'prof';
-    $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value === 'admin');
+    $('pmRole').value = p ? (p.role === 'admin' ? 'directeur' : p.role) : 'prof';
+    // seul le directeur attribue les rôles de direction
+    var dirOnly = role() !== 'directeur';
+    Array.prototype.forEach.call($('pmRole').options, function (o) { o.disabled = dirOnly && o.value !== 'prof' && o.value !== $('pmRole').value; });
+    $('pmRole').disabled = dirOnly && !!p && p.role !== 'prof';
+    $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value !== 'prof');
     $('pmClasses').innerHTML = byNiveau(all).map(function (g) {
       return '<p class="niv-title">' + esc(g.niveau) + '</p>' + g.classes.map(function (c) {
         var on = p && (p.classes.indexOf(c) >= 0 || p.classes.indexOf('*') >= 0);
@@ -1375,7 +2026,7 @@
     ev.preventDefault();
     var p = state.editProf;
     var role = $('pmRole').value;
-    var classes = role === 'admin' ? ['*'] :
+    var classes = role !== 'prof' ? ['*'] :
       Array.prototype.map.call($('pmClasses').querySelectorAll('input:checked'), function (i) { return i.value; });
     var code = $('pmCode').value.trim();
     $('pmError').textContent = '';
@@ -1435,16 +2086,22 @@
 
   function setDirPane(name) {
     state.dirPane = name;
-    ['Jour', 'Edt', 'Profs', 'Cal'].forEach(function (p) {
+    if (!canPane(name)) name = 'Jour';
+    state.dirPane = name;
+    ['Jour', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
     document.querySelectorAll('.seg-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-dir') === name);
     });
-    if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); }
+    if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); loadRapAlert(); }
     if (name === 'Edt') loadEdtAdmin();
     if (name === 'Profs') loadProfs();
     if (name === 'Cal') loadCal();
+    if (name === 'Entree') openEntree();
+    if (name === 'Parents') loadConvocations();
+    if (name === 'Cahier') openCahier();
+    if (name === 'Avis') loadAvis();
   }
 
   function dirError(box, err) {
@@ -1674,7 +2331,7 @@
           return '<option value="' + esc(c) + '">' + esc(c) + '</option>';
         }).join('') + '</optgroup>';
       }).join('');
-      fp.innerHTML = '<option value="">Tous</option>' + res.profs.filter(function (p) { return p.role !== 'admin'; })
+      fp.innerHTML = '<option value="">Tous</option>' + res.profs.filter(function (p) { return p.role === 'prof'; })
         .map(function (p) { return '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>'; }).join('');
       if (cc) fc.value = cc;
       if (cp) fp.value = cp;
@@ -1715,7 +2372,7 @@
     $('emClasse').innerHTML = byNiveau(d.classes).map(function (g) {
       return '<optgroup label="' + esc(g.niveau) + '">' + g.classes.map(function (c) { return opt(c); }).join('') + '</optgroup>';
     }).join('');
-    $('emProf').innerHTML = d.profs.filter(function (p) { return p.role !== 'admin'; }).map(function (p) {
+    $('emProf').innerHTML = d.profs.filter(function (p) { return p.role === 'prof'; }).map(function (p) {
       return opt(p.name, p.name + (p.matiere ? ' — ' + p.matiere : ''));
     }).join('');
     var fc = $('edtFilterClasse').value, fp = $('edtFilterProf').value;
@@ -1810,6 +2467,7 @@
   /* ================================================================ */
 
   function init() {
+    bindRoles();
     $('appVersion').textContent = VERSION;
     $('yearLabel').textContent = CFG.YEAR || '2026-2027';
     $('selSeance').innerHTML = SEANCES.map(function (s) {
@@ -1836,8 +2494,8 @@
       openHist({ classe: tr.getAttribute('data-classe'), n: tr.getAttribute('data-n'),
                  from: state.report.from, to: state.report.to, rows: state.report.rows });
     });
-    $('hClasse').addEventListener('change', function () { fillHistEleves(); $('hOut').innerHTML = ''; $('hXlsxBtn').disabled = true; });
-    $('hEleve').addEventListener('change', function () { $('hOut').innerHTML = ''; $('hXlsxBtn').disabled = true; });
+    $('hClasse').addEventListener('change', function () { fillHistEleves(); $('hOut').innerHTML = ''; $('hFiche').innerHTML = ''; $('hXlsxBtn').disabled = true; });
+    $('hEleve').addEventListener('change', function () { $('hOut').innerHTML = ''; $('hFiche').innerHTML = ''; $('hXlsxBtn').disabled = true; });
     $('hShowBtn').addEventListener('click', onHistShow);
     $('hXlsxBtn').addEventListener('click', onHistExcel);
     $('billetPrint').addEventListener('click', printBilletSheet);
@@ -1930,7 +2588,7 @@
     $('pmDelete').addEventListener('click', onProfDelete);
     $('pmSuggest').addEventListener('click', function () { $('pmCode').value = suggestCode($('pmName').value); });
     $('pmRole').addEventListener('change', function () {
-      $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value === 'admin');
+      $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value !== 'prof');
     });
     $('queueList').addEventListener('click', function (ev) {
       var id = ev.target.getAttribute && ev.target.getAttribute('data-del');

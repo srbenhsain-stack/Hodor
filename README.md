@@ -196,3 +196,21 @@ para que los móviles descarguen la nueva versión.
 
 - **Motivos:** pestaña **Motifs** de la hoja (columna A «Motif»). Añade, cambia o borra líneas; la app los lee al conectarse (Compte › Mettre à jour les listes). En la app también hay «Autre… (écrire)» para un motivo libre.
 - **Billet d'excuse:** Suivi › alumno › Historique. «🖨 Billet» (un día) o «🖨 Ajouter un billet» (periodo Du/Au) añaden un billete a la hoja; «🖨 Imprimer» imprime 8 billetes por A4 (1/8 de hoja). Cada billete marca ☒ Absence / ☒ Retard.
+
+## Roles, rapports, cahier de textes, convocations, retrasos en la puerta, avisos, ficha del alumno (v1.9)
+
+**Roles** (columna «Rôle» de la hoja Professeurs): `prof`, `directeur` (el antiguo `admin` cuenta como directeur), `nadir`, `surveillant`. Solo el directeur puede dar un rol de dirección (Direction › Profs › Modifier › Rôle).
+
+| Rol | Pestaña | Qué ve |
+|---|---|---|
+| Professeur | Appel, Suivi, Rapports, Compte | sus clases, sus rapports, cahier de textes al pasar lista |
+| Directeur | + Direction (8 apartados) | todo |
+| Nadir | + Nadir | Aujourd'hui, Profs, Horaire, Calendrier, Cahier, Avis |
+| Surveillant général | + Surveillance | Aujourd'hui (feuille Massar), Entrée, Parents, justificaciones y billets, rapports |
+
+- **Rapports de comportement**: pestaña Rapports. Tipo, gravedad (Léger/Moyen/Grave) o «Positif», hechos, medida. El surveillant/directeur los marca «Vu» / «Traité» con el seguimiento. Hoja `Comportement`.
+- **Cahier de textes**: campo bajo la lista de Appel. El nadir ve el % de cada profesor (Direction › Cahier). Hoja `Cahier de textes`.
+- **Retards à l'entrée**: Surveillance › Entrée: buscar el nombre, tocar «+ Retard»; billet d'entrée; el profesor lo ve ya marcado «Retard». Hoja `Retards entrée`.
+- **Convocations des parents**: Surveillance › Parents (o desde un rapport / la ficha). Carta bilingüe, 2 ejemplares por A4; estado À envoyer / Envoyée / Venu / Non venu. «⚠ Alertes absences» = alumnos con 10 h o más sin justificar. Hoja `Convocations`.
+- **Avis**: Nadir/Direction › Avis. Para todos, solo profesores o solo administración, con fechas. Aparece arriba de Appel. Hoja `Avis`.
+- **Fiche élève**: Historique del alumno (dirección): comportamiento, retrasos en la puerta, convocatorias; «🖨 Fiche élève» imprime una hoja A4 para el conseil de classe.

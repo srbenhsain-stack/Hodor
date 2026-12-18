@@ -127,6 +127,7 @@
             action: 'submit', code: item.code, id: item.id, createdAt: item.createdAt,
             date: item.date, seance: item.seance, classe: item.classe, records: item.records
           };
+          if (item.cahier != null) body.cahier = item.cahier;
           return post(apiUrl, body).then(function (res) {
             if (res && res.ok) { sent++; return remove(item.id).then(function () { return false; }); }
             failed++;

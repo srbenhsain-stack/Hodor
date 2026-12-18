@@ -9,7 +9,7 @@
  */
 
 var TZ = 'Africa/Casablanca';
-var VERSION = '1.4.0';
+var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
 var SHEET_PROFS = 'Professeurs';
@@ -19,11 +19,36 @@ var SHEET_EDT = 'Emploi du temps';
 var SHEET_VAC = 'Vacances';
 var SHEET_CONGES = 'Absences profs';
 var SHEET_MOTIFS = 'Motifs';
+var SHEET_COMPORT = 'Comportement';
+var SHEET_CAHIER = 'Cahier de textes';
+var SHEET_CONVOC = 'Convocations';
+var SHEET_ENTREE = 'Retards entrée';
+var SHEET_AVIS = 'Avis';
 
 var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
 var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
 var HEAD_VAC = ['Du', 'Au', 'Libellé'];
 var HEAD_MOTIFS = ['Motif'];
+var HEAD_COMPORT = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Gravité', 'Description',
+                    'Mesure prise', 'Auteur', 'Statut', 'Suivi', 'Enregistré le'];
+var HEAD_CAHIER = ['Date', 'Séance', 'Classe', 'Professeur', 'Matière', 'Contenu', 'Enregistré le'];
+var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Détail',
+                   'Date RDV', 'Heure RDV', 'Statut', 'Note', 'Par'];
+var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le'];
+var HEAD_AVIS = ['ID', 'Date', 'Pour', 'Message', 'Par', 'Jusqu\'au'];
+
+// Rôles : prof, directeur (ancien « admin »), nadir (directeur des études), surveillant (surveillant général)
+var ROLES = ['prof', 'directeur', 'nadir', 'surveillant'];
+var STAFF = ['directeur', 'nadir', 'surveillant'];
+var GESTION_PROFS = ['directeur', 'nadir'];       // professeurs, horaire, calendrier, cahier de textes, avis
+var GESTION_ELEVES = ['directeur', 'surveillant']; // justifications, convocations, retards à l'entrée, rapports
+
+var TYPES_COMPORT = ['Bavardage', 'Téléphone', 'Insolence', 'Refus de travailler', 'Triche', 'Violence',
+                     'Matériel oublié', 'Retards répétés', 'Autre', 'Positif'];
+var GRAVITES = ['Léger', 'Moyen', 'Grave'];
+var STATUTS_RAPPORT = ['Nouveau', 'Vu', 'Traité'];
+var STATUTS_CONVOC = ['À envoyer', 'Envoyée', 'Venu', 'Non venu', 'Annulée'];
+var POUR_AVIS = ['Tous', 'Professeurs', 'Administration'];
 var HEAD_CONGES = ['Professeur', 'Du', 'Au', 'Motif', 'Remplaçant'];
 var HEAD_PROFS = ['Code (secret)', 'Nom', 'Matière', 'Classes', 'Rôle', 'Code personnel'];
 var HEAD_ABS = ['Date', 'Séance', 'Classe', 'N°', 'Nom et prénom', 'Code Massar',
@@ -96,6 +121,19 @@ function doPost(e) {
       case 'deleteConge':  return json_(deleteConge_(prof, req));
       case 'justify':      return json_(justify_(prof, req));
       case 'stats':        return json_(stats_(prof, req));
+      case 'saveRapport':  return json_(saveRapport_(prof, req));
+      case 'rapports':     return json_(rapports_(prof, req));
+      case 'traiterRapport': return json_(traiterRapport_(prof, req));
+      case 'cahier':       return json_(cahier_(prof, req));
+      case 'convocations': return json_(convocations_(prof, req));
+      case 'saveConvocation': return json_(saveConvocation_(prof, req));
+      case 'retardEntree': return json_(retardEntree_(prof, req));
+      case 'entrees':      return json_(entrees_(prof, req));
+      case 'deleteEntree': return json_(deleteEntree_(prof, req));
+      case 'avis':         return json_(listAvis_(prof));
+      case 'saveAvis':     return json_(saveAvis_(prof, req));
+      case 'deleteAvis':   return json_(deleteAvis_(prof, req));
+      case 'fiche':        return json_(fiche_(prof, req));
       default:        return json_({ ok: false, error: 'Action inconnue.' });
     }
   } catch (err) {
@@ -121,6 +159,7 @@ function login_(prof) {
     edt: edtOf_(prof),
     vacances: readVacances_().map(function (v) { return { du: v.du, au: v.au, label: v.label }; }),
     motifs: readMotifs_(),
+    avis: avisPour_(prof),
     today: today_()
   };
 }
@@ -140,7 +179,8 @@ function getSession_(prof, req) {
       }
     }
   });
-  return { ok: true, exists: !!info, info: info, records: records };
+  return { ok: true, exists: !!info, info: info, records: records,
+           cahier: cahierOf_(date, seance, classe), entree: entreesSeance_(date, seance, classe) };
 }
 
 function submit_(prof, req) {
@@ -209,6 +249,8 @@ function submit_(prof, req) {
     var range = abs.getRange(start, 1, newRows.length, HEAD_ABS.length);
     range.setNumberFormat('@'); // garder la date en texte yyyy-mm-dd
     range.setValues(newRows);
+
+    if (req.cahier != null) saveCahier_(ss, date, seance, classe, prof, req.cahier, now);
 
     journal.appendRow([id, now, date, seance, classe, prof.name, newRows.length, createdAt]);
     journal.getRange(journal.getLastRow(), 3, 1, 3).setNumberFormat('@');
@@ -321,7 +363,7 @@ function profTable_(sh, ensure) {
       rawName: rawName,
       matiere: String(get(r, 'matiere') || '').trim(),
       classes: classes,
-      role: String(get(r, 'role') || 'prof').trim().toLowerCase() === 'admin' ? 'admin' : 'prof',
+      role: normRole_(get(r, 'role')),
       personal: String(get(r, 'personal') == null ? '' : get(r, 'personal')).trim() !== ''
     };
   });
@@ -374,13 +416,28 @@ function changeCode_(prof, req) {
   }
 }
 
-function requireAdmin_(prof) {
-  if (prof.role !== 'admin') throw new Error('Réservé à la direction.');
+/** Rôle lu dans la feuille : « admin » (anciennes versions) = directeur ; inconnu = prof. */
+function normRole_(v) {
+  var r = String(v == null ? '' : v).trim().toLowerCase()
+    .replace(/[éèê]/g, 'e').replace(/\s+/g, ' ');
+  if (r === 'admin' || r === 'direction' || r === 'directeur' || r === 'directrice') return 'directeur';
+  if (r === 'nadir' || r === 'nadira' || r.indexOf('etudes') >= 0) return 'nadir';
+  if (r.indexOf('surveill') === 0) return 'surveillant';
+  return 'prof';
 }
+
+function isStaff_(prof) { return STAFF.indexOf(prof.role) >= 0; }
+
+function requireRole_(prof, roles) {
+  if (roles.indexOf(prof.role) < 0) throw new Error('Réservé à la direction (accès non autorisé pour votre rôle).');
+}
+
+/** Tout le personnel de direction (directeur, nadir, surveillant général). */
+function requireAdmin_(prof) { requireRole_(prof, STAFF); }
 
 /** Liste des professeurs pour la direction (les codes ne sont jamais renvoyés). */
 function listProfs_(prof) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_PROFS);
   var t = profsTableForWrite_();
   var profs = t.profs.filter(function (p) { return p.codeKey || p.rawName; }).map(function (p) {
     return { row: p.row, name: p.name, matiere: p.matiere, classes: p.classes, role: p.role,
@@ -391,14 +448,15 @@ function listProfs_(prof) {
 
 /** Ajoute (sans row) ou modifie un professeur. profCode fourni = nouveau code provisoire. */
 function saveProf_(prof, req) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_PROFS);
   var name = String(req.name || '').trim();
   if (!name) throw new Error('Le nom est obligatoire.');
   var matiere = String(req.matiere || '').trim();
-  var role = req.role === 'admin' ? 'admin' : 'prof';
+  var role = normRole_(req.role);
+  if (role !== 'prof' && prof.role !== 'directeur') throw new Error('Seul le directeur peut attribuer un rôle de direction.');
   var all = readStudents_().order;
   var classes = (Array.isArray(req.classes) ? req.classes : []).map(String);
-  if (role === 'admin' || classes.indexOf('*') >= 0) classes = ['*'];
+  if (role !== 'prof' || classes.indexOf('*') >= 0) classes = ['*'];
   classes.forEach(function (c) {
     if (c !== '*' && all.indexOf(c) < 0) throw new Error('Classe inconnue : ' + c);
   });
@@ -412,7 +470,9 @@ function saveProf_(prof, req) {
     var row = Number(req.row) || 0;
     if (row) {
       checkTarget_(t, row, req.origName);
-      if (row === prof.row && role !== 'admin') throw new Error('Vous ne pouvez pas retirer votre propre rôle de direction.');
+      if (row === prof.row && role !== prof.role) throw new Error('Vous ne pouvez pas changer votre propre rôle.');
+      var cible = t.profs.filter(function (p) { return p.row === row; })[0];
+      if (cible && cible.role !== 'prof' && prof.role !== 'directeur') throw new Error('Seul le directeur peut modifier ce compte.');
       if (code) assertCodeFree_(t, code, row);
     } else {
       if (!code) throw new Error('Indiquez un code provisoire.');
@@ -434,7 +494,7 @@ function saveProf_(prof, req) {
 }
 
 function deleteProf_(prof, req) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_PROFS);
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -442,6 +502,8 @@ function deleteProf_(prof, req) {
     var row = Number(req.row) || 0;
     checkTarget_(t, row, req.origName);
     if (row === prof.row) throw new Error('Vous ne pouvez pas supprimer votre propre compte.');
+    var cible = t.profs.filter(function (p) { return p.row === row; })[0];
+    if (cible && cible.role !== 'prof' && prof.role !== 'directeur') throw new Error('Seul le directeur peut supprimer ce compte.');
     t.sh.deleteRows(row, 1);
     return { ok: true };
   } finally {
@@ -475,7 +537,7 @@ function readStudents_() {
 }
 
 function allowedClasses_(prof, students) {
-  if (prof.role === 'admin' || prof.classes.indexOf('*') >= 0) return students.order.slice();
+  if (isStaff_(prof) || prof.classes.indexOf('*') >= 0) return students.order.slice();
   var own = prof.classes.filter(function (c) { return students.byClass[c]; });
   // remplaçant d'un professeur absent aujourd'hui : accès à ses classes pendant l'absence
   var day = today_(), me = normName_(prof.name);
@@ -662,7 +724,7 @@ function checkEdtTarget_(row, origKey) {
 
 /** Ajoute (sans row) ou modifie un créneau. Refuse les chevauchements. */
 function saveEdt_(prof, req) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_PROFS);
   var jour = String(req.jour || '').trim();
   if (JOURS.indexOf(jour) < 0) throw new Error('Jour invalide.');
   var seance = checkSeance_(req.seance);
@@ -700,7 +762,7 @@ function saveEdt_(prof, req) {
 }
 
 function deleteEdt_(prof, req) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_PROFS);
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -964,7 +1026,7 @@ function calendrier_(prof) {
     ok: true, today: today_(),
     vacances: readVacances_(),
     conges: readConges_(),
-    profs: t.profs.filter(function (p) { return p.rawName && p.role !== 'admin'; }).map(function (p) {
+    profs: t.profs.filter(function (p) { return p.rawName && p.role === 'prof'; }).map(function (p) {
       return { name: p.rawName, matiere: p.matiere };
     })
   };
@@ -987,7 +1049,7 @@ function checkPeriod_(req) {
 }
 
 function saveVacance_(prof, req) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_PROFS);
   var p = checkPeriod_(req);
   var label = String(req.label || '').trim().slice(0, 80);
   if (!label) throw new Error('Indiquez un libellé (ex. : Vacances de printemps).');
@@ -1007,7 +1069,7 @@ function saveVacance_(prof, req) {
 }
 
 function deleteVacance_(prof, req) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_PROFS);
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -1021,7 +1083,7 @@ function deleteVacance_(prof, req) {
 }
 
 function saveConge_(prof, req) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_PROFS);
   var p = checkPeriod_(req);
   var names = profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.map(function (x) { return x.rawName; });
   var find = function (n) {
@@ -1058,7 +1120,7 @@ function saveConge_(prof, req) {
 }
 
 function deleteConge_(prof, req) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_PROFS);
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -1077,7 +1139,7 @@ function deleteConge_(prof, req) {
 
 /** Justifie (ou, avec motif vide, dé-justifie) les absences et retards d'un élève sur une période. */
 function justify_(prof, req) {
-  requireAdmin_(prof);
+  requireRole_(prof, GESTION_ELEVES);
   var classe = checkClasse_(prof, req.classe);
   var n = Number(req.n);
   if (!n) throw new Error('Élève invalide.');
@@ -1158,6 +1220,370 @@ function stats_(prof, req) {
 /* ------------------------------------------------------------------ */
 /* Installation : exécuter setup() une fois depuis l'éditeur           */
 /* ------------------------------------------------------------------ */
+
+
+/* ------------------------------------------------------------------ */
+/* Outils communs aux nouvelles feuilles                               */
+/* ------------------------------------------------------------------ */
+
+function nowStr_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
+
+function txt_(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max || 300); }
+
+/** Feuille créée à la demande, en-têtes complétées, colonnes en texte. */
+function sheetT_(name, head) {
+  var sh = sheet_(ss_(), name, head);
+  ensureHeaders_(sh, head);
+  return sh;
+}
+
+function appendT_(sh, row) {
+  var r = sh.getLastRow() + 1;
+  sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+  return r;
+}
+
+/** Ligne (2…) dont la 1re colonne vaut id, ou 0. */
+function rowById_(sh, width, id) {
+  var rows = dataRows_(sh, width);
+  for (var i = 0; i < rows.length; i++) if (String(rows[i][0]) === String(id)) return i + 2;
+  return 0;
+}
+
+function studentOf_(classe, n) {
+  var s = (readStudents_().byClass[classe] || []).filter(function (x) { return Number(x.n) === Number(n); })[0];
+  if (!s) throw new Error('Élève N° ' + n + ' introuvable en ' + classe + '.');
+  return s;
+}
+
+function checkHeure_(h) {
+  h = String(h || '').trim();
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(h)) throw new Error('Heure invalide.');
+  return h;
+}
+
+/* ------------------------------------------------------------------ */
+/* Rapports de comportement                                            */
+/* ------------------------------------------------------------------ */
+
+function readRapports_() {
+  var sh = ss_().getSheetByName(SHEET_COMPORT);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_COMPORT.length).map(function (r, i) {
+    return { row: i + 2, id: String(r[0]), date: cellDate_(r[1]), heure: String(r[2]), classe: String(r[3]), n: Number(r[4]),
+             name: String(r[5]), type: String(r[6]), gravite: String(r[7]), description: String(r[8]), mesure: String(r[9]),
+             auteur: String(r[10]), statut: String(r[11]) || 'Nouveau', suivi: String(r[12]), savedAt: String(r[13]) };
+  }).filter(function (r) { return r.id; });
+}
+
+/** Un professeur (ou la direction) signale un comportement ; id = identifiant du téléphone (pas de doublon). */
+function saveRapport_(prof, req) {
+  var classe = checkClasse_(prof, req.classe);
+  var st = studentOf_(classe, req.n);
+  var date = checkDate_(req.date || today_());
+  var heure = req.heure ? checkHeure_(req.heure) : Utilities.formatDate(new Date(), TZ, 'HH:mm');
+  var type = String(req.type || '');
+  if (TYPES_COMPORT.indexOf(type) < 0) throw new Error('Type de comportement invalide.');
+  var gravite = type === 'Positif' ? 'Positif' : String(req.gravite || '');
+  if (type !== 'Positif' && GRAVITES.indexOf(gravite) < 0) throw new Error('Choisissez la gravité.');
+  var description = txt_(req.description, 600);
+  if (!description) throw new Error('Décrivez ce qui s\'est passé.');
+  var id = String(req.id || '').trim();
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) throw new Error('ID d\'envoi invalide.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheetT_(SHEET_COMPORT, HEAD_COMPORT);
+    if (rowById_(sh, 1, id)) return { ok: true, duplicate: true, id: id };
+    appendT_(sh, [id, date, heure, classe, st.n, st.name, type, gravite, description, txt_(req.mesure, 200),
+                  prof.name, 'Nouveau', '', nowStr_()]);
+    return { ok: true, id: id };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Direction : tous les rapports ; professeur : ceux qu'il a écrits. Filtres : from, to, classe, n. */
+function rapports_(prof, req) {
+  var from = req.from ? checkDate_(req.from) : '0000-00-00', to = req.to ? checkDate_(req.to) : '9999-12-31';
+  var list = readRapports_().filter(function (r) {
+    if (!isStaff_(prof) && r.auteur !== prof.name) return false;
+    if (req.classe && r.classe !== req.classe) return false;
+    if (req.n && r.n !== Number(req.n)) return false;
+    return r.date >= from && r.date <= to;
+  }).sort(function (a, b) { return (b.date + b.heure).localeCompare(a.date + a.heure); });
+  return { ok: true, rapports: list.map(function (r) { delete r.row; return r; }) };
+}
+
+function traiterRapport_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var statut = String(req.statut || '');
+  if (STATUTS_RAPPORT.indexOf(statut) < 0) throw new Error('Statut invalide.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = ss_().getSheetByName(SHEET_COMPORT);
+    var row = sh ? rowById_(sh, 1, req.id) : 0;
+    if (!row) throw new Error('Rapport introuvable.');
+    var suivi = req.suivi == null ? String(sh.getRange(row, 13).getValues()[0][0]) : txt_(req.suivi, 300);
+    sh.getRange(row, 12, 1, 2).setValues([[statut, suivi]]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Cahier de textes (contenu de la séance, saisi avec l'appel)          */
+/* ------------------------------------------------------------------ */
+
+function saveCahier_(ss, date, seance, classe, prof, contenu, now) {
+  contenu = txt_(contenu, 300);
+  var sh = sheet_(ss, SHEET_CAHIER, HEAD_CAHIER);
+  var rows = dataRows_(sh, HEAD_CAHIER.length);
+  for (var i = rows.length - 1; i >= 0; i--) {
+    if (cellDate_(rows[i][0]) === date && String(rows[i][1]) === seance && String(rows[i][2]) === classe) sh.deleteRows(i + 2, 1);
+  }
+  if (contenu) appendT_(sh, [date, seance, classe, prof.name, prof.matiere, contenu, now]);
+}
+
+function readCahier_() {
+  var sh = ss_().getSheetByName(SHEET_CAHIER);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_CAHIER.length).map(function (r) {
+    return { date: cellDate_(r[0]), seance: String(r[1]), classe: String(r[2]), prof: String(r[3]),
+             matiere: String(r[4]), contenu: String(r[5]) };
+  });
+}
+
+function cahierOf_(date, seance, classe) {
+  var e = readCahier_().filter(function (c) { return c.date === date && c.seance === seance && c.classe === classe; })[0];
+  return e ? e.contenu : '';
+}
+
+/** Nadir / directeur : cahier de textes d'une période et taux de remplissage par professeur. */
+function cahier_(prof, req) {
+  requireRole_(prof, GESTION_PROFS);
+  var from = checkDate_(req.from), to = checkDate_(req.to);
+  var entries = readCahier_().filter(function (c) {
+    return c.date >= from && c.date <= to && (!req.classe || c.classe === req.classe);
+  });
+  var rempli = {};
+  entries.forEach(function (c) { rempli[c.date + '|' + c.seance + '|' + c.classe] = true; });
+  var per = {}, seen = {};
+  readAbsences_().forEach(function (r) {
+    if (r.date < from || r.date > to || (req.classe && r.classe !== req.classe)) return;
+    var k = r.date + '|' + r.seance + '|' + r.classe;
+    if (seen[k]) return;
+    seen[k] = true;
+    var p = per[r.prof] = per[r.prof] || { name: r.prof, appels: 0, remplis: 0 };
+    p.appels++;
+    if (rempli[k]) p.remplis++;
+  });
+  var profs = Object.keys(per).map(function (k) { return per[k]; })
+    .sort(function (a, b) { return (a.remplis / a.appels) - (b.remplis / b.appels) || a.name.localeCompare(b.name); });
+  entries.sort(function (a, b) { return (b.date + b.seance).localeCompare(a.date + a.seance) || a.classe.localeCompare(b.classe); });
+  return { ok: true, entries: entries, profs: profs };
+}
+
+/* ------------------------------------------------------------------ */
+/* Convocations des parents                                            */
+/* ------------------------------------------------------------------ */
+
+function readConvocations_() {
+  var sh = ss_().getSheetByName(SHEET_CONVOC);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_CONVOC.length).map(function (r) {
+    return { id: String(r[0]), creee: String(r[1]), classe: String(r[2]), n: Number(r[3]), name: String(r[4]),
+             massar: String(r[5]), motif: String(r[6]), detail: String(r[7]), dateRdv: cellDate_(r[8]),
+             heureRdv: String(r[9]), statut: String(r[10]) || 'À envoyer', note: String(r[11]), par: String(r[12]) };
+  }).filter(function (c) { return c.id; });
+}
+
+function convocations_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var list = readConvocations_().filter(function (c) {
+    return (!req.classe || c.classe === req.classe) && (!req.n || c.n === Number(req.n));
+  }).sort(function (a, b) { return b.creee.localeCompare(a.creee); });
+  return { ok: true, convocations: list };
+}
+
+/** Crée (sans id) ou met à jour une convocation. */
+function saveConvocation_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var statut = String(req.statut || 'À envoyer');
+  if (STATUTS_CONVOC.indexOf(statut) < 0) throw new Error('Statut invalide.');
+  var motif = txt_(req.motif, 120);
+  if (!motif) throw new Error('Indiquez le motif de la convocation.');
+  var dateRdv = req.dateRdv ? checkDate_(req.dateRdv) : '';
+  var heureRdv = req.heureRdv ? checkHeure_(req.heureRdv) : '';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheetT_(SHEET_CONVOC, HEAD_CONVOC);
+    if (req.id) {
+      var row = rowById_(sh, 1, req.id);
+      if (!row) throw new Error('Convocation introuvable.');
+      sh.getRange(row, 7, 1, 6).setNumberFormat('@')
+        .setValues([[motif, txt_(req.detail, 300), dateRdv, heureRdv, statut, txt_(req.note, 300)]]);
+      return { ok: true, id: String(req.id) };
+    }
+    var classe = checkClasse_(prof, req.classe);
+    var st = studentOf_(classe, req.n);
+    var id = Utilities.getUuid();
+    appendT_(sh, [id, nowStr_(), classe, st.n, st.name, st.massar, motif, txt_(req.detail, 300), dateRdv, heureRdv,
+                  statut, txt_(req.note, 300), prof.name]);
+    return { ok: true, id: id };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Retards à l'entrée (surveillance)                                   */
+/* ------------------------------------------------------------------ */
+
+function readEntrees_() {
+  var sh = ss_().getSheetByName(SHEET_ENTREE);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_ENTREE.length).map(function (r) {
+    return { id: String(r[0]), date: cellDate_(r[1]), heure: String(r[2]), classe: String(r[3]), n: Number(r[4]),
+             name: String(r[5]), massar: String(r[6]), motif: String(r[7]), par: String(r[8]) };
+  }).filter(function (e) { return e.id; });
+}
+
+function retardEntree_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var classe = checkClasse_(prof, req.classe);
+  var st = studentOf_(classe, req.n);
+  var date = checkDate_(req.date || today_());
+  var heure = req.heure ? checkHeure_(req.heure) : Utilities.formatDate(new Date(), TZ, 'HH:mm');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheetT_(SHEET_ENTREE, HEAD_ENTREE);
+    var id = Utilities.getUuid();
+    appendT_(sh, [id, date, heure, classe, st.n, st.name, st.massar, txt_(req.motif, 120), prof.name, nowStr_()]);
+    return { ok: true, entree: { id: id, date: date, heure: heure, classe: classe, n: st.n, name: st.name, massar: st.massar,
+                                 motif: txt_(req.motif, 120), par: prof.name } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function entrees_(prof, req) {
+  requireAdmin_(prof);
+  var date = checkDate_(req.date || today_());
+  return { ok: true, date: date, entrees: readEntrees_().filter(function (e) { return e.date === date; })
+    .sort(function (a, b) { return b.heure.localeCompare(a.heure); }) };
+}
+
+function deleteEntree_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = ss_().getSheetByName(SHEET_ENTREE);
+    var row = sh ? rowById_(sh, 1, req.id) : 0;
+    if (!row) throw new Error('Retard introuvable.');
+    sh.deleteRows(row, 1);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Élèves arrivés en retard à l'entrée pendant cette séance (pour pré-cocher « Retard » dans l'appel). */
+function entreesSeance_(date, seance, classe) {
+  var debut = seance.slice(0, 5), fin = seance.slice(6, 11);
+  return readEntrees_().filter(function (e) {
+    return e.date === date && e.classe === classe && e.heure >= debut && e.heure < fin;
+  }).map(function (e) { return e.n; });
+}
+
+/* ------------------------------------------------------------------ */
+/* Avis internes                                                       */
+/* ------------------------------------------------------------------ */
+
+function readAvis_() {
+  var sh = ss_().getSheetByName(SHEET_AVIS);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_AVIS.length).map(function (r) {
+    return { id: String(r[0]), date: cellDate_(r[1]), pour: String(r[2]) || 'Tous', message: String(r[3]),
+             par: String(r[4]), jusqua: cellDate_(r[5]) };
+  }).filter(function (a) { return a.id && a.message; });
+}
+
+/** Avis en cours visibles pour ce compte (les plus récents d'abord). */
+function avisPour_(prof) {
+  var today = today_();
+  return readAvis_().filter(function (a) {
+    if (a.date > today || (a.jusqua && a.jusqua < today)) return false;
+    return a.pour === 'Tous' || (a.pour === 'Professeurs' ? prof.role === 'prof' : isStaff_(prof));
+  }).sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 10);
+}
+
+function listAvis_(prof) {
+  requireRole_(prof, GESTION_PROFS);
+  return { ok: true, avis: readAvis_().sort(function (a, b) { return b.date.localeCompare(a.date); }) };
+}
+
+function saveAvis_(prof, req) {
+  requireRole_(prof, GESTION_PROFS);
+  var message = String(req.message == null ? '' : req.message).trim().slice(0, 500);
+  if (!message) throw new Error('Le message est vide.');
+  var pour = POUR_AVIS.indexOf(req.pour) >= 0 ? req.pour : 'Tous';
+  var date = checkDate_(req.date || today_());
+  var jusqua = req.jusqua ? checkDate_(req.jusqua) : '';
+  if (jusqua && jusqua < date) throw new Error('La date de fin est avant la date de début.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheetT_(SHEET_AVIS, HEAD_AVIS);
+    var id = Utilities.getUuid();
+    appendT_(sh, [id, date, pour, message, prof.name, jusqua]);
+    return { ok: true, id: id };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteAvis_(prof, req) {
+  requireRole_(prof, GESTION_PROFS);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = ss_().getSheetByName(SHEET_AVIS);
+    var row = sh ? rowById_(sh, 1, req.id) : 0;
+    if (!row) throw new Error('Avis introuvable.');
+    sh.deleteRows(row, 1);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Fiche élève (conseil de classe) : comportement, convocations, entrées */
+/* ------------------------------------------------------------------ */
+
+function fiche_(prof, req) {
+  requireAdmin_(prof);
+  var classe = checkClasse_(prof, req.classe);
+  var n = Number(req.n);
+  var from = req.from ? checkDate_(req.from) : '0000-00-00', to = req.to ? checkDate_(req.to) : '9999-12-31';
+  var mine = function (x) { return x.classe === classe && Number(x.n) === n; };
+  var inP = function (d) { return d >= from && d <= to; };
+  return {
+    ok: true,
+    rapports: readRapports_().filter(function (r) { return mine(r) && inP(r.date); })
+      .sort(function (a, b) { return (b.date + b.heure).localeCompare(a.date + a.heure); })
+      .map(function (r) { delete r.row; return r; }),
+    convocations: readConvocations_().filter(mine).sort(function (a, b) { return b.creee.localeCompare(a.creee); }),
+    entrees: readEntrees_().filter(function (e) { return mine(e) && inP(e.date); })
+      .sort(function (a, b) { return (b.date + b.heure).localeCompare(a.date + a.heure); })
+  };
+}
 
 function setup() {
   var ss = ss_();

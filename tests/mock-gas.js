@@ -101,7 +101,7 @@ function createGas(opts) {
       MimeType: { JSON: 'application/json' },
       createTextOutput: (s) => ({ content: s, setMimeType() { return this; }, getContent() { return this.content; } })
     },
-    Utilities: { formatDate, sleep() {} },
+    Utilities: { formatDate, sleep() {}, getUuid: () => require('crypto').randomUUID() },
     console
   };
   vm.createContext(ctx);

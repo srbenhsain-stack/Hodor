@@ -84,6 +84,7 @@
         </label>
       </div>
 
+      <div id="avisBox"></div>
       <div id="vacHint" class="notice vac-hint hidden"></div>
       <div id="edtHint" class="notice edt-hint hidden"></div>
       <div id="sessionInfo" class="notice hidden"></div>
@@ -97,6 +98,9 @@
 
       <ul id="studentList" class="students"></ul>
       <p id="emptyList" class="muted center hidden">Aucun élève dans cette classe.</p>
+
+      <label class="field cahier-field"><span>📖 Cahier de textes : ce qui a été fait (facultatif)</span>
+        <input id="cahierInput" type="text" maxlength="300" placeholder="Ex. : Ch. 3 — les fonctions, exercices 1 à 4"></label>
 
       <div class="sendbar">
         <button id="sendBtn" type="button" class="btn-send">Envoyer</button>
@@ -182,12 +186,16 @@
 
     <!-- Direction / administration (rôle admin) -->
     <section id="screenDirection" class="screen hidden">
-      <h2 class="screen-title">Direction</h2>
+      <h2 class="screen-title" id="dirTitle">Direction</h2>
       <div class="seg" role="tablist">
         <button type="button" class="seg-btn active" data-dir="Jour">Aujourd'hui</button>
-        <button type="button" class="seg-btn" data-dir="Edt">Horaire</button>
-        <button type="button" class="seg-btn" data-dir="Profs">Profs</button>
-        <button type="button" class="seg-btn" data-dir="Cal">Calendrier</button>
+        <button type="button" class="seg-btn" data-dir="Entree" data-roles="directeur surveillant">Entrée</button>
+        <button type="button" class="seg-btn" data-dir="Parents" data-roles="directeur surveillant">Parents</button>
+        <button type="button" class="seg-btn" data-dir="Profs" data-roles="directeur nadir">Profs</button>
+        <button type="button" class="seg-btn" data-dir="Edt" data-roles="directeur nadir">Horaire</button>
+        <button type="button" class="seg-btn" data-dir="Cal" data-roles="directeur nadir">Calendrier</button>
+        <button type="button" class="seg-btn" data-dir="Cahier" data-roles="directeur nadir">Cahier</button>
+        <button type="button" class="seg-btn" data-dir="Avis" data-roles="directeur nadir">Avis</button>
       </div>
 
       <div id="dirJour" class="dir-pane">
@@ -200,6 +208,7 @@
           <div class="counter c-retard"><b id="dashTodo">0</b><span>À faire</span></div>
           <div class="counter c-absent"><b id="dashAbs">0</b><span>Absences</span></div>
         </div>
+        <div id="dashRap"></div>
         <p id="dashInfo" class="muted"></p>
         <div id="dashVac" class="notice vac-hint hidden"></div>
         <div id="dashList" class="sess-list"></div>
@@ -247,6 +256,56 @@
         </div>
       </div>
 
+      <div id="dirEntree" class="dir-pane hidden">
+        <div class="card">
+          <h3>🚪 Retard à l'entrée</h3>
+          <p class="muted small">Tapez le nom (ou la classe) de l'élève, puis touchez-le. Le professeur le verra déjà marqué « Retard » dans son appel.</p>
+          <div class="selectors">
+            <label class="field field-wide"><span>Élève</span><input id="entSearch" type="search" placeholder="Nom de l'élève…" autocomplete="off"></label>
+            <label class="field"><span>Heure</span><input id="entHeure" type="time"></label>
+            <label class="field"><span>Motif</span><select id="entMotif"></select></label>
+          </div>
+          <div id="entResults" class="ent-results"></div>
+        </div>
+        <h3>Retards d'aujourd'hui</h3>
+        <div id="entList"></div>
+      </div>
+
+      <div id="dirParents" class="dir-pane hidden">
+        <button id="addConvBtn" type="button" class="btn-primary btn-block">+ Nouvelle convocation</button>
+        <div class="selectors">
+          <label class="field"><span>Afficher</span>
+            <select id="convFiltre"><option value="">Toutes</option><option>À envoyer</option><option>Envoyée</option><option>Venu</option><option>Non venu</option><option>Annulée</option></select></label>
+          <div class="field"><span>&nbsp;</span><button id="convAlertBtn" type="button" class="btn-outline btn-fill">⚠ Alertes absences</button></div>
+        </div>
+        <div id="convAlerts"></div>
+        <div id="convList"></div>
+      </div>
+
+      <div id="dirCahier" class="dir-pane hidden">
+        <div class="selectors">
+          <label class="field"><span>Du</span><input id="cahFrom" type="date"></label>
+          <label class="field"><span>Au</span><input id="cahTo" type="date"></label>
+          <label class="field"><span>Classe</span><select id="cahClasse"></select></label>
+        </div>
+        <button id="cahBtn" type="button" class="btn-primary btn-block">Afficher le cahier de textes</button>
+        <div id="cahOut"></div>
+      </div>
+
+      <div id="dirAvis" class="dir-pane hidden">
+        <div class="card">
+          <h3>📣 Nouvel avis</h3>
+          <label class="field"><span>Message</span><textarea id="avMsg" rows="3" maxlength="500" placeholder="Ex. : Conseil de classe lundi à 14h en salle des professeurs."></textarea></label>
+          <div class="selectors">
+            <label class="field"><span>Pour</span><select id="avPour"><option value="Tous">Tout le monde</option><option value="Professeurs">Professeurs</option><option value="Administration">Administration</option></select></label>
+            <label class="field"><span>Du</span><input id="avDu" type="date"></label>
+            <label class="field"><span>Jusqu'au</span><input id="avAu" type="date"></label>
+          </div>
+          <button id="avBtn" type="button" class="btn-primary btn-block">Publier</button>
+        </div>
+        <div id="avList"></div>
+      </div>
+
       <div id="dirProfs" class="dir-pane hidden">
       <div id="adminCard" class="card">
         <h3>Professeurs</h3>
@@ -256,6 +315,39 @@
         <div id="profList" class="prof-list"></div>
       </div>
       </div>
+    </section>
+
+    <!-- Rapports de comportement -->
+    <section id="screenRapports" class="screen hidden">
+      <h2 class="screen-title">Rapports de comportement</h2>
+      <div class="card">
+        <h3>📝 Nouveau rapport</h3>
+        <div class="selectors">
+          <label class="field field-wide"><span>Classe</span><select id="rClasse"></select></label>
+          <label class="field field-wide"><span>Élève</span><select id="rEleve"></select></label>
+          <label class="field"><span>Date</span><input id="rDate" type="date"></label>
+          <label class="field"><span>Heure</span><input id="rHeure" type="time"></label>
+        </div>
+        <div class="field"><span>Type</span><div id="rTypes" class="chips"></div></div>
+        <div class="field" id="rGravWrap"><span>Gravité</span>
+          <div class="seg seg3" id="rGrav">
+            <button type="button" class="seg-btn" data-g="Léger">Léger</button>
+            <button type="button" class="seg-btn" data-g="Moyen">Moyen</button>
+            <button type="button" class="seg-btn" data-g="Grave">Grave</button>
+          </div></div>
+        <label class="field"><span>Ce qui s'est passé</span><textarea id="rDesc" rows="3" maxlength="600" placeholder="Faits précis, sans jugement."></textarea></label>
+        <label class="field"><span>Mesure prise</span><select id="rMesure">
+          <option>Aucune</option><option>Avertissement oral</option><option>Changement de place</option>
+          <option>Travail supplémentaire</option><option>Exclusion du cours</option><option>Appel aux parents</option><option>Félicitations</option><option>Autre</option></select></label>
+        <p class="muted small">Le rapport est envoyé au Surveillant général. « Grave » apparaît aussi en tête chez le Directeur.</p>
+        <p id="rError" class="error" role="alert"></p>
+        <button id="rSend" type="button" class="btn-primary btn-block">Envoyer le rapport</button>
+      </div>
+      <div class="list-head">
+        <h3 id="rListTitle">Mes rapports</h3>
+        <select id="rFiltre" class="mini-select"><option value="">Tous</option><option>Nouveau</option><option>Vu</option><option>Traité</option></select>
+      </div>
+      <div id="rList"></div>
     </section>
 
     <!-- Compte -->
@@ -292,9 +384,13 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16v2H4zM6 10h3v7H6zm5-5h3v12h-3zm5 8h3v4h-3z" fill="currentColor"/></svg>
       <span>Suivi</span>
     </button>
+    <button type="button" data-tab="Rapports" class="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6zm8 1.5V8h4.5zM8 12h10v2H8zm0 4h10v2H8z" fill="currentColor"/></svg>
+      <span>Rapports</span>
+    </button>
     <button type="button" data-tab="Direction" class="tab hidden" id="tabDirection">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z" fill="currentColor"/></svg>
-      <span>Direction</span>
+      <span id="tabDirLabel">Direction</span>
     </button>
     <button type="button" data-tab="Compte" class="tab">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5z" fill="currentColor"/></svg>
@@ -325,7 +421,7 @@
           <option value="Sport et EPS">Sport et EPS</option>
         </select></label>
       <label class="field"><span>Rôle</span>
-        <select id="pmRole"><option value="prof">Professeur</option><option value="admin">Direction (toutes les classes)</option></select></label>
+        <select id="pmRole"><option value="prof">Professeur</option><option value="directeur">Directeur</option><option value="nadir">Nadir (directeur des études)</option><option value="surveillant">Surveillant général</option></select></label>
       <div class="field" id="pmClassesWrap"><span>Classes</span><div id="pmClasses" class="checks"></div></div>
       <label class="field"><span id="pmCodeLabel">Code provisoire</span>
         <div class="row-input">
@@ -377,10 +473,10 @@
       <button id="hShowBtn" type="button" class="btn-primary btn-block">Afficher l'historique</button>
       <p id="hError" class="error" role="alert"></p>
       <div id="hOut"></div>
-      <div id="billetBar" class="billet-bar hidden">
-        <span id="billetCount"></span>
-        <button id="billetPrint" type="button" class="btn-primary">🖨 Imprimer</button>
-        <button id="billetClear" type="button" class="btn-link">Vider</button>
+      <div id="hFiche"></div>
+      <div class="hist-actions staff-only hidden" id="hStaffBtns">
+        <button id="hFicheBtn" type="button" class="btn-outline" disabled>🖨 Fiche élève</button>
+        <button id="hConvBtn" type="button" class="btn-outline" disabled>✉ Convoquer les parents</button>
       </div>
       <div class="modal-actions">
         <button id="hXlsxBtn" type="button" class="btn-primary" disabled>Excel</button>
@@ -410,6 +506,39 @@
         <button id="cmCancel" type="button" class="btn-outline">Annuler</button>
       </div>
       <button id="cmDelete" type="button" class="btn-danger btn-block hidden">Supprimer</button>
+    </form>
+  </div>
+
+  <div id="billetBar" class="billet-bar hidden">
+    <span id="billetCount"></span>
+    <button id="billetPrint" type="button" class="btn-primary">🖨 Imprimer</button>
+    <button id="billetClear" type="button" class="btn-link">Vider</button>
+  </div>
+
+  <!-- Convocation des parents -->
+  <div id="convModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cvTitle">
+    <form id="convForm" class="modal-box" autocomplete="off">
+      <h3 id="cvTitle">Convocation des parents</h3>
+      <div class="selectors" id="cvWho">
+        <label class="field field-wide"><span>Classe</span><select id="cvClasse"></select></label>
+        <label class="field field-wide"><span>Élève</span><select id="cvEleve"></select></label>
+      </div>
+      <p id="cvName" class="big-name hidden"></p>
+      <label class="field"><span>Motif</span><select id="cvMotif">
+        <option>Absences non justifiées</option><option>Retards répétés</option><option>Comportement</option>
+        <option>Résultats scolaires</option><option>Autre</option></select></label>
+      <label class="field"><span>Détail (imprimé sur la convocation)</span><input id="cvDetail" type="text" maxlength="300"></label>
+      <div class="selectors">
+        <label class="field"><span>Date du rendez-vous</span><input id="cvDate" type="date"></label>
+        <label class="field"><span>Heure</span><input id="cvHeure" type="time" value="10:00"></label>
+        <label class="field"><span>Statut</span><select id="cvStatut"><option>À envoyer</option><option>Envoyée</option><option>Venu</option><option>Non venu</option><option>Annulée</option></select></label>
+      </div>
+      <label class="field"><span>Note (suivi interne, non imprimée)</span><input id="cvNote" type="text" maxlength="300"></label>
+      <p id="cvError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <button id="cvSave" type="submit" class="btn-primary">Enregistrer</button>
+        <button id="cvCancel" type="button" class="btn-outline">Annuler</button>
+      </div>
     </form>
   </div>
 

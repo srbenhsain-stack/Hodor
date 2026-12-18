@@ -50,7 +50,8 @@ const APPELS = [
   const pr = gas.ss.getSheetByName('Professeurs');
   pr.data = [pr.data[0]].concat(PROFS.map(p => [p[0], p[1], p[2], p[3], 'prof', 'Oui']),
     [['admin999', 'Direction', '', '*', 'admin', 'Oui'], ['admin2', 'Mme Idrissi (administration)', '', '*', 'admin', ''],
-     ['hamdi@2027', 'M. Hamdi', 'Mathématiques', '2BACL-1', 'prof', '']]);
+     ['hamdi@2027', 'M. Hamdi', 'Mathématiques', '2BACL-1', 'prof', ''],
+     ['nadir1', 'M. Bennis', '', '*', 'nadir', 'Oui'], ['surv1', 'Mme Kabbaj', '', '*', 'surveillant', 'Oui']]);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date());
   const jours = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   const p = today.split('-').map(Number);
@@ -78,6 +79,23 @@ const APPELS = [
       if (!r.ok) throw new Error(JSON.stringify(r));
     }
   }
+
+  // rapports, cahier de textes, retards à l'entrée, convocation, avis
+  const R = (code, o) => { const r = call(gas, Object.assign({ action: 'saveRapport', code, id: require('crypto').randomUUID() }, o)); if (!r.ok) throw new Error(JSON.stringify(r)); };
+  R('chafik1', { classe: '2BACL-1', n: 2, date: today, heure: '10:25', type: 'Téléphone', gravite: 'Moyen', description: 'Utilise son téléphone malgré deux avertissements.', mesure: 'Avertissement oral' });
+  R('alami1', { classe: '2BACL-2', n: 7, date: today, heure: '09:40', type: 'Violence', gravite: 'Grave', description: 'Insulte un camarade et le bouscule à la sortie du cours.', mesure: 'Exclusion du cours' });
+  R('berrada1', { classe: '2BACL-2', n: 5, date: shift(today, -1), heure: '09:15', type: 'Positif', description: 'Aide spontanément deux camarades en difficulté.', mesure: 'Félicitations' });
+  for (const [classe, seance, code, txt] of [['2BACL-1', '08:00-09:00', 'alami1', 'Ch. 3 : le texte argumentatif, exercices 1 à 4'],
+    ['2BACL-1', '09:00-10:00', 'berrada1', 'الدرس 5 : القصيدة الحديثة'], ['2BACL-3', '08:00-09:00', 'chafik1', 'La conscience : Descartes']]) {
+    const a = APPELS.filter(x => x[0] === classe && x[1] === seance)[0];
+    call(gas, { action: 'submit', code, date: today, seance, classe, id: require('crypto').randomUUID(), createdAt: Date.now(),
+      records: a[3].map(([n, statut]) => ({ n, statut })), cahier: txt });
+  }
+  call(gas, { action: 'retardEntree', code: 'surv1', classe: '2BACL-3', n: 4, date: today, heure: '09:10', motif: 'Problème de transport' });
+  call(gas, { action: 'retardEntree', code: 'surv1', classe: '2BACL-1', n: 11, date: today, heure: '08:20' });
+  call(gas, { action: 'saveConvocation', code: 'surv1', classe: '2BACL-1', n: 2, motif: 'Absences non justifiées',
+    detail: '12 heure(s) d\'absence non justifiées depuis le 01/09/2026.', dateRdv: shift(today, 3), heureRdv: '10:00' });
+  call(gas, { action: 'saveAvis', code: 'nadir1', message: 'Conseil de classe des 2BACL lundi à 14h en salle des professeurs.', pour: 'Professeurs', date: today });
 
   const browser = await chromium.launch();
   const context = await browser.newContext({ ...devices['Galaxy S9+'], acceptDownloads: true, locale: 'fr-FR' });
@@ -163,6 +181,106 @@ const APPELS = [
   if (!txt.includes('Retard du bus scolaire') || !txt.includes('Certificat médical')) throw new Error('motifs du billet');
   if (!(await page.locator('#jMotif option', { hasText: 'Problème de transport' }).count())) throw new Error('motifs de la feuille');
   if (/parent|ولي الأمر/i.test(txt)) throw new Error('le billet ne doit plus mentionner le parent');
+  // ---- interfaces par rôle ----
+  const loginAs = async code => {
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(BASE);
+    await page.waitForSelector('#screenLogin:not(.hidden)');
+    await page.fill('#codeInput', code);
+    await page.click('#loginBtn');
+    await page.waitForSelector('#screenAppel:not(.hidden)');
+  };
+  await page.evaluate(() => document.getElementById('billetClear') && (window.state = null));
+  // professeur : avis, appel pré-coché (retard à l'entrée), cahier de textes ; rapport
+  await loginAs('alami1');
+  if (!(await page.textContent('#avisBox')).includes('Conseil de classe')) throw new Error('avis prof');
+  await page.selectOption('#selSeance', '09:00-10:00');
+  await page.selectOption('#selClasse', '2BACL-3');
+  await page.waitForFunction(() => document.getElementById('sessionInfo').textContent.includes('entrée'));
+  await page.fill('#cahierInput', 'Ch. 4 : la lettre formelle');
+  await shot('12-prof-appel', true);
+  await page.click('.tab[data-tab="Rapports"]');
+  await page.waitForSelector('#rList .rap-item');
+  await page.selectOption('#rClasse', '2BACL-1');
+  await page.selectOption('#rEleve', '6');
+  await page.click('#rTypes [data-type="Bavardage"]');
+  await page.click('#rGrav [data-g="Léger"]');
+  await page.fill('#rDesc', 'Bavarde pendant le contrôle malgré un rappel.');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('13-prof-rapport', true);
+  await page.click('#rSend');
+  await page.waitForFunction(() => document.querySelectorAll('#rList .rap-item').length === 2);
+  if (await page.isVisible('#tabDirection')) throw new Error('le prof ne doit pas voir Direction');
+  // surveillant général
+  await loginAs('surv1');
+  if ((await page.textContent('#tabDirLabel')).trim() !== 'Surveillance') throw new Error('onglet surveillance');
+  await page.click('.tab[data-tab="Direction"]');
+  await page.waitForSelector('#dashRapBtn');
+  const segs = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
+  if (segs.join() !== 'Jour,Entree,Parents') throw new Error('volets surveillant : ' + segs);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('14-surv-jour');
+  await page.click('.seg-btn[data-dir="Entree"]');
+  await page.waitForSelector('#entList .ent-item');
+  await page.fill('#entSearch', 'Kettani');
+  await page.waitForSelector('#entResults .ent-res');
+  await shot('15-surv-entree', true);
+  await page.click('#entResults .ent-res');
+  await page.waitForFunction(() => document.querySelectorAll('#entList .ent-item').length === 3);
+  await page.click('#entList [data-entbillet]');
+  await page.click('.seg-btn[data-dir="Parents"]');
+  await page.waitForSelector('#convList .conv-item');
+  await page.click('#convAlertBtn');
+  await page.waitForSelector('#convAlerts .card');
+  await shot('16-surv-parents', true);
+  await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+  await page.click('#convList [data-convprint]');
+  await page.waitForFunction(() => window.__printed === 1);
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: 794, height: 1123 });
+  await page.screenshot({ path: path.join(SHOTS, 'demo-20-convocation.png'), fullPage: true });
+  await page.emulateMedia({ media: 'screen' });
+  await page.setViewportSize(devices['Galaxy S9+'].viewport);
+  await page.click('.tab[data-tab="Rapports"]');
+  await page.waitForSelector('#rList .rap-item');
+  if (!(await page.textContent('#rList .rap-item')).includes('Violence')) throw new Error('le grave nouveau d\'abord');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => document.getElementById('rListTitle').scrollIntoView());
+  await shot('17-surv-rapports');
+  await page.click('#rList [data-rapfiche]');
+  await page.waitForSelector('#hFiche .rap-item');
+  await page.evaluate(() => document.getElementById('hFiche').scrollIntoView());
+  await shot('18-fiche-eleve');
+  await page.evaluate(() => { window.__printed = 0; });
+  await page.click('#hFicheBtn');
+  await page.waitForFunction(() => window.__printed === 1);
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: 794, height: 1123 });
+  await page.screenshot({ path: path.join(SHOTS, 'demo-21-fiche-print.png'), fullPage: true });
+  await page.emulateMedia({ media: 'screen' });
+  await page.setViewportSize(devices['Galaxy S9+'].viewport);
+  await page.click('#hClose');
+  // nadir
+  await loginAs('nadir1');
+  await page.click('.tab[data-tab="Direction"]');
+  const segsN = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
+  if (segsN.join() !== 'Jour,Profs,Edt,Cal,Cahier,Avis') throw new Error('volets nadir : ' + segsN);
+  await page.click('.seg-btn[data-dir="Cahier"]');
+  await page.waitForSelector('#cahOut table');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('19-nadir-cahier', true);
+  await page.click('.seg-btn[data-dir="Avis"]');
+  await page.waitForSelector('#avList .avis-item');
+  await shot('19b-nadir-avis');
+  // directeur : tous les volets
+  await loginAs('admin999');
+  await page.click('.tab[data-tab="Direction"]');
+  const segsD = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
+  if (segsD.length !== 8) throw new Error('volets directeur : ' + segsD);
+  await page.waitForSelector('#dashRapBtn');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('22-directeur');
+
   await browser.close();
   server.close();
   console.log('captures demo-*.png dans tests/screenshots/');
