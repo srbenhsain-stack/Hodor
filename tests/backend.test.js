@@ -562,6 +562,61 @@ test('billet : matière enregistrée, billet papier seul sans billet digital', (
   assert.match(call(gas, { action: 'retardEntree', code: 'surv222', classe: '2BACL-1', n: 6, date: '2099-01-01' }).error, /futur/);
 });
 
+test('import : listes d\'élèves (Massar) et emploi du temps', () => {
+  assert.match(call(gas, { action: 'importEleves', code: 'cens111', classes: [] }).error, /direction/);
+  const r = call(gas, { action: 'importEleves', code: 'admin999', classes: [
+    { classe: 'TCS-9', students: [{ n: 1, name: 'Amrani  Sara', massar: 'r130000001' }, { n: 2, name: 'Bennani Ali', massar: 'R130000002' }] }] });
+  assert.ok(r.ok && r.eleves === 2 && r.nouvelles[0] === 'TCS-9', JSON.stringify(r));
+  const el = gas.ss.getSheetByName('Élèves').data.filter(x => x[0] === 'TCS-9');
+  assert.deepStrictEqual(el[0], ['TCS-9', '1', 'Amrani Sara', 'R130000001']);
+  // réimport : remplace la classe, ne touche pas aux autres
+  const before = gas.ss.getSheetByName('Élèves').data.filter(x => x[0] === '2BACL-1').length;
+  call(gas, { action: 'importEleves', code: 'admin999', classes: [{ classe: 'TCS-9', students: [{ n: 1, name: 'Amrani Sara', massar: '' }] }] });
+  assert.strictEqual(gas.ss.getSheetByName('Élèves').data.filter(x => x[0] === 'TCS-9').length, 1);
+  assert.strictEqual(gas.ss.getSheetByName('Élèves').data.filter(x => x[0] === '2BACL-1').length, before);
+  assert.match(call(gas, { action: 'importEleves', code: 'admin999', classes: [{ classe: 'X1', students: [{ n: 1, name: 'A' }, { n: 1, name: 'B' }] }] }).error, /deux fois/);
+  // horaire : vérification puis import
+  const rows = [{ jour: 'Lundi', seance: '08:00-09:00', classe: 'TCS-9', prof: 'm. test', salle: 'S1' },
+                { jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-1', prof: 'M. Test' },
+                { jour: 'Lunday', seance: '08:00-09:00', classe: 'TCS-9', prof: 'M. Test' }];
+  const chk = call(gas, { action: 'importEdt', code: 'cens111', rows, check: true, mode: 'ajouter' });
+  assert.ok(chk.ok && chk.nbErrors >= 2, JSON.stringify(chk));
+  const imp = call(gas, { action: 'importEdt', code: 'cens111', rows: rows.slice(0, 1), mode: 'ajouter' });
+  assert.ok(imp.ok && imp.imported === 1, JSON.stringify(imp));
+  assert.match(call(gas, { action: 'importEdt', code: 'surv222', rows }).error, /direction/);
+});
+
+test('notes CC1 / CC2 : le prof remet, la surveillance suit', () => {
+  const q = { classe: '2BACL-2', semestre: 'S1' };
+  assert.match(call(gas, Object.assign({ action: 'saveNotes', code: 'surv222', notes: [] }, q)).error, /professeurs/);
+  assert.match(call(gas, Object.assign({ action: 'saveNotes', code: 'moncode-77', notes: [{ n: 1, cc1: '25' }] }, q)).error, /invalide/);
+  const s1 = call(gas, Object.assign({ action: 'saveNotes', code: 'moncode-77', 
+    notes: [{ n: 1, cc1: '12,5', cc2: '14' }, { n: 2, cc1: '9' }, { n: 3 }] }, q));
+  assert.ok(s1.ok && s1.saved === 2, JSON.stringify(s1));
+  const s2 = call(gas, Object.assign({ action: 'saveNotes', code: 'moncode-77', 
+    notes: [{ n: 1, cc1: '13', cc2: '14' }, { n: 2, cc1: '9', cc2: '10' }] }, q));
+  assert.ok(s2.ok);
+  const mine = call(gas, Object.assign({ action: 'notesClasse', code: 'moncode-77' }, q));
+  assert.strictEqual(mine.notes.length, 2); // remplacé, pas dupliqué
+  assert.strictEqual(mine.notes.filter(x => x.n === 1)[0].cc1, '13');
+  const suivi = call(gas, { action: 'notesSuivi', code: 'surv222', semestre: 'S1', withNotes: true });
+  const c = suivi.classes.filter(x => x.classe === '2BACL-2')[0];
+  const m = c.matieres.filter(x => x.matiere === 'Français')[0];
+  assert.ok(m && m.cc1 === 2 && m.cc2 === 2, JSON.stringify(c));
+  assert.ok(suivi.notes.length >= 2);
+});
+
+test('archiver l\'année : les lignes anciennes partent dans un autre fichier', () => {
+  assert.match(call(gas, { action: 'archiver', code: 'cens111', avant: '2026-12-10', confirm: 'ARCHIVER' }).error, /direction/);
+  assert.match(call(gas, { action: 'archiver', code: 'admin999', avant: '2026-12-10' }).error, /Confirmation/);
+  const n0 = gas.ss.getSheetByName('Absences').data.length;
+  const r = call(gas, { action: 'archiver', code: 'admin999', avant: '2026-12-10', confirm: 'ARCHIVER' });
+  assert.ok(r.ok && r.total > 0 && r.counts.Absences > 0, JSON.stringify(r));
+  const left = gas.ss.getSheetByName('Absences').data.filter(x => x[0] !== '' && x[0] != null);
+  const bad = left.filter(x => !(x[0] instanceof Date) && String(x[0]) < '2026-12-10');
+  assert.ok(left.length < n0 && !bad.length, 'reste ' + JSON.stringify(bad.slice(0, 3)));
+});
+
 test('avis internes : par destinataire et période', () => {
   assert.match(call(gas, { action: 'saveAvis', code: 'surv222', message: 'x' }).error, /direction/);
   const today = call(gas, { action: 'login', code: 'admin999' }).today;

@@ -42,6 +42,15 @@ class Sheet {
         }
         return range;
       },
+      clearContent() {
+        for (let i = 0; i < nr; i++) {
+          const row = sheet.data[a - 1 + i];
+          if (row) for (let j = 0; j < nc; j++) row[c - 1 + j] = '';
+        }
+        // comme Google Sheets : les lignes vides à la fin ne comptent plus
+        while (sheet.data.length > 1 && sheet.data[sheet.data.length - 1].every(v => v === '' || v == null)) sheet.data.pop();
+        return range;
+      },
       setNumberFormat() { return range; },
       setFontWeight() { return range; },
       setBackground() { return range; },
@@ -64,6 +73,7 @@ class Spreadsheet {
   setSpreadsheetTimeZone() {}
   getId() { return 'SS-ID-1'; }
   getUrl() { return 'https://docs.google.com/spreadsheets/d/SS-ID-1'; }
+  getName() { return 'Hodor'; }
 }
 
 function formatDate(d, tz, fmt) {
@@ -84,7 +94,7 @@ function createGas(opts) {
   const ctx = {
     SpreadsheetApp: {
       getActiveSpreadsheet: () => (opts.standalone ? null : ss),
-      create: () => { ss = new Spreadsheet(); ss.insertSheet('Hoja 1'); return ss; },
+      create: () => { const n = new Spreadsheet(); n.insertSheet('Hoja 1'); if (!ss) ss = n; ctx.__created = n; return n; },
       openById: () => ss,
       getUi: () => noopChain()
     },

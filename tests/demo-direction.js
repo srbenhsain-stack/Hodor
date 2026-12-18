@@ -216,7 +216,7 @@ const APPELS = [
   await page.click('.tab[data-tab="Direction"]');
   await page.waitForSelector('#dashRapBtn');
   const segs = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segs.join() !== 'Jour,Entree,Parents') throw new Error('volets surveillant : ' + segs);
+  if (segs.join() !== 'Jour,Entree,Parents,Notes') throw new Error('volets surveillant : ' + segs);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('14-surv-jour');
   await page.click('.seg-btn[data-dir="Entree"]');
@@ -302,7 +302,7 @@ const APPELS = [
   await loginAs('cens1');
   await page.click('.tab[data-tab="Direction"]');
   const segsN = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsN.join() !== 'Jour,Profs,Edt,Cal,Cahier,Avis') throw new Error('volets censeur : ' + segsN);
+  if (segsN.join() !== 'Jour,Profs,Edt,Cal,Cahier,Avis,Notes,Import') throw new Error('volets censeur : ' + segsN);
   await page.click('.seg-btn[data-dir="Cahier"]');
   await page.waitForSelector('#cahOut table');
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -318,7 +318,7 @@ const APPELS = [
   await loginAs('admin999');
   await page.click('.tab[data-tab="Direction"]');
   const segsD = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsD.length !== 9 || segsD[1] !== 'Bilan') throw new Error('volets directeur : ' + segsD);
+  if (segsD.length !== 11 || segsD[1] !== 'Bilan') throw new Error('volets directeur : ' + segsD);
   await page.waitForSelector('#dashRapBtn');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('22-directeur');

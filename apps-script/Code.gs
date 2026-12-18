@@ -25,6 +25,7 @@ var SHEET_CONVOC = 'Convocations';
 var SHEET_ENTREE = 'Retards entrée';
 var SHEET_AVIS = 'Avis';
 var SHEET_BILLETS = 'Billets';
+var SHEET_NOTES = 'Notes';
 
 var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
 var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
@@ -40,6 +41,7 @@ var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code 
                    'Date RDV', 'Heure RDV', 'Statut', 'Note', 'Par'];
 var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le', 'Matière'];
 var HEAD_AVIS = ['ID', 'Date', 'Pour', 'Message', 'Par', 'Jusqu\'au'];
+var HEAD_NOTES = ['Année', 'Semestre', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Matière', 'Professeur', 'CC1', 'CC2', 'Enregistré le'];
 var HEAD_BILLETS = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Période', 'Motif', 'Par', 'Reçu par', 'Reçu le', 'Matière'];
 
 // Rôles : prof, directeur (ancien « admin »), censeur (الناظر), surveillant (surveillant général)
@@ -121,6 +123,12 @@ function doPost(e) {
       case 'feuilleSheet': return json_(feuilleSheet_(prof, req));
       case 'bilan':        return json_(bilan_(prof, req));
       case 'bilanSheet':   return json_(bilanSheet_(prof, req));
+      case 'importEleves': return json_(importEleves_(prof, req));
+      case 'importEdt':    return json_(importEdt_(prof, req));
+      case 'archiver':     return json_(archiver_(prof, req));
+      case 'notesClasse':  return json_(notesClasse_(prof, req));
+      case 'saveNotes':    return json_(saveNotes_(prof, req));
+      case 'notesSuivi':   return json_(notesSuivi_(prof, req));
       case 'calendrier':   return json_(calendrier_(prof));
       case 'saveVacance':  return json_(saveVacance_(prof, req));
       case 'deleteVacance': return json_(deleteVacance_(prof, req));
@@ -684,6 +692,13 @@ function jourOf_(date) {
   return i === 0 ? '' : JOURS[i - 1];
 }
 
+/** Nom sans civilité, accents ni ponctuation (« M. Alami » = « ALAMI »), pour l'import. */
+function looseName_(s) {
+  return normName_(s).normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f]/g, '')
+    .replace(/^(m|mr|mme|mlle|melle|pr|prof|monsieur|madame|ذ|الاستاذ|الأستاذ|الأستاذة)[.\s]+/, '')
+    .replace(/[^a-z0-9\u0600-\u06ff ]/g, '').replace(/\s+/g, ' ').trim();
+}
+
 function normName_(s) {
   return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -1101,6 +1116,272 @@ function bilanSheet_(prof, req) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Import : listes d'élèves (Massar) et emploi du temps                 */
+/* ------------------------------------------------------------------ */
+
+/** Directeur : remplace la liste de chaque classe importée (les autres classes ne bougent pas). */
+function importEleves_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var classes = Array.isArray(req.classes) ? req.classes : [];
+  if (!classes.length) throw new Error('Rien à importer.');
+  var total = 0, add = [], names = {};
+  classes.forEach(function (c) {
+    var classe = String(c.classe || '').trim().replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9ÀÉÈ._-]{2,20}$/.test(classe)) throw new Error('Nom de classe invalide : « ' + c.classe + ' ».');
+    if (names[classe]) throw new Error('Classe en double : ' + classe);
+    names[classe] = true;
+    var seen = {};
+    (c.students || []).forEach(function (st) {
+      var n = Number(st.n), name = String(st.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+      var massar = String(st.massar || '').trim().toUpperCase().slice(0, 20);
+      if (!(n > 0 && n < 1000 && Math.floor(n) === n)) throw new Error(classe + ' : numéro invalide (' + st.n + ').');
+      if (seen[n]) throw new Error(classe + ' : le N° ' + n + ' apparaît deux fois.');
+      if (!name) throw new Error(classe + ' : nom manquant pour le N° ' + n + '.');
+      seen[n] = true;
+      add.push([classe, n, name, massar]);
+      total++;
+    });
+  });
+  if (!total || total > 5000) throw new Error('Nombre d\'élèves invalide (' + total + ').');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheet_(ss_(), SHEET_ELEVES, HEAD_ELEVES);
+    var before = readStudents_().order;
+    var keep = dataRows_(sh, HEAD_ELEVES.length).filter(function (r) {
+      return String(r[0]).trim() && !names[String(r[0]).trim()];
+    });
+    var rows = keep.concat(add.sort(function (a, b) { return a[0].localeCompare(b[0]) || a[1] - b[1]; }));
+    var last = sh.getLastRow();
+    if (last > 1) sh.getRange(2, 1, last - 1, HEAD_ELEVES.length).clearContent();
+    sh.getRange(2, 1, rows.length, HEAD_ELEVES.length).setNumberFormat('@').setValues(rows.map(function (r) {
+      return [String(r[0]), String(r[1]), String(r[2]), String(r[3])];
+    }));
+    return { ok: true, eleves: total, classes: Object.keys(names).length,
+             nouvelles: Object.keys(names).filter(function (c) { return before.indexOf(c) < 0; }) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Directeur / censeur : importe l'emploi du temps. check = vérifier sans écrire ; mode = 'remplacer' ou 'ajouter'. */
+function importEdt_(prof, req) {
+  requireRole_(prof, GESTION_PROFS);
+  var rows = Array.isArray(req.rows) ? req.rows : [];
+  if (!rows.length || rows.length > 3000) throw new Error('Rien à importer.');
+  var classes = readStudents_().order;
+  var profs = {};
+  profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.forEach(function (p) {
+    if (!p.rawName) return;
+    profs[normName_(p.rawName)] = p.rawName;
+    var k = looseName_(p.rawName);
+    if (k && !(k in profs)) profs[k] = p.rawName;
+  });
+  var findProf = function (n) { return profs[normName_(n)] || profs[looseName_(n)]; };
+  var remplacer = req.mode !== 'ajouter';
+  var existing = remplacer ? [] : readEdt_();
+  var used = {}, errors = [], ok = [];
+  existing.forEach(function (e) {
+    used['c|' + e.jour + '|' + e.seance + '|' + e.classe] = true;
+    used['p|' + e.jour + '|' + e.seance + '|' + normName_(e.prof)] = true;
+  });
+  rows.forEach(function (r, i) {
+    var line = r.line || i + 1, err = [];
+    var jour = String(r.jour || '').trim(), seance = String(r.seance || '').trim(), classe = String(r.classe || '').trim();
+    var pn = findProf(r.prof), salle = String(r.salle || '').trim().slice(0, 40);
+    if (JOURS.indexOf(jour) < 0) err.push('jour « ' + r.jour + ' »');
+    if (SEANCES.indexOf(seance) < 0) err.push('séance « ' + r.seance + ' »');
+    if (classes.indexOf(classe) < 0) err.push('classe inconnue « ' + r.classe + ' »');
+    if (!pn) err.push('professeur inconnu « ' + r.prof + ' »');
+    if (!err.length) {
+      if (used['c|' + jour + '|' + seance + '|' + classe]) err.push(classe + ' a déjà cours ' + jour + ' ' + seance);
+      else if (used['p|' + jour + '|' + seance + '|' + normName_(pn)]) err.push(pn + ' a déjà cours ' + jour + ' ' + seance);
+    }
+    if (err.length) { errors.push({ line: line, message: err.join(', ') }); return; }
+    used['c|' + jour + '|' + seance + '|' + classe] = true;
+    used['p|' + jour + '|' + seance + '|' + normName_(pn)] = true;
+    ok.push([jour, seance, classe, pn, salle]);
+  });
+  if (req.check) return { ok: true, valid: ok.length, errors: errors.slice(0, 200), nbErrors: errors.length };
+  if (!ok.length) throw new Error('Aucune ligne valide.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheet_(ss_(), SHEET_EDT, HEAD_EDT);
+    ensureHeaders_(sh, HEAD_EDT);
+    if (remplacer) {
+      var last = sh.getLastRow();
+      if (last > 1) sh.deleteRows(2, last - 1);
+    }
+    var start = sh.getLastRow() + 1;
+    sh.getRange(start, 1, ok.length, 5).setNumberFormat('@').setValues(ok);
+    return { ok: true, imported: ok.length, skipped: errors.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Archiver l'année : les lignes datées d'avant une date partent dans   */
+/* un nouveau fichier Google Sheets « Hodor – Archive … »               */
+/* ------------------------------------------------------------------ */
+
+var ARCHIVE_SHEETS = [
+  [SHEET_ABS, 0], [SHEET_JOURNAL, 2], [SHEET_ENTREE, 1], [SHEET_BILLETS, 1], [SHEET_CAHIER, 0],
+  [SHEET_COMPORT, 1], [SHEET_CONVOC, 1], [SHEET_AVIS, 1], [SHEET_CONGES, 2], [SHEET_NOTES, 10]
+];
+
+function archiver_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var avant = checkDate_(req.avant);
+  if (req.confirm !== 'ARCHIVER') throw new Error('Confirmation manquante.');
+  if (avant > today_()) throw new Error('La date doit être passée.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var ss = ss_(), counts = {}, arch = null, total = 0;
+    ARCHIVE_SHEETS.forEach(function (a) {
+      var sh = ss.getSheetByName(a[0]);
+      if (!sh || sh.getLastRow() < 2) return;
+      var width = sh.getLastColumn();
+      var head = sh.getRange(1, 1, 1, width).getValues()[0];
+      var data = sh.getRange(2, 1, sh.getLastRow() - 1, width).getValues();
+      var old = [], keep = [];
+      data.forEach(function (r) {
+        var d = cellDate_(r[a[1]]) || String(r[a[1]]).slice(0, 10);
+        (/^\d{4}-\d{2}-\d{2}$/.test(d) && d < avant ? old : keep).push(r);
+      });
+      if (!old.length) return;
+      if (!arch) arch = SpreadsheetApp.create('Hodor – Archive jusqu\'au ' + avant.split('-').reverse().join('-'));
+      var as = arch.insertSheet(a[0]);
+      as.getRange(1, 1, 1, width).setValues([head]).setFontWeight('bold');
+      as.getRange(2, 1, old.length, width).setValues(old);
+      as.setFrozenRows(1);
+      sh.getRange(2, 1, data.length, width).clearContent();
+      if (keep.length) sh.getRange(2, 1, keep.length, width).setValues(keep);
+      counts[a[0]] = old.length;
+      total += old.length;
+    });
+    if (!arch) return { ok: true, total: 0, counts: counts };
+    var first = arch.getSheetByName('Sheet1') || arch.getSheetByName('Feuille 1') || arch.getSheetByName('Hoja 1');
+    if (first && arch.getSheets().length > 1) arch.deleteSheet(first);
+    return { ok: true, total: total, counts: counts, url: arch.getUrl(), name: arch.getName() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Notes des contrôles continus (CC1, CC2) remises à la surveillance    */
+/* ------------------------------------------------------------------ */
+
+function anneeScolaire_() {
+  var t = today_(), y = Number(t.slice(0, 4)) - (Number(t.slice(5, 7)) >= 9 ? 0 : 1);
+  return y + '-' + (y + 1);
+}
+
+function checkSemestre_(s) {
+  s = String(s || '').trim();
+  if (s !== 'S1' && s !== 'S2') throw new Error('Semestre invalide.');
+  return s;
+}
+
+function readNotes_() {
+  var sh = ss_().getSheetByName(SHEET_NOTES);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_NOTES.length).map(function (r) {
+    return { annee: String(r[0]), semestre: String(r[1]), classe: String(r[2]), n: Number(r[3]), name: String(r[4]),
+             massar: String(r[5]), matiere: String(r[6]), prof: String(r[7]),
+             cc1: r[8] === '' || r[8] == null ? '' : String(r[8]), cc2: r[9] === '' || r[9] == null ? '' : String(r[9]),
+             savedAt: String(r[10]) };
+  }).filter(function (x) { return x.classe && x.n; });
+}
+
+function noteVal_(v) {
+  if (v === '' || v == null) return '';
+  var x = Number(String(v).replace(',', '.').trim());
+  if (!(x >= 0 && x <= 20)) throw new Error('Note invalide : « ' + v + ' » (entre 0 et 20).');
+  return String(Math.round(x * 100) / 100);
+}
+
+/** Notes d'une classe : un professeur voit sa matière ; le personnel voit toutes les matières. */
+function notesClasse_(prof, req) {
+  var classe = checkClasse_(prof, req.classe), semestre = checkSemestre_(req.semestre), annee = anneeScolaire_();
+  var matiere = isStaff_(prof) ? String(req.matiere || '') : (prof.matiere || String(req.matiere || ''));
+  var notes = readNotes_().filter(function (x) {
+    return x.annee === annee && x.semestre === semestre && x.classe === classe && (!matiere || x.matiere === matiere);
+  });
+  return { ok: true, annee: annee, semestre: semestre, classe: classe, matiere: matiere,
+           students: readStudents_().byClass[classe] || [], notes: notes };
+}
+
+/** Le professeur remet les notes CC1 / CC2 de sa matière pour une classe (remplace la version précédente). */
+function saveNotes_(prof, req) {
+  if (prof.role !== 'prof') throw new Error('Seuls les professeurs saisissent les notes.');
+  var classe = checkClasse_(prof, req.classe), semestre = checkSemestre_(req.semestre), annee = anneeScolaire_();
+  var matiere = txt_(prof.matiere || req.matiere, 60);
+  if (!matiere) throw new Error('Choisissez la matière.');
+  var students = readStudents_().byClass[classe] || [];
+  var byN = {};
+  students.forEach(function (st) { byN[st.n] = st; });
+  var now = nowStr_(), rows = [];
+  (req.notes || []).forEach(function (x) {
+    var st = byN[Number(x.n)];
+    if (!st) return;
+    var cc1 = noteVal_(x.cc1), cc2 = noteVal_(x.cc2);
+    if (cc1 === '' && cc2 === '') return;
+    rows.push([annee, semestre, classe, String(st.n), st.name, st.massar, matiere, prof.name, cc1, cc2, now]);
+  });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheetT_(SHEET_NOTES, HEAD_NOTES);
+    var data = dataRows_(sh, HEAD_NOTES.length);
+    for (var i = data.length - 1; i >= 0; i--) {
+      var r = data[i];
+      if (String(r[0]) === annee && String(r[1]) === semestre && String(r[2]) === classe && String(r[6]) === matiere) sh.deleteRows(i + 2, 1);
+    }
+    if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEAD_NOTES.length).setNumberFormat('@').setValues(rows);
+    return { ok: true, saved: rows.length, savedAt: now, matiere: matiere };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Personnel : quelles matières ont remis leurs notes, classe par classe (matières attendues d'après l'horaire). */
+function notesSuivi_(prof, req) {
+  requireAdmin_(prof);
+  var semestre = checkSemestre_(req.semestre), annee = anneeScolaire_();
+  var all = readStudents_();
+  var mat = {};
+  profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.forEach(function (p) { if (p.rawName) mat[normName_(p.rawName)] = p.matiere; });
+  var grid = {};
+  var cell = function (classe, matiere, prof) {
+    var g = grid[classe] = grid[classe] || {};
+    return g[matiere] = g[matiere] || { matiere: matiere, prof: prof || '', cc1: 0, cc2: 0, savedAt: '' };
+  };
+  readEdt_().forEach(function (e) {
+    var m = mat[normName_(e.prof)];
+    if (m && all.byClass[e.classe]) cell(e.classe, m, e.prof);
+  });
+  var notes = readNotes_().filter(function (x) { return x.annee === annee && x.semestre === semestre; });
+  notes.forEach(function (x) {
+    var c = cell(x.classe, x.matiere, x.prof);
+    c.prof = x.prof;
+    if (x.cc1 !== '') c.cc1++;
+    if (x.cc2 !== '') c.cc2++;
+    if (x.savedAt > c.savedAt) c.savedAt = x.savedAt;
+  });
+  var classes = (req.classe ? [req.classe] : all.order).map(function (c) {
+    var g = grid[c] || {};
+    return { classe: c, effectif: (all.byClass[c] || []).length,
+             matieres: Object.keys(g).sort().map(function (k) { return g[k]; }) };
+  });
+  return { ok: true, annee: annee, semestre: semestre, classes: classes,
+           notes: req.withNotes ? notes : undefined };
 }
 
 /* ------------------------------------------------------------------ */

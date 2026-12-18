@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.16.0';
+  var VERSION = '1.17.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -194,12 +194,806 @@
   }
 
   /* ================================================================ */
+  /* Importer : listes d'élèves (Massar), emploi du temps ; archive    */
+  /* ================================================================ */
+
+  /** Texte CSV / copié d'Excel → lignes (séparateur tabulation, point-virgule ou virgule). */
+  function parseDelimited(text) {
+    text = String(text || '').replace(/^\uFEFF/, '');
+    var head = text.split(/\r?\n/).slice(0, 5).join('\n');
+    var sc = (head.match(/;/g) || []).length, cc = (head.match(/,/g) || []).length;
+    var d = head.indexOf('\t') >= 0 ? '\t' : (sc && sc >= cc ? ';' : ',');
+    var rows = [], row = [], cur = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (q) {
+        if (ch === '"') { if (text.charAt(i + 1) === '"') { cur += '"'; i++; } else q = false; } else cur += ch;
+      } else if (ch === '"' && !cur) q = true;
+      else if (ch === d) { row.push(cur.trim()); cur = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text.charAt(i + 1) === '\n') i++;
+        row.push(cur.trim()); rows.push(row); row = []; cur = '';
+      } else cur += ch;
+    }
+    if (cur || row.length) { row.push(cur.trim()); rows.push(row); }
+    return rows;
+  }
+
+  /** Fichier choisi → Promise<[{name, rows}]> (.xlsx ou CSV). */
+  function readTableFile(file) {
+    return file.arrayBuffer().then(function (buf) {
+      var u = new Uint8Array(buf);
+      if (u[0] === 0x50 && u[1] === 0x4B) return HodorXLSX.read(buf);
+      if (u[0] === 0xD0 && u[1] === 0xCF) {
+        throw new Error('Ancien format Excel (.xls) : ouvrez le fichier et enregistrez-le en .xlsx, ou copiez-collez les cellules.');
+      }
+      var text = new TextDecoder('utf-8').decode(u);
+      if (text.indexOf('\uFFFD') >= 0) text = new TextDecoder('windows-1256').decode(u);
+      return [{ name: file.name.replace(/\.[^.]+$/, ''), rows: parseDelimited(text) }];
+    });
+  }
+
+  function normHead(s) {
+    return String(s == null ? '' : s).toLowerCase().normalize('NFD')
+      .replace(/[\u0300-\u036f\u064b-\u065f\u0640]/g, '').replace(/[:：*]/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function colLabel(rows, head, i) {
+    var h = head >= 0 && rows[head] ? rows[head][i] : '';
+    return 'Col. ' + HodorXLSX.colName(i) + (h ? ' : \u2068' + String(h).slice(0, 18) + '\u2069' : '');
+  }
+
+  /* ---------- Élèves ---------- */
+
+  var EL_FIELDS = [
+    { k: 'n', label: 'N°' }, { k: 'nom', label: 'Nom (ou nom et prénom)' },
+    { k: 'prenom', label: 'Prénom' }, { k: 'massar', label: 'Code Massar' }
+  ];
+
+  function elHeadKey(h) {
+    h = normHead(h);
+    if (!h) return '';
+    if (/massar|\bcne\b|مسار|الرمز|رمز التلميذ/.test(h) || h === 'code' || h === 'code eleve') return 'massar';
+    if (/^(nom et prenom|nom complet|nom & prenom|nom prenom|prenom et nom|eleve|nom de l'eleve|الاسم الكامل|الاسم والنسب|النسب والاسم|اسم التلميذ|التلميذ)$/.test(h)) return 'full';
+    if (/^(n|n°|nº|no|no\.|n\.|num|numero|n° d'ordre|rang|ordre|ر\.?ت|ر ت|رت|ت|الرقم|الرقم الترتيبي|رقم الترتيب)$/.test(h)) return 'n';
+    if (/^(nom|nom de famille|النسب|الاسم العائلي|العائلي)$/.test(h)) return 'nom';
+    if (/^(prenom|الاسم|الاسم الشخصي|الشخصي)$/.test(h)) return 'prenom';
+    if (/^(classe|groupe|القسم|الفصل)$/.test(h)) return 'classe';
+    return '';
+  }
+
+  function guessClasse(rows, upto, sheetName) {
+    for (var r = 0; r < Math.min(upto, rows.length); r++) {
+      var row = rows[r] || [];
+      for (var c = 0; c < row.length; c++) {
+        var cell = String(row[c] || ''), m = /(classe|القسم|الفصل)\s*[:：]?\s*(.*)$/i.exec(cell);
+        if (!m) continue;
+        var v = m[2].trim();
+        if (!v) for (var k = c + 1; k < row.length; k++) if (String(row[k] || '').trim()) { v = String(row[k]).trim(); break; }
+        v = v.replace(/\s+/g, '');
+        if (/^[A-Za-z0-9._-]{2,20}$/.test(v)) return v.toUpperCase();
+      }
+    }
+    var s = String(sheetName || '').replace(/\s+/g, '');
+    return /^(sheet|feuil|feuille|hoja|page|tableau|data)\d*$/i.test(s) || !/^[A-Za-z0-9._-]{2,20}$/.test(s) ? '' : s.toUpperCase();
+  }
+
+  /** Une feuille → un ou plusieurs blocs (un par classe). */
+  function elBlocks(sheet) {
+    var rows = sheet.rows.filter(function (r) { return r; }), head = -1, map = { n: -1, nom: -1, prenom: -1, massar: -1, classe: -1 };
+    for (var r = 0; r < Math.min(25, rows.length) && head < 0; r++) {
+      var keys = (rows[r] || []).map(elHeadKey);
+      var found = keys.filter(Boolean).length;
+      if (found >= 2 || keys.indexOf('massar') >= 0) {
+        head = r;
+        keys.forEach(function (k, i) {
+          if (k === 'full') k = 'nom';
+          if (k && map[k] < 0) map[k] = i;
+        });
+        if (keys.indexOf('full') >= 0) map.prenom = -1;
+      }
+    }
+    var body = rows.slice(head + 1);
+    if (map.massar < 0) {
+      var width = body.reduce(function (m, x) { return Math.max(m, x.length); }, 0);
+      for (var c = 0; c < width && map.massar < 0; c++) {
+        var hits = body.filter(function (x) { return /^[A-Z]\d{6,12}$/i.test(String(x[c] || '').trim()); }).length;
+        if (hits && hits >= body.length / 2) map.massar = c;
+      }
+    }
+    if (head < 0 && map.nom < 0) {
+      // pas d'en-tête : première colonne de texte = nom, une colonne de petits nombres = N°
+      var first = body.filter(function (x) { return x.length; })[0] || [];
+      first.forEach(function (v, i) {
+        v = String(v || '').trim();
+        if (i === map.massar || !v) return;
+        if (map.n < 0 && /^\d{1,3}$/.test(v)) map.n = i;
+        else if (map.nom < 0 && !/^\d+$/.test(v)) map.nom = i;
+        else if (map.prenom < 0 && map.nom >= 0 && !/^\d+$/.test(v)) map.prenom = i;
+      });
+    }
+    var base = { sheet: sheet.name, rows: rows, head: head, map: map, include: true };
+    if (map.classe >= 0) {
+      var groups = {}, order = [];
+      body.forEach(function (x) {
+        var c = String(x[map.classe] || '').replace(/\s+/g, '').toUpperCase();
+        if (!c) return;
+        if (!groups[c]) { groups[c] = []; order.push(c); }
+        groups[c].push(x);
+      });
+      if (order.length) {
+        return order.map(function (c) {
+          return { sheet: sheet.name, rows: (head >= 0 ? [rows[head]] : []).concat(groups[c]), head: head >= 0 ? 0 : -1,
+                   map: map, include: true, classe: c };
+        });
+      }
+    }
+    base.classe = guessClasse(rows, head >= 0 ? head + 1 : 10, sheet.name);
+    return [base];
+  }
+
+  function elStudents(b) {
+    var out = [], m = b.map, seq = 0;
+    b.rows.slice(b.head + 1).forEach(function (x) {
+      var get = function (i) { return i >= 0 ? String(x[i] == null ? '' : x[i]).trim() : ''; };
+      var name = [get(m.nom), get(m.prenom)].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+      if (!name) return;
+      var n;
+      if (m.n >= 0) {
+        n = Number(get(m.n).replace(/[^\d]/g, ''));
+        if (!get(m.n) || !(n > 0)) return; // ligne de titre ou de total
+      } else n = ++seq;
+      out.push({ n: n, name: name, massar: get(m.massar).toUpperCase() });
+    });
+    return out;
+  }
+
+  function elCheck(b, st) {
+    var err = [];
+    if (!/^[A-Za-z0-9ÀÉÈ._-]{2,20}$/.test(b.classe || '')) err.push('Indiquez le nom de la classe (ex. TCS-1, lettres latines).');
+    if (!st.length) err.push('Aucun élève reconnu : vérifiez les colonnes.');
+    var seen = {};
+    st.forEach(function (s) { if (seen[s.n]) err.push('Le N° ' + s.n + ' apparaît deux fois.'); seen[s.n] = true; });
+    if (b.map.massar < 0) err.push('Colonne « Code Massar » non trouvée (facultative, mais conseillée).');
+    return err;
+  }
+
+  function renderImpEleves() {
+    var box = $('impElOut'), blocks = state.impEl || [];
+    if (!blocks.length) { box.innerHTML = ''; return; }
+    var known = {};
+    ((state.profile && state.profile.classes) || []).forEach(function (c) { known[c.name] = c.students.length; });
+    var nbC = 0, nbE = 0, bad = 0, names = {};
+    var html = blocks.map(function (b, i) {
+      var st = elStudents(b), err = elCheck(b, st);
+      if (b.include && names[b.classe]) err.unshift('Classe « ' + b.classe + ' » en double.');
+      if (b.include) names[b.classe] = true;
+      var blocking = err.filter(function (e) { return e.indexOf('facultative') < 0; }).length;
+      if (b.include) { nbC++; nbE += st.length; if (blocking) bad++; }
+      var width = b.rows.reduce(function (m, x) { return Math.max(m, x.length); }, 0);
+      var opts = function (sel) {
+        var o = '<option value="-1">—</option>';
+        for (var c = 0; c < width; c++) o += '<option value="' + c + '"' + (c === sel ? ' selected' : '') + '>' + esc(colLabel(b.rows, b.head, c)) + '</option>';
+        return o;
+      };
+      var prev = st.length > 5 ? st.slice(0, 4).concat([null, st[st.length - 1]]) : st;
+      return '<div class="imp-block' + (b.include ? '' : ' off') + '" data-b="' + i + '">' +
+        '<div class="imp-head"><label><input type="checkbox" data-inc' + (b.include ? ' checked' : '') + '> ' + esc(b.sheet) + '</label>' +
+        '<span>Classe</span><input type="text" data-cl value="' + esc(b.classe || '') + '" placeholder="TCS-1" autocapitalize="characters">' +
+        '<b>' + st.length + ' élèves</b>' +
+        (known[b.classe] != null ? ' <span class="muted small">remplace la liste actuelle (' + known[b.classe] + ')</span>' :
+          (b.classe ? ' <span class="muted small">nouvelle classe</span>' : '')) + '</div>' +
+        '<div class="imp-map">' + EL_FIELDS.map(function (f) {
+          return '<label>' + esc(f.label) + '<select data-map="' + f.k + '">' + opts(b.map[f.k]) + '</select></label>';
+        }).join('') + '</div>' +
+        err.map(function (e) { return '<p class="imp-err">⚠ ' + esc(e) + '</p>'; }).join('') +
+        (st.length ? '<table class="imp-prev"><tr><th>N°</th><th>Nom et prénom</th><th>Code Massar</th></tr>' + prev.map(function (s) {
+          return s ? '<tr><td>' + s.n + '</td><td>' + esc(s.name) + '</td><td>' + esc(s.massar) + '</td></tr>' : '<tr><td colspan="3" class="muted">…</td></tr>';
+        }).join('') + '</table>' : '') + '</div>';
+    }).join('');
+    html += '<p class="imp-sum">' + nbC + ' classe(s) · ' + nbE + ' élèves' + (bad ? ' — <span class="imp-err">' + bad + ' à corriger</span>' : '') + '</p>' +
+      '<button id="impElGo" type="button" class="btn-primary btn-fill"' + (nbC && !bad ? '' : ' disabled') + '>Importer ' + nbC + ' classe(s)</button>';
+    box.innerHTML = html;
+  }
+
+  function loadImpEleves(sheets) {
+    var blocks = [];
+    sheets.forEach(function (s) { if (s.rows.some(function (r) { return r && r.join('').trim(); })) blocks = blocks.concat(elBlocks(s)); });
+    if (!blocks.length) throw new Error('Le fichier est vide.');
+    state.impEl = blocks;
+    renderImpEleves();
+  }
+
+  function onImpElClick(ev) {
+    if (ev.target.id !== 'impElGo') return;
+    var blocks = (state.impEl || []).filter(function (b) { return b.include; });
+    var classes = blocks.map(function (b) { return { classe: b.classe, students: elStudents(b) }; });
+    var total = classes.reduce(function (s, c) { return s + c.students.length; }, 0);
+    if (!confirm('Importer ' + classes.length + ' classe(s), ' + total + ' élèves ?\nLa liste actuelle de ces classes sera remplacée.')) return;
+    ev.target.disabled = true;
+    api('importEleves', { classes: classes }).then(function (res) {
+      toast(res.eleves + ' élèves importés ✓', 'ok', 3500);
+      $('impElOut').innerHTML = '<p class="imp-ok">✓ ' + res.eleves + ' élèves, ' + res.classes + ' classe(s) importés.' +
+        (res.nouvelles.length ? ' Nouvelles classes : ' + esc(res.nouvelles.join(', ')) + '.' : '') + '</p>' +
+        '<p class="muted small">Pensez à donner ces classes aux professeurs (rubrique Profs) et à importer l\'emploi du temps.</p>';
+      state.impEl = null;
+      refreshProfile(false);
+    }).catch(function (err) {
+      ev.target.disabled = false;
+      toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000);
+    });
+  }
+
+  function onImpElChange(ev) {
+    var blk = ev.target.closest('[data-b]');
+    if (!blk || !state.impEl) return;
+    var b = state.impEl[Number(blk.getAttribute('data-b'))];
+    if (ev.target.hasAttribute('data-inc')) b.include = ev.target.checked;
+    if (ev.target.hasAttribute('data-cl')) b.classe = ev.target.value.replace(/\s+/g, '').toUpperCase();
+    var k = ev.target.getAttribute('data-map');
+    if (k) b.map[k] = Number(ev.target.value);
+    renderImpEleves();
+  }
+
+  function onImpElModel() {
+    var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; };
+    var rows = [[H('N°'), H('Nom'), H('Prénom'), H('Code Massar')]];
+    [[1, 'NOM', 'Prénom', 'A000000001'], [2, 'NOM', 'Prénom', 'A000000002']].forEach(function (r) { rows.push(r.map(C)); });
+    var aide = [[{ v: 'Modèle Hodor — listes d\'élèves', s: 1 }], [],
+      [C('Une feuille par classe : le nom de la feuille = le nom de la classe (ex. TCS-1, 1BACSE-2).')],
+      [C('Colonnes : N°, Nom, Prénom, Code Massar (ou une seule colonne « Nom et prénom »).')],
+      [C('Vous pouvez aussi utiliser une seule feuille avec une colonne « Classe ».')],
+      [C('Les fichiers exportés de Massar (.xlsx) sont reconnus directement.')]];
+    downloadBlob('Modele_listes_eleves.xlsx', HodorXLSX.build([
+      { name: 'TCS-1', rows: rows, widths: [6, 22, 22, 16], freeze: { row: 1, col: 0 } },
+      { name: 'Aide', rows: aide, widths: [90] }
+    ]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  function onExpEleves() {
+    var classes = (state.profile && state.profile.classes) || [];
+    if (!classes.length) { toast('Aucune classe.', 'warn'); return; }
+    var H = function (v) { return { v: v, s: 2 }; };
+    var sheets = byNiveau(classes.map(function (c) { return c.name; })).reduce(function (a, g) { return a.concat(g.classes); }, [])
+      .map(function (name) {
+        var c = classes.filter(function (x) { return x.name === name; })[0];
+        var rows = [[H('N°'), H('Nom et prénom'), H('Code Massar')]];
+        c.students.forEach(function (s) { rows.push([{ v: s.n, s: 6 }, { v: s.name, s: 3 }, { v: s.massar || '', s: 3 }]); });
+        return { name: name.slice(0, 31), rows: rows, widths: [6, 34, 16], freeze: { row: 1, col: 0 } };
+      });
+    downloadBlob('Listes_eleves_' + today() + '.xlsx', HodorXLSX.build(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  /* ---------- Emploi du temps ---------- */
+
+  var EDT_FIELDS = [
+    { k: 'jour', label: 'Jour' }, { k: 'seance', label: 'Séance / heure' }, { k: 'classe', label: 'Classe' },
+    { k: 'prof', label: 'Professeur' }, { k: 'salle', label: 'Salle' }
+  ];
+  var JOUR_MAP = {
+    lundi: 'Lundi', mardi: 'Mardi', mercredi: 'Mercredi', jeudi: 'Jeudi', vendredi: 'Vendredi', samedi: 'Samedi',
+    lun: 'Lundi', mar: 'Mardi', mer: 'Mercredi', jeu: 'Jeudi', ven: 'Vendredi', sam: 'Samedi',
+    'الاثنين': 'Lundi', 'الثلاثاء': 'Mardi', 'الاربعاء': 'Mercredi', 'الخميس': 'Jeudi', 'الجمعة': 'Vendredi', 'السبت': 'Samedi'
+  };
+
+  function edtHeadKey(h) {
+    h = normHead(h);
+    if (/^(jour|jours|day|اليوم|يوم|الايام)$/.test(h)) return 'jour';
+    if (/^(seance|seances|heure|heures|horaire|creneau|plage|الحصة|الحصص|الساعة|التوقيت|الوقت)/.test(h)) return 'seance';
+    if (/^(classe|classes|groupe|القسم|الاقسام|الفوج|الفصل)/.test(h)) return 'classe';
+    if (/^(prof|professeur|enseignant|الاستاذ|الاستاذة|المدرس|الاسم)/.test(h)) return 'prof';
+    if (/^(salle|local|القاعة|قاعة)/.test(h)) return 'salle';
+    return '';
+  }
+
+  function normJour(v) {
+    var h = normHead(v).replace(/[^a-z\u0600-\u06ff]/g, '');
+    return JOUR_MAP[h] || JOUR_MAP['ال' + h] || String(v || '').trim();
+  }
+
+  /** « 8-9 », « 8h-9h », « 08h00 - 09h00 », « 14:00-15:00 » → « HH:MM-HH:MM ». */
+  function normSeance(v) {
+    var s = String(v || '').trim();
+    var m = /(\d{1,2})\s*(?:[h:.]\s*(\d{2})?)?\s*(?:-|–|—|à|a|>|\/|الى|إلى)\s*(\d{1,2})\s*(?:[h:.]\s*(\d{2})?)?/i.exec(s);
+    var p = function (x) { return (x < 10 ? '0' : '') + x; };
+    var fix = function (x) { x = Number(x); return x < 7 ? x + 12 : x; };
+    if (m) return p(fix(m[1])) + ':' + (m[2] || '00') + '-' + p(fix(m[3])) + ':' + (m[4] || '00');
+    m = /^(\d{1,2})\s*(?:[h:.]\s*(\d{2})?)?$/i.exec(s);
+    if (m) { var a = fix(m[1]); return p(a) + ':' + (m[2] || '00') + '-' + p(a + 1) + ':' + (m[2] || '00'); }
+    return s;
+  }
+
+  function edtBlock(sheet) {
+    var rows = sheet.rows.filter(function (r) { return r; }), head = -1, map = { jour: -1, seance: -1, classe: -1, prof: -1, salle: -1 };
+    for (var r = 0; r < Math.min(25, rows.length) && head < 0; r++) {
+      var keys = (rows[r] || []).map(edtHeadKey);
+      if (keys.filter(Boolean).length >= 3) {
+        head = r;
+        keys.forEach(function (k, i) { if (k && map[k] < 0) map[k] = i; });
+      }
+    }
+    if (head < 0) { head = -1; map = { jour: 0, seance: 1, classe: 2, prof: 3, salle: 4 }; }
+    return { sheet: sheet.name, rows: rows, head: head, map: map, include: true };
+  }
+
+  function edtRows(b) {
+    var m = b.map, out = [];
+    b.rows.slice(b.head + 1).forEach(function (x, i) {
+      var get = function (k) { return m[k] >= 0 ? String(x[m[k]] == null ? '' : x[m[k]]).trim() : ''; };
+      if (!get('jour') && !get('classe') && !get('prof')) return;
+      out.push({ jour: normJour(get('jour')), seance: normSeance(get('seance')), classe: get('classe').replace(/\s+/g, '').toUpperCase(),
+                 prof: get('prof'), salle: get('salle'), where: b.sheet + ', ligne ' + (b.head + 2 + i) });
+    });
+    return out;
+  }
+
+  function allEdtRows() {
+    var rows = [];
+    (state.impEdt || []).forEach(function (b) { if (b.include) rows = rows.concat(edtRows(b)); });
+    return rows;
+  }
+
+  function renderImpEdt() {
+    var box = $('impEdtOut'), blocks = state.impEdt || [];
+    if (!blocks.length) { box.innerHTML = ''; return; }
+    var total = 0;
+    var html = blocks.map(function (b, i) {
+      var rows = edtRows(b);
+      if (b.include) total += rows.length;
+      var width = b.rows.reduce(function (m, x) { return Math.max(m, x.length); }, 0);
+      var opts = function (sel) {
+        var o = '<option value="-1">—</option>';
+        for (var c = 0; c < width; c++) o += '<option value="' + c + '"' + (c === sel ? ' selected' : '') + '>' + esc(colLabel(b.rows, b.head, c)) + '</option>';
+        return o;
+      };
+      return '<div class="imp-block' + (b.include ? '' : ' off') + '" data-b="' + i + '">' +
+        '<div class="imp-head"><label><input type="checkbox" data-inc' + (b.include ? ' checked' : '') + '> ' + esc(b.sheet) + '</label>' +
+        '<b>' + rows.length + ' cours</b></div>' +
+        '<div class="imp-map">' + EDT_FIELDS.map(function (f) {
+          return '<label>' + esc(f.label) + '<select data-map="' + f.k + '">' + opts(b.map[f.k]) + '</select></label>';
+        }).join('') + '</div>' +
+        (rows.length ? '<table class="imp-prev"><tr><th>Jour</th><th>Séance</th><th>Classe</th><th>Professeur</th><th>Salle</th></tr>' +
+          rows.slice(0, 4).map(function (r) {
+            return '<tr><td>' + esc(r.jour) + '</td><td>' + esc(r.seance) + '</td><td>' + esc(r.classe) + '</td><td>' + esc(r.prof) + '</td><td>' + esc(r.salle) + '</td></tr>';
+          }).join('') + '</table>' : '<p class="imp-err">⚠ Aucun cours reconnu : vérifiez les colonnes.</p>') + '</div>';
+    }).join('');
+    html += '<p class="imp-sum">' + total + ' cours à importer</p>' +
+      '<label class="field"><span>Mode</span><select id="impEdtMode">' +
+      '<option value="remplacer">Remplacer tout l\'emploi du temps actuel</option><option value="ajouter">Ajouter à l\'emploi du temps actuel</option></select></label>' +
+      '<div class="export-row"><button id="impEdtCheck" type="button" class="btn-outline"' + (total ? '' : ' disabled') + '>1. Vérifier</button>' +
+      '<button id="impEdtGo" type="button" class="btn-primary" disabled>2. Importer</button></div><div id="impEdtRes"></div>';
+    box.innerHTML = html;
+    if (state.impEdtMode) $('impEdtMode').value = state.impEdtMode;
+  }
+
+  function loadImpEdt(sheets) {
+    var blocks = sheets.filter(function (s) { return s.rows.some(function (r) { return r && r.join('').trim(); }); }).map(edtBlock);
+    if (!blocks.length) throw new Error('Le fichier est vide.');
+    // feuilles sans en-tête reconnu (ex. « Aide ») : décochées
+    if (blocks.some(function (b) { return b.head >= 0; })) blocks.forEach(function (b) { b.include = b.head >= 0; });
+    state.impEdt = blocks;
+    renderImpEdt();
+  }
+
+  function onImpEdtChange(ev) {
+    if (ev.target.id === 'impEdtMode') { state.impEdtMode = ev.target.value; $('impEdtGo').disabled = true; $('impEdtRes').innerHTML = ''; return; }
+    var blk = ev.target.closest('[data-b]');
+    if (!blk || !state.impEdt) return;
+    var b = state.impEdt[Number(blk.getAttribute('data-b'))];
+    if (ev.target.hasAttribute('data-inc')) b.include = ev.target.checked;
+    var k = ev.target.getAttribute('data-map');
+    if (k) b.map[k] = Number(ev.target.value);
+    renderImpEdt();
+  }
+
+  function onImpEdtClick(ev) {
+    var id = ev.target.id;
+    if (id !== 'impEdtCheck' && id !== 'impEdtGo') return;
+    var rows = allEdtRows(), mode = $('impEdtMode').value, check = id === 'impEdtCheck';
+    if (!check && !confirm(mode === 'remplacer' ? 'Remplacer tout l\'emploi du temps actuel ?' : 'Ajouter ces cours à l\'emploi du temps ?')) return;
+    ev.target.disabled = true;
+    var payload = rows.map(function (r, i) { return { jour: r.jour, seance: r.seance, classe: r.classe, prof: r.prof, salle: r.salle, line: i + 1 }; });
+    api('importEdt', { rows: payload, mode: mode, check: check }).then(function (res) {
+      ev.target.disabled = false;
+      var out = $('impEdtRes');
+      if (check) {
+        out.innerHTML = '<p class="' + (res.nbErrors ? 'imp-err' : 'imp-ok') + '">' + (res.nbErrors ? '⚠ ' : '✓ ') + res.valid + ' cours valides' +
+          (res.nbErrors ? ', ' + res.nbErrors + ' ligne(s) ignorée(s) :' : '.') + '</p>' +
+          res.errors.map(function (e) {
+            var r = rows[e.line - 1];
+            return '<p class="imp-err">' + esc(r ? r.where : 'ligne ' + e.line) + ' — ' + esc(e.message) + '</p>';
+          }).join('');
+        $('impEdtGo').disabled = !res.valid;
+      } else {
+        out.innerHTML = '<p class="imp-ok">✓ ' + res.imported + ' cours importés' + (res.skipped ? ' (' + res.skipped + ' ligne(s) ignorée(s))' : '') + '.</p>';
+        $('impEdtGo').disabled = true;
+        toast('Emploi du temps importé ✓', 'ok');
+        state.edtAdmin = null; state.edtAll = null;
+        refreshProfile(false);
+      }
+    }).catch(function (err) {
+      ev.target.disabled = false;
+      toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000);
+    });
+  }
+
+  function onImpEdtModel() {
+    var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; };
+    var go = api('edt', {}).catch(function () { return { profs: [] }; });
+    go.then(function (res) {
+      var rows = [EDT_FIELDS.map(function (f) { return H(f.label === 'Séance / heure' ? 'Séance' : f.label); })];
+      [['Lundi', '08:00-09:00', 'TCS-1', 'Nom du professeur', 'Salle 1'], ['Lundi', '09:00-10:00', 'TCS-1', 'Nom du professeur', 'Salle 1']]
+        .forEach(function (r) { rows.push(r.map(C)); });
+      var classes = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+      var profs = (res.profs || []).filter(function (p) { return !p.role || p.role === 'prof'; }).map(function (p) { return p.name + (p.matiere ? ' (' + p.matiere + ')' : ''); });
+      var seances = Array.prototype.map.call($('selSeance').options, function (o) { return o.value; });
+      var jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+      var aide = [[H('Jours'), H('Séances'), H('Classes'), H('Professeurs')]];
+      for (var i = 0; i < Math.max(jours.length, seances.length, classes.length, profs.length); i++) {
+        aide.push([C(jours[i] || ''), C(seances[i] || ''), C(classes[i] || ''), C(profs[i] || '')]);
+      }
+      downloadBlob('Modele_emploi_du_temps.xlsx', HodorXLSX.build([
+        { name: 'Emploi du temps', rows: rows, widths: [12, 14, 12, 28, 12], freeze: { row: 1, col: 0 } },
+        { name: 'Aide', rows: aide, widths: [12, 14, 14, 36], freeze: { row: 1, col: 0 } }
+      ]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    });
+  }
+
+  function onExpEdt() {
+    var btn = $('expEdtBtn');
+    btn.disabled = true;
+    api('edt', {}).then(function (res) {
+      btn.disabled = false;
+      var J = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+      var list = (res.edt || []).slice().sort(function (a, b) {
+        return a.classe.localeCompare(b.classe) || J.indexOf(a.jour) - J.indexOf(b.jour) || a.seance.localeCompare(b.seance);
+      });
+      var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v == null ? '' : v, s: 3 }; };
+      var rows = [['Jour', 'Séance', 'Classe', 'Professeur', 'Salle', 'Matière'].map(H)];
+      list.forEach(function (e) { rows.push([C(e.jour), C(e.seance), C(e.classe), C(e.prof), C(e.salle), C(e.matiere)]); });
+      downloadBlob('Emploi_du_temps_' + today() + '.xlsx', HodorXLSX.build([
+        { name: 'Emploi du temps', rows: rows, widths: [12, 14, 12, 28, 12, 18], freeze: { row: 1, col: 0 } }
+      ]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }).catch(function (err) {
+      btn.disabled = false;
+      toast(err.network ? 'Connexion nécessaire.' : err.message, 'err');
+    });
+  }
+
+  function onImpFile(input, loader, out) {
+    var f = input.files && input.files[0];
+    if (!f) return;
+    $(out).innerHTML = '<p class="muted">Lecture de « ' + esc(f.name) + ' »…</p>';
+    readTableFile(f).then(loader).catch(function (err) {
+      $(out).innerHTML = '<p class="imp-err">⚠ ' + esc(err.message) + '</p>';
+    }).then(function () { input.value = ''; });
+  }
+
+  function onImpPaste(textId, loader, out, classeId) {
+    var t = $(textId).value;
+    if (!t.trim()) { toast('Collez d\'abord les cellules.', 'warn'); return; }
+    try {
+      var name = classeId ? ($(classeId).value.trim() || 'Collé') : 'Collé';
+      loader([{ name: name, rows: parseDelimited(t) }]);
+    } catch (err) {
+      $(out).innerHTML = '<p class="imp-err">⚠ ' + esc(err.message) + '</p>';
+    }
+  }
+
+  function openImport() {
+    $('impElCard').classList.toggle('hidden', role() !== 'directeur');
+    $('archCard').classList.toggle('hidden', role() !== 'directeur');
+    if (!$('archDate').value) $('archDate').value = schoolYearStart();
+    $('archDate').max = today();
+  }
+
+  /* ---------- Archive ---------- */
+
+  function onArchiver() {
+    var avant = $('archDate').value, out = $('archOut');
+    if (!avant) { toast('Choisissez la date.', 'warn'); return; }
+    if ($('archConfirm').value.trim().toUpperCase() !== 'ARCHIVER') { toast('Tapez ARCHIVER pour confirmer.', 'warn'); return; }
+    if (!confirm('Déplacer toutes les données d\'avant le ' + fmtDate(avant) + ' dans un fichier d\'archive ?')) return;
+    var btn = $('archBtn');
+    btn.disabled = true;
+    out.innerHTML = '<p class="muted">Archivage en cours…</p>';
+    api('archiver', { avant: avant, confirm: 'ARCHIVER' }).then(function (res) {
+      btn.disabled = false;
+      $('archConfirm').value = '';
+      if (!res.total) { out.innerHTML = '<p class="muted">Rien à archiver avant le ' + esc(fmtDate(avant)) + '.</p>'; return; }
+      out.innerHTML = '<p class="imp-ok">✓ ' + res.total + ' lignes archivées.</p><table class="imp-prev">' +
+        Object.keys(res.counts).map(function (k) { return '<tr><td>' + esc(k) + '</td><td>' + res.counts[k] + '</td></tr>'; }).join('') +
+        '</table><p><a href="' + esc(res.url) + '" target="_blank" rel="noopener">Ouvrir « ' + esc(res.name) + ' »</a></p>';
+      toast('Année archivée ✓', 'ok');
+    }).catch(function (err) {
+      btn.disabled = false;
+      out.innerHTML = '<p class="imp-err">⚠ ' + esc(err.network ? 'Connexion nécessaire.' : err.message) + '</p>';
+    });
+  }
+
+  /* ================================================================ */
+  /* Notes des contrôles continus (CC1, CC2)                          */
+  /* ================================================================ */
+
+  function defaultSemestre() {
+    var m = Number(today().slice(5, 7));
+    return m >= 2 && m < 9 ? 'S2' : 'S1';
+  }
+
+  function noteOk(v) {
+    if (v === '') return true;
+    var x = Number(String(v).replace(',', '.'));
+    return x >= 0 && x <= 20;
+  }
+
+  function openNotes() {
+    classOptions($('nClasse'));
+    if (!state.notesInit) { $('nSem').value = defaultSemestre(); state.notesInit = true; }
+    var mine = state.profile && state.profile.matiere;
+    $('nMatWrap').classList.toggle('hidden', !!mine);
+    if (!mine && !$('nMatiere').options.length) {
+      $('nMatiere').innerHTML = '<option value="">— Matière —</option>' + matiereNames().map(function (m) {
+        return '<option>' + esc(m) + '</option>';
+      }).join('');
+    }
+    loadNotes();
+  }
+
+  function notesMatiere() { return (state.profile && state.profile.matiere) || $('nMatiere').value; }
+
+  function loadNotes() {
+    var classe = $('nClasse').value, out = $('nOut');
+    if (!classe) { out.innerHTML = '<p class="muted">Aucune classe.</p>'; return; }
+    if (state.notesDirty && state.notes && !confirm('Les notes saisies ne sont pas enregistrées. Continuer sans enregistrer ?')) {
+      $('nClasse').value = state.notes.classe; $('nSem').value = state.notes.semestre;
+      return;
+    }
+    var mat = notesMatiere();
+    $('nInfo').textContent = '';
+    if (!mat) { out.innerHTML = '<p class="muted">Choisissez la matière.</p>'; return; }
+    out.innerHTML = '<p class="muted">Chargement…</p>';
+    api('notesClasse', { classe: classe, semestre: $('nSem').value, matiere: mat }).then(function (res) {
+      state.notes = res;
+      state.notesDirty = false;
+      var by = {}, saved = '';
+      res.notes.filter(function (x) { return x.matiere === mat; }).forEach(function (x) { by[x.n] = x; if (x.savedAt > saved) saved = x.savedAt; });
+      $('nInfo').textContent = mat + ' · ' + res.annee + ' · ' + (saved ? 'remises le ' + saved : 'pas encore remises');
+      out.innerHTML = '<div class="table-wrap"><table class="table nt-table"><tr><th>N°</th><th>Élève</th><th>CC1</th><th>CC2</th></tr>' +
+        res.students.map(function (s) {
+          var x = by[s.n] || {};
+          return '<tr><td class="n">' + s.n + '</td><td>' + esc(s.name) + '</td>' +
+            '<td><input inputmode="decimal" data-n="' + s.n + '" data-cc="cc1" value="' + esc(x.cc1 || '') + '" aria-label="CC1 ' + esc(s.name) + '"></td>' +
+            '<td><input inputmode="decimal" data-n="' + s.n + '" data-cc="cc2" value="' + esc(x.cc2 || '') + '" aria-label="CC2 ' + esc(s.name) + '"></td></tr>';
+        }).join('') + '</table></div>';
+    }).catch(function (err) { dirError(out, err); });
+  }
+
+  function onNoteInput(ev) {
+    var i = ev.target;
+    if (!i.hasAttribute('data-cc')) return;
+    state.notesDirty = true;
+    i.classList.toggle('bad', !noteOk(i.value.trim()));
+  }
+
+  function collectNotes() {
+    var by = {}, bad = 0;
+    document.querySelectorAll('#nOut input[data-cc]').forEach(function (i) {
+      var v = i.value.trim().replace(',', '.'), n = i.getAttribute('data-n');
+      if (!noteOk(v)) bad++;
+      (by[n] = by[n] || { n: Number(n), cc1: '', cc2: '' })[i.getAttribute('data-cc')] = v;
+    });
+    return { notes: Object.keys(by).map(function (k) { return by[k]; }), bad: bad };
+  }
+
+  function onNotesSave() {
+    var c = collectNotes();
+    if (c.bad) { toast(c.bad + ' note(s) invalide(s) : entre 0 et 20.', 'err'); return; }
+    var btn = $('nSave');
+    btn.disabled = true;
+    api('saveNotes', { classe: $('nClasse').value, semestre: $('nSem').value, matiere: notesMatiere(), notes: c.notes }).then(function (res) {
+      btn.disabled = false;
+      state.notesDirty = false;
+      $('nInfo').textContent = res.matiere + ' · remises le ' + res.savedAt;
+      toast(res.saved + ' élève(s) : notes remises ✓', 'ok');
+    }).catch(function (err) {
+      btn.disabled = false;
+      toast(err.network ? 'Connexion nécessaire pour remettre les notes.' : err.message, 'err', 4000);
+    });
+  }
+
+  function onNotesExcel() {
+    var c = collectNotes(), res = state.notes;
+    if (!res) return;
+    var by = {};
+    c.notes.forEach(function (x) { by[x.n] = x; });
+    var H = function (v) { return { v: v, s: 2 }; };
+    var rows = [[{ v: (CFG.SCHOOL_FR || 'Lycée Al Baroudi') + ' — Notes ' + res.classe, s: 1 }],
+      [{ v: notesMatiere() + ' · ' + (res.semestre === 'S1' ? 'Semestre 1' : 'Semestre 2') + ' · ' + res.annee + ' · ' + (state.profile.name || ''), s: 8 }], [],
+      [H('N°'), H('Nom et prénom'), H('Code Massar'), H('CC1'), H('CC2')]];
+    res.students.forEach(function (s) {
+      var x = by[s.n] || {};
+      rows.push([{ v: s.n, s: 6 }, { v: s.name, s: 3 }, { v: s.massar || '', s: 3 }, { v: numOr(x.cc1), s: 6 }, { v: numOr(x.cc2), s: 6 }]);
+    });
+    downloadBlob('Notes_' + res.classe + '_' + res.semestre + '.xlsx', HodorXLSX.build([
+      { name: res.classe.slice(0, 31), rows: rows, widths: [6, 32, 16, 8, 8], merges: ['A1:E1', 'A2:E2'], freeze: { row: 4, col: 0 } }
+    ]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  function numOr(v) { return v === '' || v == null ? '' : (isNaN(Number(v)) ? v : Number(v)); }
+
+  /* ---------- Suivi des notes (personnel) ---------- */
+
+  function ntStatus(m, eff) {
+    if (!m.cc1 && !m.cc2) return 'no';
+    return m.cc1 >= eff && m.cc2 >= eff ? 'ok' : 'part';
+  }
+
+  function openNotesSuivi() {
+    classOptions($('ntClasse'), true);
+    if (!state.ntInit) { $('ntSem').value = defaultSemestre(); state.ntInit = true; }
+    loadNotesSuivi();
+  }
+
+  function loadNotesSuivi() {
+    var out = $('ntOut');
+    $('ntDetail').innerHTML = '';
+    out.innerHTML = '<p class="muted">Chargement…</p>';
+    api('notesSuivi', { semestre: $('ntSem').value, classe: $('ntClasse').value }).then(function (res) {
+      state.ntSuivi = res;
+      if (!res.classes.length) { out.innerHTML = '<p class="muted">Aucune classe.</p>'; return; }
+      out.innerHTML = res.classes.map(function (c) {
+        var ok = c.matieres.filter(function (m) { return ntStatus(m, c.effectif) === 'ok'; }).length;
+        return '<div class="nt-class" data-cl="' + esc(c.classe) + '"><h4>' + esc(c.classe) +
+          ' <small>' + c.effectif + ' élèves · ' + ok + '/' + c.matieres.length + ' complètes</small></h4>' +
+          (c.matieres.length ? c.matieres.map(function (m) {
+            return '<span class="nt-chip ' + ntStatus(m, c.effectif) + '">' + esc(m.matiere) +
+              ' <small>' + (m.prof ? '· ' + esc(m.prof) + ' ' : '') + '· CC1 ' + m.cc1 + '/' + c.effectif + ' · CC2 ' + m.cc2 + '/' + c.effectif + '</small></span>';
+          }).join('') : '<span class="muted small">Aucune matière (emploi du temps vide).</span>') + '</div>';
+      }).join('');
+    }).catch(function (err) { dirError(out, err); });
+  }
+
+  function onNtClick(ev) {
+    var card = ev.target.closest('.nt-class');
+    if (!card) return;
+    var classe = card.getAttribute('data-cl'), box = $('ntDetail');
+    document.querySelectorAll('.nt-class').forEach(function (x) { x.classList.toggle('sel', x === card); });
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('notesClasse', { classe: classe, semestre: $('ntSem').value }).then(function (res) {
+      state.ntClasse = res;
+      var mats = notesMatieres(res.notes, classe);
+      var by = notesIndex(res.notes);
+      box.innerHTML = '<h3>' + esc(classe) + ' · ' + (res.semestre === 'S1' ? 'Semestre 1' : 'Semestre 2') + '</h3>' +
+        '<button id="ntClassXlsx" type="button" class="btn-outline btn-fill">Excel de la classe ' + esc(classe) + '</button>' +
+        (mats.length ? '<div class="nt-grid table-wrap"><table class="table"><tr><th class="l" rowspan="2">N°</th><th class="l" rowspan="2">Élève</th>' +
+          mats.map(function (m) { return '<th colspan="2">' + esc(m) + '</th>'; }).join('') + '</tr><tr>' +
+          mats.map(function () { return '<th>CC1</th><th>CC2</th>'; }).join('') + '</tr>' +
+          res.students.map(function (s) {
+            return '<tr><td class="l">' + s.n + '</td><td class="l">' + esc(s.name) + '</td>' + mats.map(function (m) {
+              var x = by[m + '|' + s.n] || {};
+              return '<td>' + esc(x.cc1 || '') + '</td><td>' + esc(x.cc2 || '') + '</td>';
+            }).join('') + '</tr>';
+          }).join('') + '</table></div>' : '<p class="muted">Aucune note remise pour cette classe.</p>');
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function notesMatieres(notes, classe) {
+    var seen = {}, out = [];
+    var c = state.ntSuivi && state.ntSuivi.classes.filter(function (x) { return x.classe === classe; })[0];
+    (c ? c.matieres.map(function (m) { return m.matiere; }) : []).concat(notes.map(function (x) { return x.matiere; }))
+      .forEach(function (m) { if (m && !seen[m]) { seen[m] = true; out.push(m); } });
+    return out.sort();
+  }
+
+  function notesIndex(notes) {
+    var by = {};
+    notes.forEach(function (x) { by[x.matiere + '|' + x.n] = x; });
+    return by;
+  }
+
+  /** Feuille Excel d'une classe : N°, élève, Massar, puis CC1 / CC2 par matière. */
+  function notesSheet(classe, students, notes, mats, semestre, annee) {
+    var H = function (v) { return { v: v, s: 2 }; }, by = notesIndex(notes);
+    var w = 3 + mats.length * 2, last = HodorXLSX.colName(w - 1);
+    var r1 = [H('N°'), H('Nom et prénom'), H('Code Massar')], r2 = [H(''), H(''), H('')], merges = ['A1:' + last, 'A2:' + last];
+    mats.forEach(function (m, i) {
+      var c = 3 + i * 2;
+      r1.push(H(m), H('')); r2.push(H('CC1'), H('CC2'));
+      merges.push(HodorXLSX.colName(c) + '4:' + HodorXLSX.colName(c + 1) + '4');
+    });
+    var rows = [[{ v: (CFG.SCHOOL_FR || 'Lycée Al Baroudi') + ' — Notes ' + classe, s: 1 }],
+      [{ v: (semestre === 'S1' ? 'Semestre 1' : 'Semestre 2') + ' · ' + annee, s: 8 }], [], r1, r2];
+    students.forEach(function (s) {
+      var row = [{ v: s.n, s: 6 }, { v: s.name, s: 3 }, { v: s.massar || '', s: 3 }];
+      mats.forEach(function (m) {
+        var x = by[m + '|' + s.n] || {};
+        row.push({ v: numOr(x.cc1), s: 6 }, { v: numOr(x.cc2), s: 6 });
+      });
+      rows.push(row);
+    });
+    return { name: classe.slice(0, 31), rows: rows, merges: merges, freeze: { row: 5, col: 2 },
+             widths: [6, 30, 14].concat(mats.map(function () { return 7; }).reduce(function (a, x) { return a.concat([x, x]); }, [])) };
+  }
+
+  function onNtClassExcel() {
+    var res = state.ntClasse;
+    if (!res) return;
+    var mats = notesMatieres(res.notes, res.classe);
+    downloadBlob('Notes_' + res.classe + '_' + res.semestre + '.xlsx',
+      HodorXLSX.build([notesSheet(res.classe, res.students, res.notes, mats, res.semestre, res.annee)]),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  function onNtExcel() {
+    var btn = $('ntXlsxBtn'), sem = $('ntSem').value;
+    btn.disabled = true;
+    api('notesSuivi', { semestre: sem, withNotes: true }).then(function (res) {
+      btn.disabled = false;
+      state.ntSuivi = state.ntSuivi || res;
+      var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; };
+      var LAB = { ok: 'Complet', part: 'Incomplet', no: 'Non remis' };
+      var suivi = [[{ v: 'Remise des notes — ' + (sem === 'S1' ? 'Semestre 1' : 'Semestre 2') + ' · ' + res.annee, s: 1 }], [],
+        [H('Classe'), H('Matière'), H('Professeur'), H('CC1'), H('CC2'), H('Effectif'), H('État'), H('Remis le')]];
+      res.classes.forEach(function (c) {
+        c.matieres.forEach(function (m) {
+          suivi.push([C(c.classe), C(m.matiere), C(m.prof), { v: m.cc1, s: 6 }, { v: m.cc2, s: 6 }, { v: c.effectif, s: 6 },
+                      C(LAB[ntStatus(m, c.effectif)]), C(m.savedAt)]);
+        });
+      });
+      var sheets = [{ name: 'Suivi', rows: suivi, widths: [12, 18, 24, 7, 7, 9, 12, 18], merges: ['A1:H1'], freeze: { row: 3, col: 0 } }];
+      var studentsOf = {};
+      ((state.profile && state.profile.classes) || []).forEach(function (c) { studentsOf[c.name] = c.students; });
+      res.classes.forEach(function (c) {
+        var notes = (res.notes || []).filter(function (x) { return x.classe === c.classe; });
+        var seen = {}, mats = [];
+        c.matieres.map(function (m) { return m.matiere; }).concat(notes.map(function (x) { return x.matiere; }))
+          .forEach(function (m) { if (m && !seen[m]) { seen[m] = true; mats.push(m); } });
+        sheets.push(notesSheet(c.classe, studentsOf[c.classe] || [], notes, mats.sort(), sem, res.annee));
+      });
+      downloadBlob('Notes_' + sem + '_' + res.annee + '.xlsx', HodorXLSX.build(sheets),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }).catch(function (err) {
+      btn.disabled = false;
+      toast(err.network ? 'Connexion nécessaire.' : err.message, 'err');
+    });
+  }
+
+  function bindImportNotes() {
+    $('impElFile').addEventListener('change', function () { onImpFile(this, loadImpEleves, 'impElOut'); });
+    $('impEdtFile').addEventListener('change', function () { onImpFile(this, loadImpEdt, 'impEdtOut'); });
+    $('impElPasteBtn').addEventListener('click', function () { onImpPaste('impElPaste', loadImpEleves, 'impElOut', 'impElPasteClasse'); });
+    $('impEdtPasteBtn').addEventListener('click', function () { onImpPaste('impEdtPaste', loadImpEdt, 'impEdtOut'); });
+    $('impElOut').addEventListener('change', onImpElChange);
+    $('impElOut').addEventListener('click', onImpElClick);
+    $('impEdtOut').addEventListener('change', onImpEdtChange);
+    $('impEdtOut').addEventListener('click', onImpEdtClick);
+    $('impElModel').addEventListener('click', onImpElModel);
+    $('impEdtModel').addEventListener('click', onImpEdtModel);
+    $('expElBtn').addEventListener('click', onExpEleves);
+    $('expEdtBtn').addEventListener('click', onExpEdt);
+    $('archBtn').addEventListener('click', onArchiver);
+    $('nClasse').addEventListener('change', loadNotes);
+    $('nSem').addEventListener('change', loadNotes);
+    $('nMatiere').addEventListener('change', loadNotes);
+    $('nOut').addEventListener('input', onNoteInput);
+    $('nSave').addEventListener('click', onNotesSave);
+    $('nXlsx').addEventListener('click', onNotesExcel);
+    $('ntBtn').addEventListener('click', loadNotesSuivi);
+    $('ntSem').addEventListener('change', loadNotesSuivi);
+    $('ntClasse').addEventListener('change', loadNotesSuivi);
+    $('ntOut').addEventListener('click', onNtClick);
+    $('ntDetail').addEventListener('click', function (ev) { if (ev.target.id === 'ntClassXlsx') onNtClassExcel(); });
+    $('ntXlsxBtn').addEventListener('click', onNtExcel);
+  }
+
+  /* ================================================================ */
   /* Navigation                                                       */
   /* ================================================================ */
 
   function showScreen(name) {
-    if (name === 'Appel' && isStaff()) name = 'Direction';
-    ['Login', 'Code', 'Appel', 'Suivi', 'Rapports', 'Direction', 'Compte'].forEach(function (s) {
+    if ((name === 'Appel' || name === 'Notes') && isStaff()) name = 'Direction';
+    ['Login', 'Code', 'Appel', 'Suivi', 'Rapports', 'Notes', 'Direction', 'Compte'].forEach(function (s) {
       $('screen' + s).classList.toggle('hidden', s !== name);
     });
     document.querySelectorAll('.tab').forEach(function (t) {
@@ -208,6 +1002,7 @@
     if (name !== 'Login' && name !== 'Code') state.tab = name;
     if (name === 'Direction' && isStaff()) setDirPane(state.dirPane && canPane(state.dirPane) ? state.dirPane : 'Jour');
     if (name === 'Rapports') openRapports();
+    if (name === 'Notes') openNotes();
     window.scrollTo(0, 0);
   }
 
@@ -2090,6 +2885,7 @@
     var staff = isStaff();
     $('tabDirection').classList.toggle('hidden', !staff);
     document.querySelector('.tab[data-tab="Appel"]').classList.toggle('hidden', staff);
+    $('tabNotes').classList.toggle('hidden', staff);
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
     $('dirTitle').textContent = ROLE_TAB[role()] === 'Censeur' ? 'Censeur · الناظر' :
       ROLE_TAB[role()] === 'Surveillance' ? 'Surveillance générale · الحراسة العامة' : 'Direction · الإدارة';
@@ -2614,7 +3410,7 @@
     state.dirPane = name;
     if (!canPane(name)) name = 'Jour';
     state.dirPane = name;
-    ['Jour', 'Bilan', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis'].forEach(function (p) {
+    ['Jour', 'Bilan', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
     document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
@@ -2629,6 +3425,8 @@
     if (name === 'Cahier') openCahier();
     if (name === 'Bilan') openBilan();
     if (name === 'Avis') loadAvis();
+    if (name === 'Notes') openNotesSuivi();
+    if (name === 'Import') openImport();
   }
 
   function dirError(box, err) {
@@ -3038,6 +3836,7 @@
       var t = $('showCode').checked ? 'text' : 'password';
       $('newCode1').type = t; $('newCode2').type = t;
     });
+    bindImportNotes();
     $('addProfBtn').addEventListener('click', function () { openProfModal(null); });
     $('profList').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-prof]');

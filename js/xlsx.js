@@ -177,5 +177,108 @@
     return zip(files);
   }
 
-  root.HodorXLSX = { build: build, colName: colName };
+  /* ---------- Lecture d'un fichier .xlsx (import) ---------- */
+
+  function inflate(bytes) {
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('Navigateur trop ancien pour lire ce fichier : copiez-collez les cellules.'));
+    var ds = new DecompressionStream('deflate-raw');
+    var out = new Blob([bytes]).stream().pipeThrough(ds);
+    return new Response(out).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+
+  /** Fichiers d'une archive ZIP : { nom: Promise<Uint8Array> } (lecture du répertoire central). */
+  function unzip(buf) {
+    var u8 = new Uint8Array(buf), dv = new DataView(buf), files = {};
+    var eocd = -1;
+    for (var i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('Fichier non reconnu : enregistrez-le au format .xlsx (Excel) ou copiez-collez les cellules.');
+    var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true);
+    var dec = new TextDecoder();
+    for (var k = 0; k < n; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      var method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      var nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+      var off = dv.getUint32(p + 42, true);
+      var name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+      var start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      var data = u8.subarray(start, start + csize);
+      files[name] = method === 0 ? Promise.resolve(data) : inflate(data);
+      p += 46 + nlen + xlen + clen;
+    }
+    return files;
+  }
+
+  function colIndex(ref) {
+    var m = /^([A-Z]+)/.exec(ref || ''), c = 0;
+    if (!m) return -1;
+    for (var i = 0; i < m[1].length; i++) c = c * 26 + m[1].charCodeAt(i) - 64;
+    return c - 1;
+  }
+
+  function serialDate(v) {
+    var d = new Date(Math.round((v - 25569) * 86400000));
+    return d.toISOString().slice(0, 10);
+  }
+
+  /** read(ArrayBuffer) → Promise<[{ name, rows: [[texte, …], …] }]> */
+  function read(buf) {
+    var files;
+    try { files = unzip(buf); } catch (e) { return Promise.reject(e); }
+    var dec = new TextDecoder();
+    function xml(name) {
+      return files[name] ? files[name].then(function (b) {
+        return new DOMParser().parseFromString(dec.decode(b), 'application/xml');
+      }) : Promise.resolve(null);
+    }
+    function tags(doc, t) { return doc ? Array.prototype.slice.call(doc.getElementsByTagNameNS('*', t)) : []; }
+    function text(el) { return tags(el, 't').map(function (t) { return t.textContent; }).join(''); }
+    return Promise.all([xml('xl/workbook.xml'), xml('xl/_rels/workbook.xml.rels'), xml('xl/sharedStrings.xml'), xml('xl/styles.xml')])
+      .then(function (r) {
+        if (!r[0]) throw new Error('Ce fichier n\'est pas un classeur Excel (.xlsx).');
+        var rels = {};
+        tags(r[1], 'Relationship').forEach(function (x) { rels[x.getAttribute('Id')] = x.getAttribute('Target'); });
+        var shared = tags(r[2], 'si').map(text);
+        var dateFmt = tags(r[3], 'cellXfs').length ? tags(tags(r[3], 'cellXfs')[0], 'xf').map(function (x) {
+          var id = Number(x.getAttribute('numFmtId'));
+          return (id >= 14 && id <= 22) || (id >= 45 && id <= 47);
+        }) : [];
+        var sheets = tags(r[0], 'sheet').map(function (s) {
+          var rid = s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+          var t = rels[rid] || '';
+          t = t.charAt(0) === '/' ? t.slice(1) : 'xl/' + t.replace(/^\.\//, '');
+          return { name: s.getAttribute('name'), path: t };
+        });
+        return Promise.all(sheets.map(function (s) {
+          return xml(s.path).then(function (doc) {
+            var rows = [];
+            tags(doc, 'row').forEach(function (row) {
+              var ri = Number(row.getAttribute('r')) - 1;
+              if (!(ri >= 0)) ri = rows.length;
+              var out = [];
+              Array.prototype.slice.call(row.childNodes).forEach(function (c) {
+                if (c.localName !== 'c') return;
+                var ci = colIndex(c.getAttribute('r'));
+                if (ci < 0) ci = out.length;
+                var t = c.getAttribute('t'), v = tags(c, 'v')[0], val = '';
+                if (t === 's') val = shared[Number(v && v.textContent)] || '';
+                else if (t === 'inlineStr') val = text(c);
+                else if (v) {
+                  val = v.textContent;
+                  if (t !== 'str' && t !== 'b' && t !== 'e' && dateFmt[Number(c.getAttribute('s'))] && !isNaN(Number(val))) val = serialDate(Number(val));
+                }
+                out[ci] = String(val).trim();
+              });
+              for (var i = 0; i < out.length; i++) if (out[i] == null) out[i] = '';
+              rows[ri] = out;
+            });
+            for (var j = 0; j < rows.length; j++) if (!rows[j]) rows[j] = [];
+            return { name: s.name, rows: rows };
+          });
+        }));
+      });
+  }
+
+  root.HodorXLSX = { build: build, colName: colName, read: read };
 })(typeof self !== 'undefined' ? self : this);

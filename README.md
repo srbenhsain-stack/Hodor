@@ -178,8 +178,9 @@ tests/                         Pruebas con datos simulados (no se usan en produc
 Requieren Node.js 18+ y Playwright:
 
 ```bash
-node tests/backend.test.js   # 24 pruebas de Code.gs con una Google Sheet simulada
-node tests/e2e.test.js       # 19 etapas de extremo a extremo en un Galaxy S9+ emulado
+node tests/backend.test.js   # 44 pruebas de Code.gs con una Google Sheet simulada
+node tests/e2e.test.js       # 20 etapas de extremo a extremo en un Galaxy S9+ emulado
+node tests/import-notes.test.js  # importar listas/horario, archivar, notas CC1/CC2
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```
@@ -257,3 +258,24 @@ Tuile **Billets** (antes «Entrée»):
 
 Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`. Colores en las tuiles de Direction y en las tarjetas del Bilan.
 
+
+## Importar, exportar, archivar y notas CC1 / CC2 (v1.17)
+
+**Tuile «Importer»** (directeur; el censeur solo ve el horario):
+- **Listas de alumnos**: archivo Excel `.xlsx` (también el que se exporta de Massar), CSV o copiar-pegar.
+  Una hoja = una clase (o una sola hoja con columna «Classe»). Columnas reconocidas en francés o árabe:
+  N° / ر.ت, Nom / النسب, Prénom / الاسم, Code Massar / رمز التلميذ. Vista previa, se pueden cambiar las columnas
+  y el nombre de la clase. Cada clase importada **reemplaza** su lista; las demás no cambian.
+- **Horario**: una línea por clase con Jour, Séance (`8h-9h`, `08:00-09:00`…), Classe, Professeur, Salle.
+  «1. Vérifier» muestra los errores línea por línea; «2. Importer» en modo *Remplacer* o *Ajouter*.
+- **Modelos Excel** para los dos, y **exportar** listas y horario a Excel (el export se puede volver a importar).
+- **Archiver l'année** (solo directeur): todo lo fechado antes de una fecha (ausencias, retrasos, billets,
+  cahiers, rapports, convocations, avis, notas) se mueve a un nuevo Google Sheets «Hodor – Archive…» en su Drive.
+  Profesores, alumnos y horario no se tocan. Hay que escribir ARCHIVER para confirmar.
+
+**Notas de los controles (CC1, CC2)**:
+- El profesor tiene una pestaña **Notes**: clase, semestre, una casilla CC1 y CC2 por alumno (0–20, coma o punto),
+  «Enregistrer et remettre» y Excel.
+- Directeur, censeur y surveillant tienen la tuile **Notes CC**: por clase, cada materia en verde (completa),
+  naranja (incompleta) o rojo (no entregada), con el profesor; tabla de la clase y **Excel** (una hoja por clase + hoja «Suivi»).
+- Nueva hoja `Notes` en la Google Sheet (se crea sola).
