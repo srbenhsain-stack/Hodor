@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.12.0';
+  var VERSION = '1.13.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -2290,7 +2290,7 @@
     ['Jour', 'Bilan', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
-    document.querySelectorAll('.seg-btn').forEach(function (b) {
+    document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-dir') === name);
     });
     if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); loadRapAlert(); }
@@ -2719,7 +2719,7 @@
       openProfModal(state.profsData.profs.filter(function (p) { return p.row === row; })[0] || null);
     });
     $('profForm').addEventListener('submit', onProfSave);
-    document.querySelectorAll('.seg-btn').forEach(function (b) {
+    document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
       b.addEventListener('click', function () { setDirPane(b.getAttribute('data-dir')); });
     });
     $('dashBtn').addEventListener('click', loadDashboard);

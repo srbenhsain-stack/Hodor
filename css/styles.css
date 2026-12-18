@@ -498,3 +498,27 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .bil-table td, .bil-table th { font-size: 12px; white-space: nowrap; }
 .bil-table tr.row-bad td { background: #fdecea; }
 .bil-table tr.row-warn td { background: #fff4e0; }
+
+/* Menu de la direction : tuiles modernes avec icônes */
+:root {
+  --t-blue: #2563eb; --t-violet: #7c3aed; --t-orange: #ea580c; --t-teal: #0d9488; --t-indigo: #4f46e5;
+  --t-cyan: #0891b2; --t-green: #16a34a; --t-amber: #d97706; --t-pink: #db2777;
+}
+.dir-nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px;
+  background: none; padding: 0; border-radius: 0; margin-bottom: 16px; }
+.dir-nav .seg-btn { --c: var(--primary); position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 12px 4px 10px; border-radius: 16px; background: #fff; color: #334155; font-size: 12.5px; font-weight: 700;
+  border: 1px solid #e6ecf3; box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease, color .15s ease; }
+.dir-nav .seg-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(15, 23, 42, .08); }
+.dir-nav .seg-btn:active { transform: scale(.96); }
+.dir-nav .dn-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  background: color-mix(in srgb, var(--c) 12%, #fff); color: var(--c); transition: background .15s ease, color .15s ease; }
+.dir-nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dir-nav .dn-l { line-height: 1.15; text-align: center; white-space: nowrap; }
+.dir-nav .seg-btn.active { background: linear-gradient(145deg, var(--c), color-mix(in srgb, var(--c) 70%, #0f172a));
+  color: #fff; border-color: transparent; box-shadow: 0 8px 20px color-mix(in srgb, var(--c) 35%, transparent); }
+.dir-nav .seg-btn.active .dn-ic { background: rgba(255, 255, 255, .2); color: #fff; }
+.dir-nav .seg-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--c) 45%, transparent); outline-offset: 2px; }
+@media (min-width: 720px) { .dir-nav { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } .dir-nav .seg-btn { font-size: 13.5px; } }
+@media (prefers-reduced-motion: reduce) { .dir-nav .seg-btn { transition: none; } .dir-nav .seg-btn:hover { transform: none; } }
