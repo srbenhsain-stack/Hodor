@@ -210,6 +210,7 @@ para que los móviles descarguen la nueva versión.
 
 - **Rapports de comportement**: pestaña Rapports. Tipo, gravedad (Léger/Moyen/Grave) o «Positif», hechos, medida. El surveillant/directeur los marca «Vu» / «Traité» con el seguimiento. Hoja `Comportement`.
 - **Cahier de textes**: campo bajo la lista de Appel. El censeur ve el % de cada profesor (Direction › Cahier). Hoja `Cahier de textes`.
+- **Visa del cahier (v1.10)**: el censeur marca cada sesión **Visé · مؤشَّر عليه / Non visé · غير مؤشَّر**, puede dejar una remarque y usar «✔ Viser tout». Filtros: Tout / À viser / Visés / Non remplis (sesiones con appel pero sin texto). El profesor ve el visa y la remarque al reabrir la sesión. Si el profesor cambia el texto, el visa se quita. Columnas nuevas: Visa, Visé par, Visé le, Remarque du censeur.
 - **Retards à l'entrée**: Surveillance › Entrée: buscar el nombre, tocar «+ Retard»; billet d'entrée; el profesor lo ve ya marcado «Retard». Hoja `Retards entrée`.
 - **Convocations des parents**: Surveillance › Parents (o desde un rapport / la ficha). Carta bilingüe, 2 ejemplares por A4; estado À envoyer / Envoyée / Venu / Non venu. «⚠ Alertes absences» = alumnos con 10 h o más sin justificar. Hoja `Convocations`.
 - **Avis**: Censeur/Direction › Avis. Para todos, solo profesores o solo administración, con fechas. Aparece arriba de Appel. Hoja `Avis`.

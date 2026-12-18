@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.9.0';
+  var VERSION = '1.10.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -329,6 +329,7 @@
     setMarks([]);
     setInfo('');
     $('cahierInput').value = '';
+    showCahierVisa(null);
     renderStudents();
 
     var local = sentCache()[k.date + '|' + k.seance + '|' + k.classe];
@@ -354,6 +355,7 @@
         if (token !== state.loadToken || state.dirty) return;
         setMarks(res.records);
         $('cahierInput').value = res.cahier || '';
+        showCahierVisa(res.cahierVisa);
         var ent = res.entree || [];
         if (!res.exists && ent.length) {
           // élèves notés en retard à l'entrée par la surveillance : pré-cochés
@@ -1166,25 +1168,109 @@
     loadCahier();
   }
 
+  function showCahierVisa(v) {
+    var box = $('cahierVisa');
+    if (!v) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    box.innerHTML = (v.vise ? '✅ <b>Visé · مؤشَّر عليه</b>' + (v.par ? ' par ' + esc(v.par) : '') +
+        (v.le ? ' <span class="muted small">(' + fmtDate(v.le.slice(0, 10)) + ')</span>' : '') : '⏳ Pas encore visé') +
+      (v.remarque ? '<div class="small">💬 ' + esc(v.remarque) + '</div>' : '');
+    box.classList.remove('hidden');
+  }
+
+  var cah = { res: null, filter: 'tous' };
+
+  function cahKey(c) { return c.date + '|' + c.seance + '|' + c.classe; }
+
   function loadCahier() {
     var box = $('cahOut');
     box.innerHTML = '<p class="muted">Chargement…</p>';
     api('cahier', { from: $('cahFrom').value, to: $('cahTo').value, classe: $('cahClasse').value }).then(function (res) {
-      var rate = function (p) { return p.appels ? Math.round(p.remplis / p.appels * 100) : 0; };
-      box.innerHTML = '<h3>Remplissage par professeur</h3>' +
-        (res.profs.length ? '<div class="table-wrap"><table class="table"><thead><tr><th>Professeur</th><th class="num">Appels</th>' +
-          '<th class="num">Cahier</th><th class="num">%</th></tr></thead><tbody>' + res.profs.map(function (p) {
-            var r = rate(p);
-            return '<tr><td>' + esc(p.name) + '</td><td class="num">' + p.appels + '</td><td class="num">' + p.remplis +
-              '</td><td class="num"><span class="rate ' + (r >= 90 ? 'good' : r >= 60 ? 'warn' : 'bad') + '">' + r + ' %</span></td></tr>';
-          }).join('') + '</tbody></table></div>' : '<p class="muted">Aucun appel sur cette période.</p>') +
-        '<h3>Contenu des séances</h3>' +
-        (res.entries.length ? res.entries.map(function (c) {
-          return '<div class="cah-item"><div class="muted small">' + esc(jourOf(c.date) || '') + ' ' + fmtDate(c.date) + ' · ' +
-            esc(c.seance) + ' · <b>' + esc(c.classe) + '</b> · ' + esc(c.prof) + (c.matiere ? ' (' + esc(c.matiere) + ')' : '') +
-            '</div><div>' + esc(c.contenu) + '</div></div>';
-        }).join('') : '<p class="muted">Rien d\'écrit sur cette période.</p>');
+      cah.res = res;
+      renderCahier();
     }).catch(function (err) { dirError(box, err); });
+  }
+
+  function renderCahier() {
+    var res = cah.res, box = $('cahOut');
+    if (!res) return;
+    var entries = res.entries || [], missing = res.missing || [];
+    var aviser = entries.filter(function (c) { return !c.vise; });
+    var nb = { tous: entries.length, aviser: aviser.length, vises: entries.length - aviser.length, vides: missing.length };
+    Array.prototype.forEach.call($('cahFilter').children, function (b) {
+      var f = b.getAttribute('data-f');
+      b.classList.toggle('sel', f === cah.filter);
+      b.textContent = { tous: 'Tout', aviser: 'À viser', vises: 'Visés', vides: 'Non remplis' }[f] + ' (' + nb[f] + ')';
+    });
+    var rate = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+    var cls = function (r) { return r >= 90 ? 'good' : r >= 60 ? 'warn' : 'bad'; };
+    var head = function (c) {
+      return '<div class="muted small">' + esc(jourOf(c.date) || '') + ' ' + fmtDate(c.date) + ' · ' + esc(c.seance) +
+        ' · <b>' + esc(c.classe) + '</b> · ' + esc(c.prof) + (c.matiere ? ' (' + esc(c.matiere) + ')' : '') + '</div>';
+    };
+    var html = '<h3>Suivi par professeur</h3>' +
+      (res.profs.length ? '<div class="table-wrap"><table class="table"><thead><tr><th>Professeur</th><th class="num">Appels</th>' +
+        '<th class="num">Remplis</th><th class="num">Visés</th></tr></thead><tbody>' + res.profs.map(function (p) {
+          var r = rate(p.remplis, p.appels);
+          return '<tr><td>' + esc(p.name) + '</td><td class="num">' + p.appels + '</td><td class="num"><span class="rate ' + cls(r) + '">' +
+            p.remplis + ' · ' + r + ' %</span></td><td class="num">' + (p.vises || 0) + '/' + p.remplis + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted">Aucun appel sur cette période.</p>');
+
+    if (cah.filter === 'vides') {
+      html += '<h3>Séances sans cahier de textes</h3>' + (missing.length ? missing.map(function (c) {
+        return '<div class="cah-item vide">' + head(c) + '<div>❌ Rien d\'écrit · <span dir="rtl">لم يُملأ</span></div></div>';
+      }).join('') : '<p class="muted">Toutes les séances sont remplies. 👍</p>');
+    } else {
+      var list = cah.filter === 'aviser' ? aviser : cah.filter === 'vises' ? entries.filter(function (c) { return c.vise; }) : entries;
+      html += '<div class="list-head"><h3>Contenu des séances</h3>' + (aviser.length && cah.filter !== 'vises'
+        ? '<button type="button" class="btn-small" data-cah="all">✔ Viser tout (' + aviser.length + ')</button>' : '') + '</div>' +
+        (list.length ? list.map(function (c, i) {
+          var k = esc(cahKey(c));
+          return '<div class="cah-item' + (c.vise ? ' vise' : '') + '">' + head(c) + '<div>' + esc(c.contenu) + '</div>' +
+            (c.remarque ? '<div class="small cah-rem">💬 ' + esc(c.remarque) + '</div>' : '') +
+            '<div class="cah-actions"><button type="button" class="cah-visa-btn' + (c.vise ? ' on' : '') + '" data-cah="visa" data-k="' + k + '">' +
+            (c.vise ? '☑ Visé · مؤشَّر عليه' : '☐ Non visé · غير مؤشَّر') + '</button>' +
+            '<button type="button" class="btn-link small" data-cah="rem" data-k="' + k + '">💬 Remarque</button>' +
+            (c.vise && c.visePar ? '<span class="muted small">' + esc(c.visePar) + '</span>' : '') + '</div></div>';
+        }).join('') : '<p class="muted">' + (cah.filter === 'aviser' ? 'Tout est visé. 👍' : 'Rien d\'écrit sur cette période.') + '</p>');
+    }
+    box.innerHTML = html;
+  }
+
+  function onCahClick(e) {
+    var b = e.target.closest('[data-cah]');
+    if (!b || !cah.res) return;
+    var act = b.getAttribute('data-cah'), entries = cah.res.entries;
+    var find = function (k) { return entries.filter(function (c) { return cahKey(c) === k; })[0]; };
+    var items, body;
+    if (act === 'all') {
+      var todo = entries.filter(function (c) { return !c.vise; });
+      if (!confirm('Viser les ' + todo.length + ' séance(s) affichées ?')) return;
+      items = todo; body = { vise: true };
+    } else {
+      var c = find(b.getAttribute('data-k'));
+      if (!c) return;
+      items = [c];
+      if (act === 'visa') body = { vise: !c.vise };
+      else {
+        var r = prompt('Remarque pour le professeur (vide = effacer) :', c.remarque || '');
+        if (r == null) return;
+        body = { vise: c.vise, remarque: r.trim() };
+      }
+    }
+    b.disabled = true;
+    body.items = items.map(function (c) { return { date: c.date, seance: c.seance, classe: c.classe }; });
+    api('viserCahier', body).then(function () {
+      items.forEach(function (c) {
+        c.vise = body.vise;
+        c.visePar = body.vise ? (state.profile && state.profile.name) || '' : '';
+        if (body.remarque != null) c.remarque = body.remarque;
+      });
+      cah.res.profs.forEach(function (p) {
+        p.vises = entries.filter(function (c) { return c.prof === p.name && c.vise; }).length;
+      });
+      renderCahier();
+      toast(body.vise ? '✅ Visé' : 'Visa retiré');
+    }).catch(function (err) { b.disabled = false; alert(err.message || err); });
   }
 
   /* ================================================================ */
@@ -1508,6 +1594,11 @@
     $('rList').addEventListener('click', onRapportAction);
     $('hFiche').addEventListener('click', onRapportAction);
     $('cahBtn').addEventListener('click', loadCahier);
+    $('cahOut').addEventListener('click', onCahClick);
+    $('cahFilter').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-f]');
+      if (b) { cah.filter = b.getAttribute('data-f'); renderCahier(); }
+    });
     $('entSearch').addEventListener('input', renderEntResults);
     $('entResults').addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-ent]');

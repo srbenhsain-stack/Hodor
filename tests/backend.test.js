@@ -455,6 +455,27 @@ test('cahier de textes : saisi avec l\'appel, relu, taux par prof pour le censeu
   assert.ok(t.appels >= 1 && t.remplis === 1);
 });
 
+test('cahier de textes : visa du censeur (visé / non visé), remarque, séances non remplies', () => {
+  const q = { date: '2026-12-16', seance: '11:00-12:00', classe: '2BACL-2' };
+  assert.match(call(gas, Object.assign({ action: 'viserCahier', code: 'moncode-77' }, q)).error, /direction/);
+  const v = call(gas, Object.assign({ action: 'viserCahier', code: 'cens111', remarque: 'Bien, préciser les exercices' }, q));
+  assert.ok(v.ok && v.n === 1 && v.vise);
+  const ses = call(gas, Object.assign({ action: 'session', code: 'moncode-77' }, q));
+  assert.ok(ses.cahierVisa.vise && ses.cahierVisa.remarque === 'Bien, préciser les exercices');
+  let c = call(gas, { action: 'cahier', code: 'cens111', from: '2026-12-16', to: '2026-12-16' });
+  assert.ok(c.entries[0].vise && c.entries[0].visePar);
+  assert.strictEqual(c.profs.filter(p => p.name === 'M. Test')[0].vises, 1);
+  assert.ok(Array.isArray(c.missing));
+  // même texte renvoyé : le visa reste ; texte modifié : à reviser
+  call(gas, { action: 'submit', code: 'moncode-77', id: 'cah-00000003', records: [], cahier: 'Ch. 3 : les fonctions (suite)', ...q });
+  assert.ok(call(gas, Object.assign({ action: 'session', code: 'moncode-77' }, q)).cahierVisa.vise);
+  call(gas, { action: 'submit', code: 'moncode-77', id: 'cah-00000004', records: [], cahier: 'Ch. 4', ...q });
+  c = call(gas, { action: 'cahier', code: 'cens111', from: '2026-12-16', to: '2026-12-16' });
+  assert.ok(!c.entries[0].vise);
+  const nv = call(gas, { action: 'viserCahier', code: 'cens111', vise: false, items: [q] });
+  assert.ok(nv.ok && nv.vise === false);
+});
+
 test('retard à l\'entrée : enregistré par le surveillant, pré-coché dans l\'appel', () => {
   assert.match(call(gas, { action: 'retardEntree', code: 'cens111', classe: '2BACL-1', n: 5, date: '2026-12-17', heure: '08:12' }).error, /direction/);
   const r = call(gas, { action: 'retardEntree', code: 'surv222', classe: '2BACL-1', n: 5, date: '2026-12-17', heure: '08:12', motif: 'Bus' });

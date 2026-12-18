@@ -101,6 +101,7 @@
 
       <label class="field cahier-field"><span>📖 Cahier de textes : ce qui a été fait (facultatif)</span>
         <input id="cahierInput" type="text" maxlength="300" placeholder="Ex. : Ch. 3 — les fonctions, exercices 1 à 4"></label>
+      <div id="cahierVisa" class="cah-visa hidden"></div>
 
       <div class="sendbar">
         <button id="sendBtn" type="button" class="btn-send">Envoyer</button>
@@ -289,6 +290,12 @@
           <label class="field"><span>Classe</span><select id="cahClasse"></select></label>
         </div>
         <button id="cahBtn" type="button" class="btn-primary btn-block">Afficher le cahier de textes</button>
+        <div id="cahFilter" class="chips cah-filter">
+          <button type="button" class="chip-btn sel" data-f="tous">Tout</button>
+          <button type="button" class="chip-btn" data-f="aviser">À viser</button>
+          <button type="button" class="chip-btn" data-f="vises">Visés</button>
+          <button type="button" class="chip-btn" data-f="vides">Non remplis</button>
+        </div>
         <div id="cahOut"></div>
       </div>
 

@@ -31,7 +31,9 @@ var HEAD_VAC = ['Du', 'Au', 'Libellé'];
 var HEAD_MOTIFS = ['Motif'];
 var HEAD_COMPORT = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Gravité', 'Description',
                     'Mesure prise', 'Auteur', 'Statut', 'Suivi', 'Enregistré le'];
-var HEAD_CAHIER = ['Date', 'Séance', 'Classe', 'Professeur', 'Matière', 'Contenu', 'Enregistré le'];
+var HEAD_CAHIER = ['Date', 'Séance', 'Classe', 'Professeur', 'Matière', 'Contenu', 'Enregistré le',
+                   'Visa', 'Visé par', 'Visé le', 'Remarque du censeur'];
+var VISE = 'Visé', NON_VISE = 'Non visé';
 var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Détail',
                    'Date RDV', 'Heure RDV', 'Statut', 'Note', 'Par'];
 var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le'];
@@ -125,6 +127,7 @@ function doPost(e) {
       case 'rapports':     return json_(rapports_(prof, req));
       case 'traiterRapport': return json_(traiterRapport_(prof, req));
       case 'cahier':       return json_(cahier_(prof, req));
+      case 'viserCahier':  return json_(viserCahier_(prof, req));
       case 'convocations': return json_(convocations_(prof, req));
       case 'saveConvocation': return json_(saveConvocation_(prof, req));
       case 'retardEntree': return json_(retardEntree_(prof, req));
@@ -180,7 +183,7 @@ function getSession_(prof, req) {
     }
   });
   return { ok: true, exists: !!info, info: info, records: records,
-           cahier: cahierOf_(date, seance, classe), entree: entreesSeance_(date, seance, classe) };
+           cahier: cahierOf_(date, seance, classe), cahierVisa: cahierVisaOf_(date, seance, classe), entree: entreesSeance_(date, seance, classe) };
 }
 
 function submit_(prof, req) {
@@ -1340,11 +1343,16 @@ function traiterRapport_(prof, req) {
 function saveCahier_(ss, date, seance, classe, prof, contenu, now) {
   contenu = txt_(contenu, 300);
   var sh = sheet_(ss, SHEET_CAHIER, HEAD_CAHIER);
-  var rows = dataRows_(sh, HEAD_CAHIER.length);
+  ensureHeaders_(sh, HEAD_CAHIER);
+  var rows = dataRows_(sh, HEAD_CAHIER.length), keep = null;
   for (var i = rows.length - 1; i >= 0; i--) {
-    if (cellDate_(rows[i][0]) === date && String(rows[i][1]) === seance && String(rows[i][2]) === classe) sh.deleteRows(i + 2, 1);
+    if (cellDate_(rows[i][0]) === date && String(rows[i][1]) === seance && String(rows[i][2]) === classe) {
+      // Le visa reste si le texte n'a pas changé ; un texte modifié doit être revisé.
+      if (String(rows[i][5]) === contenu) keep = rows[i].slice(7, 11);
+      sh.deleteRows(i + 2, 1);
+    }
   }
-  if (contenu) appendT_(sh, [date, seance, classe, prof.name, prof.matiere, contenu, now]);
+  if (contenu) appendT_(sh, [date, seance, classe, prof.name, prof.matiere, contenu, now].concat(keep || ['', '', '', '']));
 }
 
 function readCahier_() {
@@ -1352,13 +1360,48 @@ function readCahier_() {
   if (!sh) return [];
   return dataRows_(sh, HEAD_CAHIER.length).map(function (r) {
     return { date: cellDate_(r[0]), seance: String(r[1]), classe: String(r[2]), prof: String(r[3]),
-             matiere: String(r[4]), contenu: String(r[5]) };
+             matiere: String(r[4]), contenu: String(r[5]), vise: String(r[7]) === VISE,
+             visePar: String(r[8]), viseLe: String(r[9]), remarque: String(r[10]) };
   });
 }
 
 function cahierOf_(date, seance, classe) {
   var e = readCahier_().filter(function (c) { return c.date === date && c.seance === seance && c.classe === classe; })[0];
   return e ? e.contenu : '';
+}
+
+/** Visa vu par le professeur dans l'écran d'appel. */
+function cahierVisaOf_(date, seance, classe) {
+  var e = readCahier_().filter(function (c) { return c.date === date && c.seance === seance && c.classe === classe; })[0];
+  return e && (e.vise || e.remarque) ? { vise: e.vise, par: e.visePar, le: e.viseLe, remarque: e.remarque } : null;
+}
+
+/** Censeur / directeur : vise (ou retire le visa) d'une ou plusieurs séances. */
+function viserCahier_(prof, req) {
+  requireRole_(prof, GESTION_PROFS);
+  var items = Array.isArray(req.items) ? req.items : [{ date: req.date, seance: req.seance, classe: req.classe }];
+  if (!items.length || items.length > 300) throw new Error('Rien à viser.');
+  var vise = req.vise !== false;
+  var remarque = req.remarque == null ? null : txt_(req.remarque, 200);
+  var want = {};
+  items.forEach(function (it) { want[checkDate_(it.date) + '|' + String(it.seance) + '|' + String(it.classe)] = true; });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheetT_(SHEET_CAHIER, HEAD_CAHIER);
+    var rows = dataRows_(sh, HEAD_CAHIER.length), n = 0, now = nowStr_();
+    rows.forEach(function (r, i) {
+      if (!want[cellDate_(r[0]) + '|' + String(r[1]) + '|' + String(r[2])]) return;
+      var rem = remarque == null ? String(r[10]) : remarque;
+      sh.getRange(i + 2, 8, 1, 4).setNumberFormat('@')
+        .setValues([vise ? [VISE, prof.name, now, rem] : [NON_VISE, '', '', rem]]);
+      n++;
+    });
+    if (!n) throw new Error('Séance introuvable dans le cahier de textes.');
+    return { ok: true, n: n, vise: vise };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** Censeur / directeur : cahier de textes d'une période et taux de remplissage par professeur. */
@@ -1368,22 +1411,24 @@ function cahier_(prof, req) {
   var entries = readCahier_().filter(function (c) {
     return c.date >= from && c.date <= to && (!req.classe || c.classe === req.classe);
   });
-  var rempli = {};
-  entries.forEach(function (c) { rempli[c.date + '|' + c.seance + '|' + c.classe] = true; });
+  var rempli = {}, missing = [];
+  entries.forEach(function (c) { rempli[c.date + '|' + c.seance + '|' + c.classe] = c; });
   var per = {}, seen = {};
   readAbsences_().forEach(function (r) {
     if (r.date < from || r.date > to || (req.classe && r.classe !== req.classe)) return;
     var k = r.date + '|' + r.seance + '|' + r.classe;
     if (seen[k]) return;
     seen[k] = true;
-    var p = per[r.prof] = per[r.prof] || { name: r.prof, appels: 0, remplis: 0 };
+    var p = per[r.prof] = per[r.prof] || { name: r.prof, appels: 0, remplis: 0, vises: 0 };
     p.appels++;
-    if (rempli[k]) p.remplis++;
+    if (rempli[k]) { p.remplis++; if (rempli[k].vise) p.vises++; }
+    else missing.push({ date: r.date, seance: r.seance, classe: r.classe, prof: r.prof, matiere: r.matiere });
   });
   var profs = Object.keys(per).map(function (k) { return per[k]; })
     .sort(function (a, b) { return (a.remplis / a.appels) - (b.remplis / b.appels) || a.name.localeCompare(b.name); });
   entries.sort(function (a, b) { return (b.date + b.seance).localeCompare(a.date + a.seance) || a.classe.localeCompare(b.classe); });
-  return { ok: true, entries: entries, profs: profs };
+  missing.sort(function (a, b) { return (b.date + b.seance).localeCompare(a.date + a.seance) || a.classe.localeCompare(b.classe); });
+  return { ok: true, entries: entries, profs: profs, missing: missing };
 }
 
 /* ------------------------------------------------------------------ */
