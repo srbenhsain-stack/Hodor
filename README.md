@@ -288,3 +288,16 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
   Un sustituto recibe también las clases del horario del profesor ausente.
 - Tuile **Horaire** → tarjeta **«Qui est où ?»**: eliges día y hora (por defecto, ahora mismo) y ves cada clase con su
   profesor, su materia y su **sala**, las **salas libres** y las clases sin cours. Nuevo filtro **Salle**.
+
+## Tuiles en una fila, «Équipe» del censeur, notas oficiales en rojo (v1.19)
+
+- Las tuiles de Direction están en **una sola fila horizontal**: se desliza con el dedo y la tuile abierta se centra sola.
+- Tuile **Équipe** (censeur y directeur): cada profesor con su **materia**, sus **clases**, sus **salas**, sus horas por semana
+  y el **avance del cahier de textes** (sesiones con appel → cahier rellenado → visado, en barras verde/naranja/rojo).
+  Botón **✉ Message** para escribirle a un profesor y **✉ Rappel à tous** («apportez le cahier de textes pour le visa»).
+- Tuile **Avis**: tipos *Avis*, *Note ministérielle*, *Note interne*, *Urgent* (en **rojo**) y *Rappel cahier* (naranja);
+  destinatarios: todos, todos los profesores, la administración o **un profesor**.
+  Los avisos aparecen arriba en todas las pantallas; el profesor pulsa **«Lu ✓»** y la dirección ve **quién lo ha leído**
+  (nueva hoja `Avis lus`).
+- Ficha de profesor: si aún no hay clases, un aviso explica que hay que importar las listas; se puede guardar el profesor sin clases
+  (las recibe al importar el horario).

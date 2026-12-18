@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.18.0';
+  var VERSION = '1.19.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1000,6 +1000,7 @@
       t.classList.toggle('active', t.getAttribute('data-tab') === name);
     });
     if (name !== 'Login' && name !== 'Code') state.tab = name;
+    if (name === 'Login' || name === 'Code') $('avisBox').classList.add('hidden'); else renderAvis();
     if (name === 'Direction' && isStaff()) setDirPane(state.dirPane && canPane(state.dirPane) ? state.dirPane : 'Jour');
     if (name === 'Rapports') openRapports();
     if (name === 'Notes') openNotes();
@@ -1854,42 +1855,145 @@
   /* Avis internes                                                    */
   /* ================================================================ */
 
+  var AVIS_RED = ['Note ministérielle', 'Note interne', 'Urgent'];
+  var AVIS_ICON = { 'Avis': '📣', 'Note ministérielle': '📌', 'Note interne': '📌', 'Urgent': '⚠', 'Rappel cahier': '📘' };
+
+  function avisClass(t) { return AVIS_RED.indexOf(t) >= 0 ? ' red' : t === 'Rappel cahier' ? ' amber' : ''; }
+  function avisPourLabel(p) { return p.indexOf('Prof:') === 0 ? '✉ ' + p.slice(5) : p === 'Professeurs' ? 'Tous les professeurs' : p === 'Tous' ? 'Tout le monde' : p; }
+
+  /** Avis non lus, en haut de chaque écran ; les notes officielles en rouge. */
   function renderAvis() {
     var seen = readJSON(LS.avisVus, []);
     var list = ((state.profile && state.profile.avis) || []).filter(function (a) { return seen.indexOf(a.id) < 0; });
-    $('avisBox').innerHTML = list.map(function (a) {
-      return '<div class="notice avis"><div><b>📣</b> ' + esc(a.message) +
+    list.sort(function (a, b) { return (AVIS_RED.indexOf(b.type) >= 0) - (AVIS_RED.indexOf(a.type) >= 0); });
+    var box = $('avisBox');
+    box.innerHTML = list.map(function (a) {
+      var t = a.type || 'Avis', perso = String(a.pour || '').indexOf('Prof:') === 0;
+      return '<div class="notice avis' + avisClass(t) + '"><div><span class="av-kind">' + (AVIS_ICON[t] || '📣') + ' ' +
+        esc(perso ? (t === 'Avis' ? 'Message personnel' : t + ' · message personnel') : t) + '</span>' + esc(a.message) +
         '<small>' + esc(a.par) + ' · ' + fmtDate(a.date) + '</small></div>' +
-        '<button type="button" class="btn-link" data-avis="' + esc(a.id) + '">OK</button></div>';
+        '<button type="button" class="btn-link av-ok" data-avis="' + esc(a.id) + '">Lu ✓</button></div>';
     }).join('');
+    box.classList.toggle('hidden', !list.length || !state.profile);
   }
 
   function loadAvis() {
     if (!$('avDu').value) $('avDu').value = today();
     var box = $('avList');
     box.innerHTML = '<p class="muted">Chargement…</p>';
+    if (!$('avProf').options.length) {
+      api('profs').then(function (res) {
+        $('avProf').innerHTML = res.profs.filter(function (p) { return p.role === 'prof'; }).map(function (p) {
+          return '<option value="' + esc(p.name) + '">' + esc(p.name) + (p.matiere ? ' — ' + esc(p.matiere) : '') + '</option>';
+        }).join('');
+      }).catch(function () {});
+    }
     api('avis').then(function (res) {
       var t = today();
       box.innerHTML = res.avis.length ? res.avis.map(function (a) {
-        var fini = a.jusqua && a.jusqua < t;
-        return '<div class="card avis-item' + (fini ? ' past' : '') + '"><p>' + esc(a.message) + '</p>' +
-          '<div class="row"><span class="muted small">' + esc(a.pour) + ' · ' + fmtDate(a.date) +
+        var fini = a.jusqua && a.jusqua < t, lus = a.lus || [];
+        return '<div class="card avis-item' + avisClass(a.type) + (fini ? ' past' : '') + '">' +
+          '<span class="av-kind">' + (AVIS_ICON[a.type] || '📣') + ' ' + esc(a.type || 'Avis') + '</span><p>' + esc(a.message) + '</p>' +
+          '<div class="row"><span class="muted small">' + esc(avisPourLabel(a.pour)) + ' · ' + fmtDate(a.date) +
           (a.jusqua ? ' → ' + fmtDate(a.jusqua) : '') + ' · ' + esc(a.par) + (fini ? ' · terminé' : '') + '</span>' +
-          '<button type="button" class="btn-link" data-delavis="' + esc(a.id) + '">Supprimer</button></div></div>';
+          '<button type="button" class="btn-link" data-delavis="' + esc(a.id) + '">Supprimer</button></div>' +
+          (lus.length ? '<details class="av-lus"><summary>👁 Lu par ' + lus.length + '</summary>' +
+            lus.map(function (l) { return esc(l.prof) + ' <span class="muted">(' + esc(l.le) + ')</span>'; }).join('<br>') + '</details>'
+            : '<p class="muted small">Pas encore lu</p>') + '</div>';
       }).join('') : '<p class="muted">Aucun avis publié.</p>';
     }).catch(function (err) { dirError(box, err); });
+  }
+
+  function avisType() {
+    var b = document.querySelector('#avTypes .av-type.sel');
+    return b ? b.getAttribute('data-avt') : 'Avis';
+  }
+
+  function sendAvis(o) {
+    return api('saveAvis', o).then(function (res) { refreshProfile(false); return res; });
   }
 
   function onAvisPublish() {
     var msg = $('avMsg').value.trim();
     if (!msg) { toast('Écrivez le message.', 'warn'); return; }
-    api('saveAvis', { message: msg, pour: $('avPour').value, date: $('avDu').value || today(), jusqua: $('avAu').value })
+    var pour = $('avPour').value;
+    if (pour === '__prof') {
+      if (!$('avProf').value) { toast('Choisissez le professeur.', 'warn'); return; }
+      pour = 'Prof:' + $('avProf').value;
+    }
+    sendAvis({ message: msg, pour: pour, type: avisType(), date: $('avDu').value || today(), jusqua: $('avAu').value })
       .then(function () {
         $('avMsg').value = '';
-        toast('Avis publié ✓', 'ok');
+        toast('Publié ✓', 'ok');
         loadAvis();
-        refreshProfile(false);
       }).catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+  }
+
+  /* ---------- Équipe : suivi des professeurs (censeur, directeur) ---------- */
+
+  var MSG_CAHIER = 'Merci d\'apporter votre cahier de textes au bureau du censeur pour le visa.';
+
+  function openEquipe() {
+    if (!$('eqFrom').value) { $('eqFrom').value = schoolYearStart(); $('eqTo').value = today(); }
+    loadEquipe();
+  }
+
+  function eqBar(v, max, label) {
+    var pct = max ? Math.round(v * 100 / max) : 0;
+    var cls = !max ? 'none' : pct >= 80 ? 'ok' : pct >= 50 ? 'mid' : 'low';
+    return '<div class="eq-bar ' + cls + '"><div class="eq-bar-l"><span>' + label + '</span><b>' + (max ? v + '/' + max + ' · ' + pct + ' %' : '—') + '</b></div>' +
+      '<div class="eq-track"><i style="width:' + pct + '%"></i></div></div>';
+  }
+
+  function loadEquipe() {
+    var out = $('eqOut');
+    out.innerHTML = '<p class="muted">Chargement…</p>';
+    api('equipe', { from: $('eqFrom').value, to: $('eqTo').value }).then(function (res) {
+      state.equipe = res;
+      out.innerHTML = res.profs.length ? res.profs.map(function (p, i) {
+        return '<div class="eq-card" data-eq="' + i + '">' +
+          '<div class="eq-head"><div><b>' + esc(p.name) + '</b>' + (p.matiere ? '<span class="eq-mat">' + esc(p.matiere) + '</span>' : '') + '</div>' +
+          '<button type="button" class="btn-small" data-eqmsg="' + i + '">✉ Message</button></div>' +
+          '<p class="eq-info"><span>🏫 ' + esc(p.classes.join(', ') || 'Aucune classe') + '</span>' +
+          '<span>🚪 ' + esc(p.salles.join(', ') || 'Salle non indiquée') + '</span>' +
+          '<span>🕘 ' + p.heures + ' h / semaine</span></p>' +
+          eqBar(p.remplis, p.appels, 'Cahier rempli') + eqBar(p.vises, p.remplis, 'Visé') +
+          '<p class="muted small">' + (p.dernier ? 'Dernier cahier : ' + fmtDate(p.dernier) : 'Aucun cahier rempli') +
+          (p.dernierVisa ? ' · dernier visa : ' + esc(p.dernierVisa) : '') + '</p>' +
+          '<div class="eq-msg hidden"><textarea rows="3" maxlength="500">' + esc(MSG_CAHIER) + '</textarea>' +
+          '<div class="export-row"><button type="button" class="btn-outline" data-eqcancel="' + i + '">Annuler</button>' +
+          '<button type="button" class="btn-primary" data-eqsend="' + i + '">Envoyer à ' + esc(p.name) + '</button></div></div></div>';
+      }).join('') : '<p class="muted">Aucun professeur.</p>';
+    }).catch(function (err) { dirError(out, err); });
+  }
+
+  function onEquipeClick(ev) {
+    var t = ev.target, card = t.closest('.eq-card');
+    if (!card || !state.equipe) return;
+    var p = state.equipe.profs[Number(card.getAttribute('data-eq'))], box = card.querySelector('.eq-msg');
+    if (t.hasAttribute('data-eqmsg')) { box.classList.toggle('hidden'); if (!box.classList.contains('hidden')) box.querySelector('textarea').focus(); }
+    if (t.hasAttribute('data-eqcancel')) box.classList.add('hidden');
+    if (t.hasAttribute('data-eqsend')) {
+      var msg = box.querySelector('textarea').value.trim();
+      if (!msg) return;
+      t.disabled = true;
+      sendAvis({ message: msg, pour: 'Prof:' + p.name, type: /cahier/i.test(msg) ? 'Rappel cahier' : 'Avis', date: today(), jusqua: shiftDate(today(), 7) })
+        .then(function () { box.classList.add('hidden'); t.disabled = false; toast('Message envoyé à ' + p.name + ' ✓', 'ok'); })
+        .catch(function (err) { t.disabled = false; toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+    }
+  }
+
+  function onEquipeAll() {
+    var msg = prompt('Message à tous les professeurs :', MSG_CAHIER);
+    if (!msg || !msg.trim()) return;
+    sendAvis({ message: msg.trim(), pour: 'Professeurs', type: 'Rappel cahier', date: today(), jusqua: shiftDate(today(), 7) })
+      .then(function () { toast('Rappel envoyé à tous les professeurs ✓', 'ok'); })
+      .catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+  }
+
+  function shiftDate(d, n) {
+    var p = d.split('-').map(Number);
+    return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10);
   }
 
   /* ================================================================ */
@@ -2772,8 +2876,18 @@
       seen.push(id);
       writeJSON(LS.avisVus, seen.slice(-100));
       renderAvis();
+      api('avisLu', { id: id }).catch(function () {});
     });
     $('avBtn').addEventListener('click', onAvisPublish);
+    $('avTypes').addEventListener('click', function (ev) {
+      var b = ev.target.closest('.av-type');
+      if (!b) return;
+      document.querySelectorAll('#avTypes .av-type').forEach(function (x) { x.classList.toggle('sel', x === b); });
+    });
+    $('avPour').addEventListener('change', function () { $('avProfWrap').classList.toggle('hidden', $('avPour').value !== '__prof'); });
+    $('eqBtn').addEventListener('click', loadEquipe);
+    $('eqAllBtn').addEventListener('click', onEquipeAll);
+    $('eqOut').addEventListener('click', onEquipeClick);
     $('avList').addEventListener('click', function (ev) {
       var id = ev.target.getAttribute('data-delavis');
       if (id && confirm('Supprimer cet avis ?')) {
@@ -3325,6 +3439,11 @@
     Array.prototype.forEach.call($('pmRole').options, function (o) { o.disabled = dirOnly && o.value !== 'prof' && o.value !== $('pmRole').value; });
     $('pmRole').disabled = dirOnly && !!p && p.role !== 'prof';
     $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value !== 'prof');
+    $('pmClassesHelp').innerHTML = all.length
+      ? 'Cochez ses classes. Celles de l\'emploi du temps sont ajoutées automatiquement.'
+      : '⚠ Aucune classe pour l\'instant : importez d\'abord les listes d\'élèves (tuile <b>Importer</b>), ' +
+        'ou enregistrez le professeur maintenant : il recevra ses classes à l\'import de l\'emploi du temps.';
+    $('pmClassesHelp').classList.toggle('warn-text', !all.length);
     $('pmClasses').innerHTML = byNiveau(all).map(function (g) {
       return '<p class="niv-title">' + esc(g.niveau) + '</p>' + g.classes.map(function (c) {
         var on = p && (p.classes.indexOf(c) >= 0 || p.classes.indexOf('*') >= 0);
@@ -3354,7 +3473,6 @@
     var code = $('pmCode').value.trim();
     $('pmError').textContent = '';
     if (!$('pmName').value.trim()) { $('pmError').textContent = 'Le nom est obligatoire.'; return; }
-    if (!classes.length) { $('pmError').textContent = 'Cochez au moins une classe.'; return; }
     if (!p && !code) { $('pmError').textContent = 'Indiquez un code provisoire (bouton « Proposer »).'; return; }
     var body = {
       name: $('pmName').value.trim(), matiere: $('pmMatiere').value.trim(), role: role, classes: classes
@@ -3411,11 +3529,15 @@
     state.dirPane = name;
     if (!canPane(name)) name = 'Jour';
     state.dirPane = name;
-    ['Jour', 'Bilan', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
+    ['Jour', 'Bilan', 'Edt', 'Profs', 'Equipe', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
     document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-dir') === name);
+      if (b.getAttribute('data-dir') === name && b.scrollIntoView && b.offsetParent) {
+        var nav = b.parentNode;
+        nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.clientWidth) / 2, behavior: 'smooth' });
+      }
     });
     if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); loadRapAlert(); }
     if (name === 'Edt') loadEdtAdmin();
@@ -3428,6 +3550,7 @@
     if (name === 'Avis') loadAvis();
     if (name === 'Notes') openNotesSuivi();
     if (name === 'Import') openImport();
+    if (name === 'Equipe') openEquipe();
   }
 
   function dirError(box, err) {

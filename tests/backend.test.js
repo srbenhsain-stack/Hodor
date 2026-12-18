@@ -644,6 +644,31 @@ test('les classes de l\'emploi du temps sont données au professeur', () => {
   assert.deepStrictEqual(p.edtClasses, ['2BACL-1']);
 });
 
+test('avis : types, message personnel, accusés de lecture ; suivi de l\'équipe', () => {
+  const g = createGas();
+  seed(g);
+  const today = call(g, { action: 'login', code: 'admin999' }).today;
+  assert.ok(call(g, { action: 'saveAvis', code: 'admin999', message: 'Note 12/2026 : examens', pour: 'Professeurs', type: 'Note ministérielle', date: today }).ok);
+  assert.ok(call(g, { action: 'saveAvis', code: 'admin999', message: 'Apportez le cahier', pour: 'Prof:mme essai', type: 'Rappel cahier', date: today }).ok);
+  assert.match(call(g, { action: 'saveAvis', code: 'admin999', message: 'x', pour: 'Prof:Personne' }).error, /inconnu/);
+  const a1 = call(g, { action: 'login', code: 'prof5678' }).avis;
+  assert.deepStrictEqual(a1.map(a => a.type).sort(), ['Note ministérielle', 'Rappel cahier']);
+  assert.strictEqual(a1.filter(a => a.type === 'Rappel cahier')[0].pour, 'Prof:Mme Essai');
+  assert.deepStrictEqual(call(g, { action: 'login', code: 'prof1234' }).avis.map(a => a.type), ['Note ministérielle']);
+  const note = a1.filter(a => a.type === 'Note ministérielle')[0];
+  assert.ok(call(g, { action: 'avisLu', code: 'prof5678', id: note.id }).ok);
+  assert.ok(call(g, { action: 'avisLu', code: 'prof5678', id: note.id }).ok);
+  const lst = call(g, { action: 'avis', code: 'admin999' }).avis.filter(a => a.id === note.id)[0];
+  assert.deepStrictEqual(lst.lus.map(l => l.prof), ['Mme Essai']);
+  call(g, { action: 'saveEdt', code: 'admin999', jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-3', prof: 'Mme Essai', salle: 'Salle 7' });
+  call(g, { action: 'submit', code: 'prof5678', id: 'id-eq-0000001', date: today, seance: '08:00-09:00', classe: '2BACL-3', records: [], cahier: 'Leçon 1' });
+  call(g, { action: 'submit', code: 'prof5678', id: 'id-eq-0000002', date: today, seance: '09:00-10:00', classe: '2BACL-3', records: [] });
+  const eq = call(g, { action: 'equipe', code: 'admin999', from: '2026-09-01', to: today });
+  const e = eq.profs.filter(p => p.name === 'Mme Essai')[0];
+  assert.deepStrictEqual([e.matiere, e.salles.join(), e.heures, e.appels, e.remplis, e.vises], ['Arabe', 'Salle 7', 1, 2, 1, 0]);
+  assert.match(call(g, { action: 'equipe', code: 'prof5678', from: '2026-09-01', to: today }).error, /direction/);
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);

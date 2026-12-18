@@ -96,6 +96,8 @@ const APPELS = [
   call(gas, { action: 'saveConvocation', code: 'surv1', classe: '2BACL-1', n: 2, motif: 'Absences non justifiées',
     detail: '12 heure(s) d\'absence non justifiées depuis le 01/09/2026.', dateRdv: shift(today, 3), heureRdv: '10:00' });
   call(gas, { action: 'saveAvis', code: 'cens1', message: 'Conseil de classe des 2BACL lundi à 14h en salle des professeurs.', pour: 'Professeurs', date: today });
+  call(gas, { action: 'saveAvis', code: 'admin999', message: 'Note ministérielle n° 25/124 : calendrier des examens normalisés, à lire et à signer au secrétariat.', pour: 'Professeurs', type: 'Note ministérielle', date: today });
+  call(gas, { action: 'saveAvis', code: 'cens1', message: 'Merci d\'apporter votre cahier de textes au bureau du censeur pour le visa.', pour: 'Prof:M. Alami', type: 'Rappel cahier', date: today });
 
   const browser = await chromium.launch();
   const context = await browser.newContext({ ...devices['Galaxy S9+'], acceptDownloads: true, locale: 'fr-FR' });
@@ -195,6 +197,12 @@ const APPELS = [
   // professeur : avis, appel pré-coché (retard à l'entrée), cahier de textes ; rapport
   await loginAs('alami1');
   if (!(await page.textContent('#avisBox')).includes('Conseil de classe')) throw new Error('avis prof');
+  if (!(await page.$('#avisBox .notice.avis.red'))) throw new Error('note ministérielle en rouge');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('11b-prof-notes-officielles');
+  await page.click('#avisBox .notice.red .av-ok');
+  await page.waitForTimeout(300);
+  if (!gas.ss.getSheetByName('Avis lus') || gas.ss.getSheetByName('Avis lus').data.length < 2) throw new Error('accusé de lecture');
   await page.selectOption('#selSeance', '09:00-10:00');
   await page.selectOption('#selClasse', '2BACL-3');
   await page.waitForFunction(() => document.getElementById('sessionInfo').textContent.includes('entrée'));
@@ -304,7 +312,7 @@ const APPELS = [
   await loginAs('cens1');
   await page.click('.tab[data-tab="Direction"]');
   const segsN = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsN.join() !== 'Jour,Profs,Edt,Cal,Cahier,Avis,Notes,Import') throw new Error('volets censeur : ' + segsN);
+  if (segsN.join() !== 'Jour,Profs,Equipe,Edt,Cal,Cahier,Avis,Notes,Import') throw new Error('volets censeur : ' + segsN);
   await page.click('.seg-btn[data-dir="Cahier"]');
   await page.waitForSelector('#cahOut table');
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -315,12 +323,17 @@ const APPELS = [
   await shot('19a-censeur-non-remplis', true);
   await page.click('.seg-btn[data-dir="Avis"]');
   await page.waitForSelector('#avList .avis-item');
-  await shot('19b-censeur-avis');
+  await shot('19b-censeur-avis', true);
+  await page.click('.seg-btn[data-dir="Equipe"]');
+  await page.waitForSelector('#eqOut .eq-card');
+  await page.click('.eq-card [data-eqmsg]');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('19c-censeur-equipe', true);
   // directeur : tous les volets
   await loginAs('admin999');
   await page.click('.tab[data-tab="Direction"]');
   const segsD = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsD.length !== 11 || segsD[1] !== 'Bilan') throw new Error('volets directeur : ' + segsD);
+  if (segsD.length !== 12 || segsD[1] !== 'Bilan') throw new Error('volets directeur : ' + segsD);
   await page.waitForSelector('#dashRapBtn');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('22-directeur');

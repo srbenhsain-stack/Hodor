@@ -40,7 +40,10 @@ function isVise_(v) { return String(v).indexOf('Visé') === 0; }
 var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Détail',
                    'Date RDV', 'Heure RDV', 'Statut', 'Note', 'Par'];
 var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le', 'Matière'];
-var HEAD_AVIS = ['ID', 'Date', 'Pour', 'Message', 'Par', 'Jusqu\'au'];
+var HEAD_AVIS = ['ID', 'Date', 'Pour', 'Message', 'Par', 'Jusqu\'au', 'Type'];
+var SHEET_AVIS_LUS = 'Avis lus';
+var HEAD_AVIS_LUS = ['ID avis', 'Professeur', 'Lu le'];
+var TYPES_AVIS = ['Avis', 'Note ministérielle', 'Note interne', 'Urgent', 'Rappel cahier'];
 var HEAD_NOTES = ['Année', 'Semestre', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Matière', 'Professeur', 'CC1', 'CC2', 'Enregistré le'];
 var HEAD_BILLETS = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Période', 'Motif', 'Par', 'Reçu par', 'Reçu le', 'Matière'];
 
@@ -151,6 +154,8 @@ function doPost(e) {
       case 'avis':         return json_(listAvis_(prof));
       case 'saveAvis':     return json_(saveAvis_(prof, req));
       case 'deleteAvis':   return json_(deleteAvis_(prof, req));
+      case 'avisLu':       return json_(avisLu_(prof, req));
+      case 'equipe':       return json_(equipe_(prof, req));
       case 'fiche':        return json_(fiche_(prof, req));
       default:        return json_({ ok: false, error: 'Action inconnue.' });
     }
@@ -482,7 +487,6 @@ function saveProf_(prof, req) {
   classes.forEach(function (c) {
     if (c !== '*' && all.indexOf(c) < 0) throw new Error('Classe inconnue : ' + c);
   });
-  if (!classes.length) throw new Error('Choisissez au moins une classe.');
   var code = req.profCode ? checkNewCode_(req.profCode) : '';
 
   var lock = LockService.getScriptLock();
@@ -1849,6 +1853,47 @@ function viserCahier_(prof, req) {
 }
 
 /** Censeur / directeur : cahier de textes d'une période et taux de remplissage par professeur. */
+/** Censeur / directeur : chaque professeur avec matière, classes, salles, heures et avancement du cahier de textes. */
+function equipe_(prof, req) {
+  requireRole_(prof, GESTION_PROFS);
+  var from = checkDate_(req.from), to = checkDate_(req.to);
+  var edt = readEdt_(), all = readStudents_();
+  var cah = {};
+  readCahier_().forEach(function (c) { if (c.date >= from && c.date <= to) cah[c.date + '|' + c.seance + '|' + c.classe] = c; });
+  var stat = {}, seen = {};
+  var st = function (name) {
+    var k = normName_(name);
+    return stat[k] = stat[k] || { appels: 0, remplis: 0, vises: 0, dernier: '', dernierVisa: '' };
+  };
+  readAbsences_().forEach(function (r) {
+    if (r.date < from || r.date > to) return;
+    var k = r.date + '|' + r.seance + '|' + r.classe;
+    if (seen[k]) return;
+    seen[k] = true;
+    var x = st(r.prof);
+    x.appels++;
+    if (cah[k]) { x.remplis++; if (cah[k].vise) x.vises++; }
+  });
+  Object.keys(cah).forEach(function (k) {
+    var c = cah[k], x = st(c.prof);
+    if (c.date > x.dernier) x.dernier = c.date;
+    if (c.vise && c.viseLe > x.dernierVisa) x.dernierVisa = c.viseLe;
+  });
+  var profs = profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.filter(function (p) {
+    return p.rawName && (p.role || 'prof') === 'prof';
+  }).map(function (p) {
+    var mine = edt.filter(function (e) { return normName_(e.prof) === normName_(p.rawName); });
+    var salles = [];
+    mine.forEach(function (e) { if (e.salle && salles.indexOf(e.salle) < 0) salles.push(e.salle); });
+    var classes = (p.classes.indexOf('*') >= 0 ? [] : p.classes).concat(edtClassesOf_(p.rawName, edt))
+      .filter(function (c, i, a) { return all.byClass[c] && a.indexOf(c) === i; });
+    var x = stat[normName_(p.rawName)] || st(p.rawName);
+    return { name: p.rawName, matiere: p.matiere, classes: classes, salles: salles.sort(), heures: mine.length,
+             appels: x.appels, remplis: x.remplis, vises: x.vises, dernier: x.dernier, dernierVisa: x.dernierVisa };
+  }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  return { ok: true, from: from, to: to, profs: profs };
+}
+
 function cahier_(prof, req) {
   requireRole_(prof, GESTION_PROFS);
   var from = checkDate_(req.from), to = checkDate_(req.to);
@@ -2070,7 +2115,7 @@ function readAvis_() {
   if (!sh) return [];
   return dataRows_(sh, HEAD_AVIS.length).map(function (r) {
     return { id: String(r[0]), date: cellDate_(r[1]), pour: String(r[2]) || 'Tous', message: String(r[3]),
-             par: String(r[4]), jusqua: cellDate_(r[5]) };
+             par: String(r[4]), jusqua: cellDate_(r[5]), type: TYPES_AVIS.indexOf(String(r[6])) >= 0 ? String(r[6]) : 'Avis' };
   }).filter(function (a) { return a.id && a.message; });
 }
 
@@ -2079,13 +2124,43 @@ function avisPour_(prof) {
   var today = today_();
   return readAvis_().filter(function (a) {
     if (a.date > today || (a.jusqua && a.jusqua < today)) return false;
+    if (a.pour.indexOf('Prof:') === 0) return normName_(a.pour.slice(5)) === normName_(prof.name);
     return a.pour === 'Tous' || (a.pour === 'Professeurs' ? prof.role === 'prof' : isStaff_(prof));
-  }).sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 10);
+  }).sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 15);
+}
+
+function readAvisLus_() {
+  var sh = ss_().getSheetByName(SHEET_AVIS_LUS);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_AVIS_LUS.length).map(function (r) {
+    return { id: String(r[0]), prof: String(r[1]), le: String(r[2]) };
+  }).filter(function (x) { return x.id; });
 }
 
 function listAvis_(prof) {
   requireRole_(prof, GESTION_PROFS);
-  return { ok: true, avis: readAvis_().sort(function (a, b) { return b.date.localeCompare(a.date); }) };
+  var lus = {};
+  readAvisLus_().forEach(function (x) { (lus[x.id] = lus[x.id] || []).push({ prof: x.prof, le: x.le }); });
+  return { ok: true, avis: readAvis_().map(function (a) { a.lus = lus[a.id] || []; return a; })
+    .sort(function (a, b) { return b.date.localeCompare(a.date); }) };
+}
+
+/** Le destinataire confirme avoir lu un avis (accusé de lecture pour la direction). */
+function avisLu_(prof, req) {
+  var id = String(req.id || '');
+  if (!readAvis_().some(function (a) { return a.id === id; })) return { ok: true };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheetT_(SHEET_AVIS_LUS, HEAD_AVIS_LUS);
+    var deja = dataRows_(sh, HEAD_AVIS_LUS.length).some(function (r) {
+      return String(r[0]) === id && normName_(r[1]) === normName_(prof.name);
+    });
+    if (!deja) appendT_(sh, [id, prof.name, nowStr_()]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function saveAvis_(prof, req) {
@@ -2093,6 +2168,13 @@ function saveAvis_(prof, req) {
   var message = String(req.message == null ? '' : req.message).trim().slice(0, 500);
   if (!message) throw new Error('Le message est vide.');
   var pour = POUR_AVIS.indexOf(req.pour) >= 0 ? req.pour : 'Tous';
+  if (String(req.pour || '').indexOf('Prof:') === 0) {
+    var cible = normName_(String(req.pour).slice(5));
+    var p = profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.filter(function (x) { return x.rawName && normName_(x.rawName) === cible; })[0];
+    if (!p) throw new Error('Professeur inconnu.');
+    pour = 'Prof:' + p.rawName;
+  }
+  var type = TYPES_AVIS.indexOf(req.type) >= 0 ? req.type : 'Avis';
   var date = checkDate_(req.date || today_());
   var jusqua = req.jusqua ? checkDate_(req.jusqua) : '';
   if (jusqua && jusqua < date) throw new Error('La date de fin est avant la date de début.');
@@ -2101,7 +2183,7 @@ function saveAvis_(prof, req) {
   try {
     var sh = sheetT_(SHEET_AVIS, HEAD_AVIS);
     var id = Utilities.getUuid();
-    appendT_(sh, [id, date, pour, message, prof.name, jusqua]);
+    appendT_(sh, [id, date, pour, message, prof.name, jusqua, type]);
     return { ok: true, id: id };
   } finally {
     lock.releaseLock();
