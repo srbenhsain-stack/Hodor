@@ -459,8 +459,10 @@ function requireAdmin_(prof) { requireRole_(prof, STAFF); }
 function listProfs_(prof) {
   requireRole_(prof, GESTION_PROFS);
   var t = profsTableForWrite_();
+  var edt = readEdt_();
   var profs = t.profs.filter(function (p) { return p.codeKey || p.rawName; }).map(function (p) {
     return { row: p.row, name: p.name, matiere: p.matiere, classes: p.classes, role: p.role,
+             edtClasses: edtClassesOf_(p.rawName || p.name, edt).filter(function (c) { return p.classes.indexOf(c) < 0; }),
              personal: p.personal, self: p.row === prof.row };
   });
   return { ok: true, profs: profs, classes: readStudents_().order };
@@ -556,9 +558,21 @@ function readStudents_() {
   return out;
 }
 
+/** Classes où un professeur a cours d'après l'emploi du temps (l'import de l'horaire suffit à les lui donner). */
+function edtClassesOf_(name, edt) {
+  var me = normName_(name), out = [];
+  (edt || readEdt_()).forEach(function (e) {
+    if (normName_(e.prof) === me && out.indexOf(e.classe) < 0) out.push(e.classe);
+  });
+  return out;
+}
+
 function allowedClasses_(prof, students) {
   if (isStaff_(prof) || prof.classes.indexOf('*') >= 0) return students.order.slice();
-  var own = prof.classes.filter(function (c) { return students.byClass[c]; });
+  var edt = readEdt_();
+  var own = prof.classes.concat(edtClassesOf_(prof.name, edt)).filter(function (c, i, a) {
+    return students.byClass[c] && a.indexOf(c) === i;
+  });
   // remplaçant d'un professeur absent aujourd'hui : accès à ses classes pendant l'absence
   var day = today_(), me = normName_(prof.name);
   var absents = readConges_().filter(function (c) {
@@ -569,7 +583,7 @@ function allowedClasses_(prof, students) {
     absents.forEach(function (c) {
       t.profs.forEach(function (p) {
         if (normName_(p.rawName) !== normName_(c.prof)) return;
-        p.classes.forEach(function (k) { if (students.byClass[k] && own.indexOf(k) < 0) own.push(k); });
+        p.classes.concat(edtClassesOf_(p.rawName, edt)).forEach(function (k) { if (students.byClass[k] && own.indexOf(k) < 0) own.push(k); });
       });
     });
   }

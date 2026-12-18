@@ -628,3 +628,36 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .nt-grid table { font-size: 13px; min-width: 100%; }
 .nt-grid th, .nt-grid td { white-space: nowrap; text-align: center; }
 .nt-grid td.l, .nt-grid th.l { text-align: left; }
+
+/* ---------- Tuiles de la direction, grand format (v1.18) ---------- */
+#screenDirection { position: relative; }
+#screenDirection::before { content: ''; position: absolute; inset: -16px -16px auto; height: 320px; z-index: -1; pointer-events: none;
+  background: radial-gradient(120% 80% at 100% 0, #dbe7ff 0, transparent 55%), radial-gradient(80% 60% at 0 30%, #f1e8ff 0, transparent 60%); }
+#dirTitle { display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 800; color: #0b2a6b; margin: 6px 2px 16px; }
+#dirTitle::before { content: ''; width: 5px; height: 26px; border-radius: 3px; background: linear-gradient(#2f6bff, #1238b8); flex: none; }
+.dir-nav { grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+.dir-nav .seg-btn { min-height: 112px; justify-content: center; gap: 10px; padding: 16px 6px 14px; border-radius: 20px;
+  font-size: 15.5px; font-weight: 800; border: 1.5px solid color-mix(in srgb, var(--c) 35%, #fff);
+  color: color-mix(in srgb, var(--c) 82%, #0f172a); overflow: hidden;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c) 6%, #fff) 0%, color-mix(in srgb, var(--c) 14%, #fff) 100%);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--c) 14%, transparent), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.dir-nav .seg-btn::after { content: ''; position: absolute; right: -30%; bottom: -45%; width: 110%; height: 75%; border-radius: 50%;
+  background: linear-gradient(120deg, transparent 35%, color-mix(in srgb, var(--c) 22%, transparent)); transform: rotate(-18deg); pointer-events: none; }
+.dir-nav .dn-ic { width: auto; height: auto; background: none; box-shadow: none; border-radius: 0; color: var(--c); }
+.dir-nav svg { width: 40px; height: 40px; stroke-width: 1.9; }
+.dir-nav .dn-l { position: relative; z-index: 1; font-size: 15.5px; letter-spacing: -.01em; }
+.dir-nav .seg-btn.active { border-color: transparent; color: #fff;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--c) 92%, #fff), color-mix(in srgb, var(--c) 78%, #0f172a));
+  box-shadow: 0 12px 26px color-mix(in srgb, var(--c) 40%, transparent); }
+.dir-nav .seg-btn.active::after { background: linear-gradient(120deg, transparent 35%, rgba(255, 255, 255, .22)); }
+.dir-nav .seg-btn.active .dn-ic { background: none; color: #fff; }
+.dir-nav .seg-btn[data-dir="Jour"] { --c: #1d4ed8; }
+@media (max-width: 360px) { .dir-nav .seg-btn { min-height: 98px; font-size: 14px; } .dir-nav svg { width: 34px; height: 34px; } }
+@media (min-width: 720px) { .dir-nav { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .dir-nav .seg-btn { min-height: 128px; font-size: 17px; } .dir-nav .dn-l { font-size: 17px; } }
+
+/* ---------- Qui est où ? ---------- */
+.ou-card { border-top: 5px solid var(--t-cyan); }
+.ou-table td, .ou-table th { padding: 8px 6px; }
+.ou-salle { display: inline-block; font-weight: 700; color: #0e7490; background: #e0f7fb; border-radius: 8px; padding: 2px 8px; }
+.selectors.sel3 > :last-child { grid-column: 1 / -1; }
+.ou-table td:first-child, .ou-salle { white-space: nowrap; }

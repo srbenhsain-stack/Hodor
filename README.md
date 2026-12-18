@@ -279,3 +279,12 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Directeur, censeur y surveillant tienen la tuile **Notes CC**: por clase, cada materia en verde (completa),
   naranja (incompleta) o rojo (no entregada), con el profesor; tabla de la clase y **Excel** (una hoja por clase + hoja «Suivi»).
 - Nueva hoja `Notes` en la Google Sheet (se crea sola).
+
+## Tuiles grandes, clases según el horario, «Qui est où ?» (v1.18)
+
+- Tuiles de Direction más grandes, 3 por fila, con degradado y la tuile activa rellena de color.
+- **Las clases de cada profesor salen del horario**: al importar el horario, cada profesor ve al entrar las clases
+  en las que tiene cours (además de las de la columna «Classes» de la hoja Professeurs). En «Profs» aparecen como «(horaire)».
+  Un sustituto recibe también las clases del horario del profesor ausente.
+- Tuile **Horaire** → tarjeta **«Qui est où ?»**: eliges día y hora (por defecto, ahora mismo) y ves cada clase con su
+  profesor, su materia y su **sala**, las **salas libres** y las clases sin cours. Nuevo filtro **Salle**.

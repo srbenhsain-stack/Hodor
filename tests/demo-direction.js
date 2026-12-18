@@ -132,6 +132,8 @@ const APPELS = [
   await page.waitForSelector('#edtList .edt-item');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('3-emploi-du-temps');
+  await page.evaluate(() => { const s = document.getElementById('ouSeance'); s.value = '09:00-10:00'; s.dispatchEvent(new Event('change')); document.querySelector('.ou-card').scrollIntoView(); window.scrollBy(0, -90); });
+  await shot('3b-qui-est-ou');
   await page.click('.seg-btn[data-dir="Profs"]');
   await page.waitForSelector('#profList .prof-item');
   await page.evaluate(() => window.scrollTo(0, 0));

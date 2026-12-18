@@ -631,6 +631,19 @@ test('avis internes : par destinataire et période', () => {
   assert.strictEqual(call(gas, { action: 'avis', code: 'cens111' }).avis.length, 2);
 });
 
+test('les classes de l\'emploi du temps sont données au professeur', () => {
+  const g = createGas();
+  seed(g);
+  assert.deepStrictEqual(call(g, { action: 'login', code: 'prof5678' }).classes.map(c => c.name), ['2BACL-3']);
+  assert.ok(call(g, { action: 'importEdt', code: 'admin999', mode: 'remplacer',
+    rows: [{ jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-1', prof: 'mme essai', salle: 'Salle 4' }] }).ok);
+  assert.deepStrictEqual(call(g, { action: 'login', code: 'prof5678' }).classes.map(c => c.name).sort(), ['2BACL-1', '2BACL-3']);
+  assert.ok(call(g, { action: 'submit', code: 'prof5678', id: 'id-edt-000001', date: '2026-12-14', seance: '08:00-09:00',
+    classe: '2BACL-1', records: [] }).ok);
+  const p = call(g, { action: 'profs', code: 'admin999' }).profs.filter(x => x.name === 'Mme Essai')[0];
+  assert.deepStrictEqual(p.edtClasses, ['2BACL-1']);
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);

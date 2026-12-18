@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.17.1';
+  var VERSION = '1.18.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3294,7 +3294,8 @@
       return ((a.role === 'prof') - (b.role === 'prof')) || a.name.localeCompare(b.name);
     });
     $('profList').innerHTML = list.map(function (p) {
-      var classes = p.role !== 'prof' || p.classes.indexOf('*') >= 0 ? 'Toutes les classes' : p.classes.join(', ');
+      var classes = p.role !== 'prof' || p.classes.indexOf('*') >= 0 ? 'Toutes les classes' :
+        p.classes.concat((p.edtClasses || []).map(function (c) { return c + ' (horaire)'; })).join(', ') || 'Aucune classe';
       return '<div class="prof-item"><div><b>' + esc(p.name) + (p.self ? ' <span class="muted small" style="display:inline">(vous)</span>' : '') + '</b>' +
         '<span class="muted small">' + (p.matiere ? esc(p.matiere) + ' · ' : '') + esc(classes) + '</span>' +
         (p.role !== 'prof' ? '<span class="tag admin">' + esc(ROLE_LABEL[p.role === 'admin' ? 'directeur' : p.role] || 'Direction') + '</span> ' : '') +
@@ -3660,8 +3661,46 @@
         .map(function (p) { return '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>'; }).join('');
       if (cc) fc.value = cc;
       if (cp) fp.value = cp;
+      var fs = $('edtFilterSalle'), cs = fs.value;
+      fs.innerHTML = '<option value="">Toutes</option>' + edtSalles(res.edt).map(function (x) {
+        return '<option value="' + esc(x) + '">' + esc(x) + '</option>';
+      }).join('');
+      if (cs) fs.value = cs;
+      if (!$('ouJour').options.length) {
+        $('ouJour').innerHTML = JOURS.map(function (j) { return '<option>' + j + '</option>'; }).join('');
+        $('ouSeance').innerHTML = SEANCES.map(function (x) { return '<option>' + x + '</option>'; }).join('');
+        $('ouJour').value = jourOf(today()) || 'Lundi';
+        $('ouSeance').value = autoSeance();
+      }
+      renderOu();
       renderEdtAdmin();
     }).catch(function (err) { dirError(box, err); });
+  }
+
+  function edtSalles(edt) {
+    var salles = {};
+    (edt || []).forEach(function (x) { if (x.salle) salles[x.salle] = true; });
+    return Object.keys(salles).sort(function (a, b) { return a.localeCompare(b, 'fr', { numeric: true }); });
+  }
+
+  /** « Qui est où ? » : pour un jour et une séance, chaque classe avec son professeur et sa salle. */
+  function renderOu() {
+    var d = state.edtData;
+    if (!d) return;
+    var j = $('ouJour').value, se = $('ouSeance').value;
+    var now = d.edt.filter(function (e) { return e.jour === j && e.seance === se; })
+      .sort(function (a, b) { return a.classe.localeCompare(b.classe, 'fr', { numeric: true }); });
+    var busy = {}, withClass = {};
+    now.forEach(function (e) { if (e.salle) busy[e.salle] = true; withClass[e.classe] = true; });
+    var libres = edtSalles(d.edt).filter(function (x) { return !busy[x]; });
+    var sans = d.classes.filter(function (c) { return !withClass[c]; });
+    $('ouOut').innerHTML = (now.length ? '<div class="table-wrap"><table class="table ou-table"><tr><th>Classe</th><th>Professeur</th><th>Salle</th></tr>' +
+      now.map(function (e) {
+        return '<tr><td><b>' + esc(e.classe) + '</b></td><td>' + esc(e.prof) + (e.matiere ? '<span class="sub">' + esc(e.matiere) + '</span>' : '') +
+          '</td><td>' + (e.salle ? '<span class="ou-salle">' + esc(e.salle) + '</span>' : '<span class="muted">—</span>') + '</td></tr>';
+      }).join('') + '</table></div>' : '<p class="muted">Aucun cours ' + esc(j) + ' à ' + esc(se) + '.</p>') +
+      (libres.length ? '<p class="small"><b>Salles libres :</b> ' + libres.map(function (x) { return '<span class="nt-chip ok">' + esc(x) + '</span>'; }).join(' ') + '</p>' : '') +
+      (now.length && sans.length ? '<p class="small muted"><b>Classes sans cours :</b> ' + esc(sans.join(', ')) + '</p>' : '');
   }
 
   function edtKey(e) { return [e.jour, e.seance, e.classe, e.prof].join('|'); }
@@ -3669,9 +3708,9 @@
   function renderEdtAdmin() {
     var d = state.edtData;
     if (!d) return;
-    var fc = $('edtFilterClasse').value, fp = $('edtFilterProf').value;
+    var fc = $('edtFilterClasse').value, fp = $('edtFilterProf').value, fs = $('edtFilterSalle').value;
     var list = d.edt.filter(function (e) {
-      return (!fc || e.classe === fc) && (!fp || e.prof.toLowerCase() === fp.toLowerCase());
+      return (!fc || e.classe === fc) && (!fp || e.prof.toLowerCase() === fp.toLowerCase()) && (!fs || e.salle === fs);
     });
     $('edtList').innerHTML = JOURS.map(function (j) {
       var day = list.filter(function (e) { return e.jour === j; }).sort(function (a, b) {
@@ -3855,6 +3894,9 @@
     $('dashDate').addEventListener('change', loadDashboard);
     $('edtFilterClasse').addEventListener('change', function () { $('edtFilterProf').value = ''; renderEdtAdmin(); });
     $('edtFilterProf').addEventListener('change', function () { $('edtFilterClasse').value = ''; renderEdtAdmin(); });
+    $('edtFilterSalle').addEventListener('change', renderEdtAdmin);
+    $('ouJour').addEventListener('change', renderOu);
+    $('ouSeance').addEventListener('change', renderOu);
     $('addEdtBtn').addEventListener('click', function () { openEdtModal(null); });
     $('edtList').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-edt]');
