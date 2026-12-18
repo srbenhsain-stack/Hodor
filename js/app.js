@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.15.0';
+  var VERSION = '1.16.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1001,6 +1001,7 @@
       '<div class="b-line b-type">' + box(b.abs) + ' Absence <span dir="rtl">غياب</span> &nbsp; ' + box(b.ret) + ' Retard <span dir="rtl">تأخر</span></div>' +
       '<div class="b-line"><b>Date :</b> ' + esc(periode) + (b.heure ? ' &nbsp; <b>Arrivée :</b> ' + esc(b.heure) : '') + '</div>' +
       '<div class="b-line"><b>Total :</b> ' + esc(heures) + '</div>' +
+      (b.matiere ? '<div class="b-line"><b>Matière :</b> ' + esc(b.matiere) + '</div>' : '') +
       '<div class="b-line"><b>Motif :</b> ' + (b.motif ? esc(b.motif) : '<span class="b-dots"></span>') + '</div>' +
       '<div class="b-auth">Autorisé(e) à rentrer en classe · <span dir="rtl">يُسمح بالدخول إلى القسم</span></div>' +
       '<div class="b-sign"><span>Le ' + fmtDate(b.le) + '</span><span class="b-sig">Le Surveillant général<br><span dir="rtl">الحارس العام</span></span></div>' +
@@ -1282,7 +1283,8 @@
         '<div class="bd-head"><span class="bd-tag ' + (ret ? 'r' : 'a') + '">🧾 ' + (ret ? 'Billet d\'entrée · ورقة الدخول' : 'Billet d\'excuse · ورقة التبرير') + '</span>' +
         '<span class="muted small">' + esc(b.heure) + '</span></div>' +
         '<div class="bd-name">' + esc(b.name) + ' <span class="muted small">N° ' + esc(b.n) + '</span></div>' +
-        '<div class="small">' + esc(b.periode || '') + (b.motif ? ' · Motif : ' + esc(b.motif) : '') + '</div>' +
+        '<div class="small">' + esc(b.periode || '') + (b.matiere ? ' · ' + esc(b.matiere) : '') + '</div>' +
+        '<div class="small"><b>Motif :</b> ' + (b.motif ? esc(b.motif) : '—') + '</div>' +
         '<div class="bd-foot"><span class="muted small">Autorisé par ' + esc(b.par) + '</span>' +
         (b.recuPar ? '<span class="bd-ok">✔ Reçu' + (b.recuPar !== (state.profile && state.profile.name) ? ' par ' + esc(b.recuPar) : '') + '</span>'
           : '<button type="button" class="btn-small" data-recu="' + esc(b.id) + '">✔ Reçu</button>') + '</div></div>';
@@ -1445,8 +1447,8 @@
 
   function renderBilan(res) {
     var S = res.summary;
-    var card = function (icon, title, lines) {
-      return '<div class="bil-card"><div class="bil-t">' + icon + ' ' + title + '</div>' + lines.map(function (l) {
+    var card = function (icon, title, lines, color) {
+      return '<div class="bil-card" style="--c:var(--t-' + color + ')"><div class="bil-t"><span class="bil-ic">' + icon + '</span>' + title + '</div>' + lines.map(function (l) {
         return '<div class="bil-l' + (l[2] ? ' ' + l[2] : '') + '"><span>' + l[0] + '</span><b>' + l[1] + '</b></div>';
       }).join('') + '</div>';
     };
@@ -1455,15 +1457,16 @@
       (res.vacance ? '<span class="muted small">Vacances : ' + esc(res.vacance) + '</span>' : '') + '</div>' +
       '<div class="bil-grid">' +
       card('👨‍🏫', 'Professeurs', [['Appels faits', S.appels + '/' + S.seances], ['Appels non faits', S.nonFaits, bad(S.nonFaits)],
-        ['Profs absents', S.profsAbsents, S.profsAbsents ? 'warn' : ''], ['Cahiers remplis', S.cahiers]]) +
-      card('📖', 'Censeur', [['Cahiers du jour visés', S.cahiersVises + '/' + S.cahiers], ['Visas posés ce jour', S.visesJour]]) +
+        ['Profs absents', S.profsAbsents, S.profsAbsents ? 'warn' : ''], ['Cahiers remplis', S.cahiers]], 'indigo') +
+      card('📖', 'Censeur', [['Cahiers du jour visés', S.cahiersVises + '/' + S.cahiers], ['Visas posés ce jour', S.visesJour]], 'amber') +
       card('🚪', 'Surveillance', [['Retards à l\'entrée', S.entrees], ['Billets digitaux reçus', (S.billetsRecus || 0) + '/' + (S.billets || 0),
-        S.billets > S.billetsRecus ? 'warn' : ''], ['Convocations', S.convocations]]) +
+        S.billets > S.billetsRecus ? 'warn' : ''], ['Convocations', S.convocations]], 'orange') +
       card('🎓', 'Élèves', [['Élèves absents', S.elevesAbs, bad(S.elevesAbs)], ['Heures d\'absence', S.heuresAbs],
-        ['Retards en classe', S.retards], ['Rapports', S.rapports + (S.rapportsGraves ? ' (' + S.rapportsGraves + ' graves)' : ''), bad(S.rapportsGraves)]]) +
+        ['Retards en classe', S.retards], ['Rapports', S.rapports + (S.rapportsGraves ? ' (' + S.rapportsGraves + ' graves)' : ''), bad(S.rapportsGraves)]], 'pink') +
       '</div>';
     html += res.tables.map(function (t) {
-      return '<details class="bil-sec"' + (t.rows.length && t.key !== 'eleves' ? ' open' : '') + '><summary>' + esc(t.title) +
+      var col = { profs: 'indigo', eleves: 'pink', entrees: 'orange', billets: 'teal', convocations: 'cyan', rapports: 'violet', visas: 'amber' }[t.key] || 'blue';
+      return '<details class="bil-sec" style="--c:var(--t-' + col + ')"' + (t.rows.length && t.key !== 'eleves' ? ' open' : '') + '><summary>' + esc(t.title) +
         ' <span class="muted">(' + t.rows.length + ')</span></summary>' +
         (t.rows.length ? '<div class="table-wrap"><table class="table bil-table"><thead><tr>' +
           t.head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
@@ -1534,51 +1537,190 @@
       .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
   }
 
+  /* ---------- Formulaire de billet (surveillance) ---------- */
+
+  function btType() { var b = document.querySelector('#btType .bt-opt.sel'); return b ? b.getAttribute('data-bt') : 'Retard'; }
+
+  function matiereNames() {
+    return Array.prototype.map.call(document.querySelectorAll('#pmMatiere option'), function (o) { return o.value; })
+      .filter(Boolean);
+  }
+
   function openEntree() {
-    $('entHeure').value = hhmm();
+    if (!$('entHeure').value) $('entHeure').value = hhmm();
     if (!$('entDate').value) $('entDate').value = today();
     $('entDate').max = today();
-    classOptions($('entClasse'), true);
+    classOptions($('entClasse'), false);
+    if (!$('entEleve').options.length || $('entEleve').getAttribute('data-c') !== $('entClasse').value) fillBtEleves();
     var cur = $('entMotif').value;
-    $('entMotif').innerHTML = '<option value="">—</option>' + motifList().map(function (m) {
+    $('entMotif').innerHTML = '<option value="">— Choisir un motif —</option>' + motifList().map(function (m) {
+      return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+    }).join('') + '<option value="' + MOTIF_AUTRE + '">Autre… (écrire)</option>';
+    $('entMotif').value = cur;
+    var mcur = $('entMatiere').value;
+    $('entMatiere').innerHTML = '<option value="">— Matière —</option>' + matiereNames().map(function (m) {
       return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
     }).join('');
-    $('entMotif').value = cur;
-    renderEntResults();
+    $('entMatiere').value = mcur;
+    if (!state.edtAll) {
+      api('edt', {}).then(function (res) { state.edtAll = res.edt || []; autoMatiere(); }).catch(function () { state.edtAll = []; });
+    }
+    autoMatiere();
+    btChanged();
     loadEntrees();
   }
 
-  function renderEntResults() {
-    var q = norm($('entSearch').value.trim()), cl = $('entClasse').value;
-    var box = $('entResults');
-    if (q.length < 2 && !cl) { box.innerHTML = ''; return; }
-    var out = [], max = cl ? 80 : 12;
-    ((state.profile && state.profile.classes) || []).forEach(function (c) {
-      if (cl && c.name !== cl) return;
-      c.students.forEach(function (st) {
-        var hit = q.length < 2 || norm(st.name).indexOf(q) >= 0 || norm(c.name) === q;
-        if (out.length < max && hit) out.push({ classe: c.name, st: st });
-      });
-    });
-    box.innerHTML = out.length ? out.map(function (o) {
-      return '<button type="button" class="ent-res" data-ent="' + esc(o.classe) + '|' + o.st.n + '"><b>' + esc(o.st.name) +
-        '</b><span class="muted small">' + esc(o.classe) + ' · N° ' + o.st.n + '</span><span class="chip retard">+ Retard</span></button>';
-    }).join('') : '<p class="muted small">Aucun élève trouvé.</p>';
+  function fillBtEleves() {
+    eleveOptions($('entEleve'), $('entClasse').value);
+    $('entEleve').setAttribute('data-c', $('entClasse').value);
   }
 
-  function onEntreeAdd(classe, n) {
-    var date = $('entDate').value || today();
-    if (date > today()) { toast('Date dans le futur.', 'err'); return; }
-    api('retardEntree', { classe: classe, n: Number(n), date: date, heure: $('entHeure').value || hhmm(), motif: $('entMotif').value })
-      .then(function (res) {
-        toast('Retard enregistré ✓ ' + res.entree.name + ' · 📲 billet envoyé au prof', 'ok', 3500);
-        $('entSearch').value = '';
-        renderEntResults();
-        if (res.entree.date === ($('entDate').value || today())) {
-          state.entrees = [res.entree].concat(state.entrees || []);
-          renderEntrees();
-        }
-      }).catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+  /** Matière du cours en cours à l'heure d'arrivée (emploi du temps de la classe). */
+  function autoMatiere() {
+    var edt = state.edtAll || [], h = $('entHeure').value, jour = jourOf($('entDate').value), cl = $('entClasse').value;
+    if (!h || !edt.length) return;
+    var slot = edt.filter(function (e) {
+      return e.jour === jour && e.classe === cl && e.seance.slice(0, 5) <= h && h < e.seance.slice(6, 11);
+    })[0] || edt.filter(function (e) { return e.jour === jour && e.classe === cl && e.seance.slice(0, 5) > h; })
+      .sort(function (x, y) { return x.seance.localeCompare(y.seance); })[0];
+    if (slot && slot.matiere) {
+      if (matiereNames().indexOf(slot.matiere) < 0) {
+        $('entMatiere').insertAdjacentHTML('beforeend', '<option value="' + esc(slot.matiere) + '">' + esc(slot.matiere) + '</option>');
+      }
+      $('entMatiere').value = slot.matiere;
+    }
+  }
+
+  function btMotif() {
+    var v = $('entMotif').value;
+    return v === MOTIF_AUTRE ? $('entAutre').value.trim() : v;
+  }
+
+  function btForm() {
+    var classe = $('entClasse').value, n = $('entEleve').value;
+    return { type: btType(), date: $('entDate').value || today(), classe: classe, n: n, st: n ? studentByN(classe, n) : null,
+             heure: $('entHeure').value || hhmm(), matiere: $('entMatiere').value,
+             from: $('entFrom').value, to: $('entTo').value, motif: btMotif() };
+  }
+
+  /** Le formulaire a changé : on repart de zéro (rien n'est encore enregistré pour ce billet). */
+  function btChanged() {
+    var f = btForm();
+    var key = [f.type, f.date, f.classe, f.n, f.heure, f.matiere, f.from, f.to, f.motif].join('|');
+    if (!state.bt || state.bt.key !== key) state.bt = { key: key };
+    var abs = f.type === 'Absence';
+    $('btRetard').classList.toggle('hidden', abs);
+    $('btAbsence').classList.toggle('hidden', !abs);
+    $('btWhenTitle').textContent = abs ? 'Période d\'absence (matières trouvées automatiquement)' : 'Heure du retard et matière';
+    $('entListTitle').textContent = (f.date === today() ? 'Retards d\'aujourd\'hui' : 'Retards du ' + fmtDate(f.date));
+    if (abs) loadBtAbsences(); else renderBtPreview();
+  }
+
+  function loadBtAbsences() {
+    var f = btForm(), box = $('btAbsInfo');
+    state.btAbs = null;
+    if (!f.n || !f.from || !f.to || f.from > f.to) { box.innerHTML = '<span class="muted small">Choisissez l\'élève et la période.</span>'; renderBtPreview(); return; }
+    box.innerHTML = '<span class="muted small">Recherche des absences…</span>';
+    var token = state.btToken = (state.btToken || 0) + 1;
+    api('report', { from: f.from, to: f.to, classe: f.classe }).then(function (res) {
+      if (token !== state.btToken) return;
+      var rows = res.rows.filter(function (r) { return String(r.n) === String(f.n) && r.statut === 'Absent'; })
+        .sort(function (x, y) { return (x.date + x.seance).localeCompare(y.date + y.seance); });
+      var mats = {};
+      rows.forEach(function (r) { if (r.matiere) mats[r.matiere] = (mats[r.matiere] || 0) + 1; });
+      state.btAbs = { abs: rows.length, first: rows.length ? rows[0].date : f.from, last: rows.length ? rows[rows.length - 1].date : f.to,
+                      matieres: Object.keys(mats).map(function (m) { return m + (mats[m] > 1 ? ' (' + mats[m] + ' h)' : ''); }) };
+      box.innerHTML = rows.length ? '🚫 <b>' + rows.length + ' h d\'absence</b> trouvée(s)' +
+        (state.btAbs.matieres.length ? ' · ' + esc(state.btAbs.matieres.join(', ')) : '') :
+        '<span class="t-absent">Aucune absence enregistrée pour cet élève sur cette période.</span>';
+      renderBtPreview();
+    }).catch(function (err) { if (token === state.btToken) box.innerHTML = '<span class="t-absent">' + esc(err.network ? 'Connexion nécessaire.' : err.message) + '</span>'; });
+  }
+
+  function renderBtPreview() {
+    var f = btForm(), A = state.btAbs, lines = [];
+    if (!f.st) { $('btPreview').innerHTML = '<span class="muted small">Choisissez un élève.</span>'; return; }
+    lines.push('<b>' + esc(f.st.name) + '</b> · ' + esc(f.classe) + ' · N° ' + esc(f.n));
+    if (f.type === 'Retard') lines.push('⏰ Retard le ' + fmtDate(f.date) + ' · arrivée <b>' + esc(f.heure) + '</b>' + (f.matiere ? ' · ' + esc(f.matiere) : ''));
+    else lines.push('🚫 Absence ' + (A && A.abs ? 'du ' + fmtDate(A.first) + ' au ' + fmtDate(A.last) + ' · ' + A.abs + ' h' : '—') +
+      (A && A.matieres.length ? ' · ' + esc(A.matieres.join(', ')) : ''));
+    lines.push('📝 Motif : ' + (f.motif ? esc(f.motif) : '<span class="muted">non précisé</span>'));
+    var done = state.bt || {};
+    $('btPreview').innerHTML = '<div class="bt-prev bt-' + (f.type === 'Retard' ? 'r' : 'a') + '">' + lines.join('<br>') + '</div>' +
+      (done.paper || done.digital ? '<div class="small bt-done">' + (done.paper ? '✔ Billet papier ajouté ' : '') + (done.digital ? '✔ Billet digital envoyé' : '') + '</div>' : '');
+  }
+
+  function btCheck(f) {
+    if (!f.st) { toast('Choisissez la classe et l\'élève.', 'warn'); return false; }
+    if (f.date > today()) { toast('Date dans le futur.', 'err'); return false; }
+    if ($('entMotif').value === MOTIF_AUTRE && !f.motif) { toast('Écrivez le motif.', 'warn'); return false; }
+    if (f.type === 'Absence' && !(state.btAbs && state.btAbs.abs)) { toast('Aucune absence trouvée sur cette période.', 'warn'); return false; }
+    return true;
+  }
+
+  /** Retard : enregistré une seule fois (avec ou sans billet digital). */
+  function btSaveRetard(f, digital) {
+    var bt = state.bt;
+    if (bt.entree) return Promise.resolve(bt.entree);
+    return api('retardEntree', { classe: f.classe, n: Number(f.n), date: f.date, heure: f.heure, motif: f.motif,
+                                 matiere: f.matiere, digital: digital }).then(function (res) {
+      bt.entree = res.entree;
+      if (digital) bt.digital = true;
+      if (res.entree.date === ($('entDate').value || today())) {
+        state.entrees = [res.entree].concat(state.entrees || []);
+        renderEntrees();
+      }
+      return res.entree;
+    });
+  }
+
+  /** Absence : justifiée une seule fois avec le motif choisi. */
+  function btJustify(f) {
+    var bt = state.bt;
+    if (bt.justified || !f.motif) return Promise.resolve();
+    return api('justify', { classe: f.classe, n: Number(f.n), from: f.from, to: f.to, motif: f.motif }).then(function () { bt.justified = true; });
+  }
+
+  function onBtPaper() {
+    var f = btForm();
+    if (!btCheck(f)) return;
+    var bt = state.bt, A = state.btAbs;
+    var go = f.type === 'Retard' ? btSaveRetard(f, false) : btJustify(f);
+    go.then(function () {
+      if (f.type === 'Retard') {
+        addBillet({ name: f.st.name, classe: f.classe, n: f.n, massar: f.st.massar || '', first: f.date, last: f.date,
+                    jour: jourOf(f.date) || '', heure: f.heure, matiere: f.matiere, abs: 0, ret: 1, motif: f.motif, le: today() });
+      } else {
+        addBillet({ name: f.st.name, classe: f.classe, n: f.n, massar: f.st.massar || '', first: A.first, last: A.last,
+                    jour: A.first === A.last ? jourOf(A.first) || '' : '', matiere: A.matieres.join(', '), abs: A.abs, ret: 0, motif: f.motif, le: today() });
+      }
+      bt.paper = true;
+      renderBtPreview();
+    }).catch(function (err) { toast(err.network ? 'Connexion nécessaire.' : err.message, 'err'); });
+  }
+
+  function onBtDigital() {
+    var f = btForm();
+    if (!btCheck(f)) return;
+    var bt = state.bt, A = state.btAbs;
+    if (bt.digital) { toast('Billet digital déjà envoyé.', 'warn'); return; }
+    var go;
+    if (f.type === 'Retard') {
+      go = bt.entree ? api('billetDigital', { classe: f.classe, n: Number(f.n), type: 'Retard', date: f.date, heure: f.heure,
+                                              periode: 'Arrivée à ' + f.heure, motif: f.motif, matiere: f.matiere })
+                     : btSaveRetard(f, true);
+    } else {
+      go = btJustify(f).then(function () {
+        return api('billetDigital', { classe: f.classe, n: Number(f.n), type: 'Absence', date: f.date, heure: hhmm(),
+          periode: (A.first === A.last ? 'Absent le ' + fmtDate(A.first) : 'Absent du ' + fmtDate(A.first) + ' au ' + fmtDate(A.last)) + ' (' + A.abs + ' h)',
+          motif: f.motif, matiere: A.matieres.join(', ') });
+      });
+    }
+    go.then(function () {
+      bt.digital = true;
+      renderBtPreview();
+      toast('📲 Billet digital envoyé au professeur de ' + f.classe, 'ok', 3500);
+    }).catch(function (err) { toast(err.network ? 'Connexion nécessaire.' : err.message, 'err'); });
   }
 
   function loadEntrees() {
@@ -1594,7 +1736,8 @@
     var list = state.entrees || [];
     $('entList').innerHTML = list.length ? list.map(function (e) {
       return '<div class="ent-item"><span class="h">' + esc(e.heure) + '</span><div><b>' + esc(e.name) + '</b>' +
-        '<span class="muted small">' + esc(e.classe) + ' · N° ' + e.n + (e.motif ? ' · ' + esc(e.motif) : '') + '</span></div>' +
+        '<span class="muted small">' + esc(e.classe) + ' · N° ' + e.n + (e.matiere ? ' · ' + esc(e.matiere) : '') +
+        (e.motif ? ' · ' + esc(e.motif) : '') + '</span></div>' +
         '<button type="button" class="btn-outline btn-small-x" data-entbillet="' + esc(e.id) + '">🖨 Billet</button>' +
         '<button type="button" class="btn-link" data-entdel="' + esc(e.id) + '" aria-label="Supprimer">✕</button></div>';
     }).join('') : '<p class="muted">Aucun retard enregistré ce jour.</p>';
@@ -1605,7 +1748,7 @@
     var e = id && (state.entrees || []).filter(function (x) { return x.id === id; })[0];
     if (e) {
       addBillet({ name: e.name, classe: e.classe, n: e.n, massar: e.massar, first: e.date, last: e.date, jour: jourOf(e.date) || '',
-                  heure: e.heure, abs: 0, ret: 1, motif: e.motif, le: today() });
+                  heure: e.heure, matiere: e.matiere, abs: 0, ret: 1, motif: e.motif, le: today() });
       return;
     }
     id = ev.target.getAttribute('data-entdel');
@@ -1875,13 +2018,26 @@
       var b = e.target.closest('[data-f]');
       if (b) { cah.filter = b.getAttribute('data-f'); renderCahier(); }
     });
-    $('entSearch').addEventListener('input', renderEntResults);
-    $('entClasse').addEventListener('change', renderEntResults);
-    $('entDate').addEventListener('change', loadEntrees);
-    $('entResults').addEventListener('click', function (ev) {
-      var b = ev.target.closest('[data-ent]');
-      if (b) { var p = b.getAttribute('data-ent').split('|'); onEntreeAdd(p[0], p[1]); }
+    $('btType').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-bt]');
+      if (!b) return;
+      Array.prototype.forEach.call($('btType').children, function (x) { x.classList.toggle('sel', x === b); x.setAttribute('aria-checked', x === b); });
+      var d = $('entDate').value || today();
+      if (!$('entFrom').value) $('entFrom').value = d;
+      if (!$('entTo').value) $('entTo').value = d;
+      btChanged();
     });
+    $('entClasse').addEventListener('change', function () { fillBtEleves(); autoMatiere(); btChanged(); });
+    $('entDate').addEventListener('change', function () { autoMatiere(); btChanged(); loadEntrees(); });
+    $('entHeure').addEventListener('change', function () { autoMatiere(); btChanged(); });
+    $('entMotif').addEventListener('change', function () {
+      $('entAutreWrap').classList.toggle('hidden', $('entMotif').value !== MOTIF_AUTRE);
+      btChanged();
+    });
+    ['entEleve', 'entMatiere', 'entFrom', 'entTo'].forEach(function (id) { $(id).addEventListener('change', btChanged); });
+    $('entAutre').addEventListener('input', btChanged);
+    $('btPaper').addEventListener('click', onBtPaper);
+    $('btDigital').addEventListener('click', onBtDigital);
     $('entList').addEventListener('click', onEntreeListClick);
     $('addConvBtn').addEventListener('click', function () { openConvModal(null); });
     $('convFiltre').addEventListener('change', renderConvocations);

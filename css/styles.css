@@ -545,3 +545,45 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .per-bar i.a, .per-key.a { background: var(--absent); }
 .per-bar i.r, .per-key.r { background: #e08a00; }
 .per-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
+
+/* ---------- Couleurs : tuiles de la direction ---------- */
+.dir-nav .seg-btn { background: color-mix(in srgb, var(--c) 9%, #fff); border-color: color-mix(in srgb, var(--c) 22%, #fff);
+  color: color-mix(in srgb, var(--c) 75%, #0f172a); }
+.dir-nav .dn-ic { background: #fff; box-shadow: 0 2px 6px color-mix(in srgb, var(--c) 25%, transparent); }
+.dir-nav .seg-btn.active { color: #fff; }
+.dir-nav .seg-btn.active .dn-l { color: #fff; }
+
+/* ---------- Couleurs : Bilan du directeur ---------- */
+.bil-card { --c: var(--t-blue); background: linear-gradient(160deg, color-mix(in srgb, var(--c) 14%, #fff), #fff 70%);
+  border: 1px solid color-mix(in srgb, var(--c) 25%, #fff); border-top: 4px solid var(--c); border-radius: 16px; }
+.bil-t { display: flex; align-items: center; gap: 8px; color: color-mix(in srgb, var(--c) 80%, #0f172a); }
+.bil-ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; font-size: 16px;
+  background: color-mix(in srgb, var(--c) 18%, #fff); }
+.bil-l b { color: color-mix(in srgb, var(--c) 85%, #0f172a); }
+.bil-sec { --c: var(--t-blue); border-left: 5px solid var(--c); }
+.bil-sec summary { color: color-mix(in srgb, var(--c) 80%, #0f172a); }
+.bil-sec .table thead th { background: color-mix(in srgb, var(--c) 12%, #fff); color: color-mix(in srgb, var(--c) 80%, #0f172a); }
+
+/* ---------- Formulaire de billet (surveillance) ---------- */
+.bt-card h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.bt-step { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 15px; color: var(--primary); }
+.bt-num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 13px; font-weight: 800; }
+.bt-type { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bt-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; border-radius: 14px; font-weight: 800; font-size: 16px;
+  border: 2px solid var(--border); background: #fff; color: var(--text); }
+.bt-opt span { font-size: 24px; }
+.bt-opt small { font-weight: 600; opacity: .8; }
+.bt-opt[data-bt="Retard"].sel { background: #fff4e8; border-color: var(--t-orange); color: #9a3412; }
+.bt-opt[data-bt="Absence"].sel { background: #eaf1ff; border-color: var(--t-blue); color: #1e40af; }
+.bt-absinfo { background: #f5f8ff; border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+.bt-prev { border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.6; border-left: 5px solid var(--t-orange); background: #fffaf3; }
+.bt-prev.bt-a { border-left-color: var(--t-blue); background: #f5f8ff; }
+.bt-done { color: var(--present); font-weight: 700; margin-top: 6px; }
+.bt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 6px; }
+.bt-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 8px; border-radius: 16px; color: #fff; font-weight: 800; font-size: 16px;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, .15); }
+.bt-btn span { font-size: 26px; }
+.bt-btn small { font-weight: 500; font-size: 12px; opacity: .9; }
+.bt-btn.paper { background: linear-gradient(145deg, #475569, #1e293b); }
+.bt-btn.digital { background: linear-gradient(145deg, var(--t-teal), #0f766e); }
+.bt-btn:active { transform: scale(.97); }

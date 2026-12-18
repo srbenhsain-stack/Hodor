@@ -246,3 +246,14 @@ para que los móviles descarguen la nueva versión.
   - Tablas **Par semaine** y **Par mois** (absences, non justifiées, retards, élèves absents).
   - **Exporter les statistiques (Excel)**: hojas Par semaine, Par mois y Par classe.
 
+## Billets de la surveillance, en 5 étapes (v1.16)
+
+Tuile **Billets** (antes «Entrée»):
+1. Tipo: **Retard** o **Absence**.
+2. Fecha, clase, alumno.
+3. Retard: **heure d'arrivée** + **matière** (se rellena con el horario de la clase). Absence: período; las horas y las materias se buscan solas.
+4. **Motif** (lista de la hoja Motifs + «Autre…»).
+5. **🖨 Billet papier** (8 por A4) y/o **📲 Billet digital** (al profesor). Se pueden hacer los dos; el retraso se guarda una sola vez. Una ausencia con motivo queda además justificada.
+
+Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`. Colores en las tuiles de Direction y en las tarjetas del Bilan.
+

@@ -203,7 +203,7 @@
       <nav class="seg dir-nav" role="tablist" aria-label="Rubriques">
         <button type="button" class="seg-btn active" data-dir="Jour" style="--c:var(--t-blue)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/></svg></span><span class="dn-l">Aujourd'hui</span></button>
         <button type="button" class="seg-btn" data-dir="Bilan" data-roles="directeur" style="--c:var(--t-violet)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="dn-l">Bilan</span></button>
-        <button type="button" class="seg-btn" data-dir="Entree" data-roles="directeur surveillant" style="--c:var(--t-orange)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></span><span class="dn-l">Entrée</span></button>
+        <button type="button" class="seg-btn" data-dir="Entree" data-roles="directeur surveillant" style="--c:var(--t-orange)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></span><span class="dn-l">Billets</span></button>
         <button type="button" class="seg-btn" data-dir="Parents" data-roles="directeur surveillant" style="--c:var(--t-teal)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><span class="dn-l">Parents</span></button>
         <button type="button" class="seg-btn" data-dir="Profs" data-roles="directeur censeur" style="--c:var(--t-indigo)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v11H3zM8 21l4-6 4 6"/><path d="M7 9h6"/></svg></span><span class="dn-l">Profs</span></button>
         <button type="button" class="seg-btn" data-dir="Edt" data-roles="directeur censeur" style="--c:var(--t-cyan)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="dn-l">Horaire</span></button>
@@ -271,20 +271,49 @@
       </div>
 
       <div id="dirEntree" class="dir-pane hidden">
-        <div class="card">
-          <h3>🚪 Retard à l'entrée</h3>
-          <p class="muted small">Choisissez la date, la classe et l'heure d'arrivée, puis touchez l'élève.
-            Le professeur reçoit le billet digital et voit l'élève déjà marqué « Retard » dans son appel.</p>
-          <div class="selectors">
-            <label class="field"><span>Date</span><input id="entDate" type="date"></label>
-            <label class="field"><span>Heure d'arrivée</span><input id="entHeure" type="time"></label>
-            <label class="field"><span>Classe</span><select id="entClasse"></select></label>
-            <label class="field"><span>Motif</span><select id="entMotif"></select></label>
-            <label class="field field-wide"><span>Élève</span><input id="entSearch" type="search" placeholder="Nom de l'élève (ou choisissez une classe)…" autocomplete="off"></label>
+        <div class="card bt-card">
+          <h3>🧾 Nouveau billet <span class="muted small" dir="rtl">ورقة جديدة</span></h3>
+          <div class="bt-steps">
+            <div class="bt-step"><span class="bt-num">1</span><b>Type</b></div>
+            <div id="btType" class="bt-type" role="radiogroup">
+              <button type="button" class="bt-opt sel" data-bt="Retard" role="radio"><span>⏰</span>Retard<small dir="rtl">تأخر</small></button>
+              <button type="button" class="bt-opt" data-bt="Absence" role="radio"><span>🚫</span>Absence<small dir="rtl">غياب</small></button>
+            </div>
+
+            <div class="bt-step"><span class="bt-num">2</span><b>Élève</b></div>
+            <div class="selectors">
+              <label class="field"><span>Date</span><input id="entDate" type="date"></label>
+              <label class="field"><span>Classe</span><select id="entClasse"></select></label>
+              <label class="field field-wide"><span>Élève</span><select id="entEleve"></select></label>
+            </div>
+
+            <div class="bt-step"><span class="bt-num">3</span><b id="btWhenTitle">Heure du retard et matière</b></div>
+            <div class="selectors" id="btRetard">
+              <label class="field"><span>Heure d'arrivée</span><input id="entHeure" type="time"></label>
+              <label class="field"><span>Matière (cours)</span><select id="entMatiere"></select></label>
+            </div>
+            <div class="selectors hidden" id="btAbsence">
+              <label class="field"><span>Absent du</span><input id="entFrom" type="date"></label>
+              <label class="field"><span>Au</span><input id="entTo" type="date"></label>
+              <div id="btAbsInfo" class="bt-absinfo field-wide"></div>
+            </div>
+
+            <div class="bt-step"><span class="bt-num">4</span><b>Motif</b></div>
+            <div class="selectors">
+              <label class="field field-wide"><span>Motif du retard ou de l'absence</span><select id="entMotif"></select></label>
+              <label class="field field-wide hidden" id="entAutreWrap"><span>Autre motif</span><input id="entAutre" type="text" maxlength="80" placeholder="Écrire le motif…"></label>
+            </div>
+
+            <div class="bt-step"><span class="bt-num">5</span><b>Billet</b></div>
+            <div id="btPreview" class="bt-preview"></div>
+            <div class="bt-actions">
+              <button id="btPaper" type="button" class="bt-btn paper"><span>🖨</span>Billet papier<small>ajouter à la feuille (8 par A4)</small></button>
+              <button id="btDigital" type="button" class="bt-btn digital"><span>📲</span>Billet digital<small>envoyer au professeur</small></button>
+            </div>
+            <p class="muted small">Vous pouvez faire les deux : le retard ou l'absence n'est enregistré qu'une fois.</p>
           </div>
-          <div id="entResults" class="ent-results"></div>
         </div>
-        <h3 id="entListTitle">Retards d'aujourd'hui</h3>
+        <div class="list-head"><h3 id="entListTitle">Retards d'aujourd'hui</h3></div>
         <div id="entList"></div>
       </div>
 

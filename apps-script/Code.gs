@@ -38,9 +38,9 @@ var VISE = 'Visé · مؤشَّر عليه', NON_VISE = 'Non visé · غير م�
 function isVise_(v) { return String(v).indexOf('Visé') === 0; }
 var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Détail',
                    'Date RDV', 'Heure RDV', 'Statut', 'Note', 'Par'];
-var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le'];
+var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le', 'Matière'];
 var HEAD_AVIS = ['ID', 'Date', 'Pour', 'Message', 'Par', 'Jusqu\'au'];
-var HEAD_BILLETS = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Période', 'Motif', 'Par', 'Reçu par', 'Reçu le'];
+var HEAD_BILLETS = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Période', 'Motif', 'Par', 'Reçu par', 'Reçu le', 'Matière'];
 
 // Rôles : prof, directeur (ancien « admin »), censeur (الناظر), surveillant (surveillant général)
 var ROLES = ['prof', 'directeur', 'censeur', 'surveillant'];
@@ -1021,12 +1021,12 @@ function bilan_(prof, req) {
       head: ['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'H. abs.', 'Dont justifiées', 'Retards', 'Heures d\'absence', 'Heures de retard'],
       rows: eleveRows },
     { title: 'Surveillance : retards à l\'entrée', key: 'entrees',
-      head: ['Heure d\'arrivée', 'Classe', 'N°', 'Nom et prénom', 'Motif', 'Noté par'],
-      rows: entrees.map(function (e) { return [e.heure, e.classe, e.n, e.name, e.motif, e.par]; }) },
+      head: ['Heure d\'arrivée', 'Classe', 'N°', 'Nom et prénom', 'Matière', 'Motif', 'Noté par'],
+      rows: entrees.map(function (e) { return [e.heure, e.classe, e.n, e.name, e.matiere, e.motif, e.par]; }) },
     { title: 'Billets digitaux (reçus par les professeurs ?)', key: 'billets',
-      head: ['Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Période', 'Motif', 'Par', 'Reçu par', 'Reçu le'],
+      head: ['Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Période', 'Matière', 'Motif', 'Par', 'Reçu par', 'Reçu le'],
       rows: billets.map(function (x) {
-        return [x.heure, x.classe, x.n, x.name, x.type, x.periode, x.motif, x.par, x.recuPar || 'Pas encore', x.recuLe.slice(11, 16)];
+        return [x.heure, x.classe, x.n, x.name, x.type, x.periode, x.matiere, x.motif, x.par, x.recuPar || 'Pas encore', x.recuLe.slice(11, 16)];
       }) },
     { title: 'Surveillance : convocations des parents', key: 'convocations',
       head: ['Classe', 'N°', 'Nom et prénom', 'Motif', 'Rendez-vous', 'Statut', 'Par'],
@@ -1642,7 +1642,8 @@ function readEntrees_() {
   if (!sh) return [];
   return dataRows_(sh, HEAD_ENTREE.length).map(function (r) {
     return { id: String(r[0]), date: cellDate_(r[1]), heure: String(r[2]), classe: String(r[3]), n: Number(r[4]),
-             name: String(r[5]), massar: String(r[6]), motif: String(r[7]), par: String(r[8]) };
+             name: String(r[5]), massar: String(r[6]), motif: String(r[7]), par: String(r[8]),
+             matiere: String(r[10] == null ? '' : r[10]) };
   }).filter(function (e) { return e.id; });
 }
 
@@ -1653,17 +1654,20 @@ function retardEntree_(prof, req) {
   var date = checkDate_(req.date || today_());
   if (date > today_()) throw new Error('Date dans le futur.');
   var heure = req.heure ? checkHeure_(req.heure) : Utilities.formatDate(new Date(), TZ, 'HH:mm');
+  var motif = txt_(req.motif, 120), matiere = txt_(req.matiere, 60);
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     var sh = sheetT_(SHEET_ENTREE, HEAD_ENTREE);
     var id = Utilities.getUuid();
-    appendT_(sh, [id, date, heure, classe, st.n, st.name, st.massar, txt_(req.motif, 120), prof.name, nowStr_()]);
-    // billet d'entrée digital, visible par le professeur dans l'appel
-    appendT_(sheetT_(SHEET_BILLETS, HEAD_BILLETS), [id, date, heure, classe, st.n, st.name, 'Retard', 'Arrivée à ' + heure,
-      txt_(req.motif, 120), prof.name, '', '']);
+    appendT_(sh, [id, date, heure, classe, st.n, st.name, st.massar, motif, prof.name, nowStr_(), matiere]);
+    // billet d'entrée digital, visible par le professeur dans l'appel (sauf si billet papier seulement)
+    if (req.digital !== false) {
+      appendT_(sheetT_(SHEET_BILLETS, HEAD_BILLETS), [id, date, heure, classe, st.n, st.name, 'Retard',
+        'Arrivée à ' + heure, motif, prof.name, '', '', matiere]);
+    }
     return { ok: true, entree: { id: id, date: date, heure: heure, classe: classe, n: st.n, name: st.name, massar: st.massar,
-                                 motif: txt_(req.motif, 120), par: prof.name } };
+                                 motif: motif, matiere: matiere, par: prof.name, digital: req.digital !== false } };
   } finally {
     lock.releaseLock();
   }
@@ -1712,7 +1716,7 @@ function readBillets_() {
   return dataRows_(sh, HEAD_BILLETS.length).map(function (r) {
     return { id: String(r[0]), date: cellDate_(r[1]), heure: String(r[2]), classe: String(r[3]), n: Number(r[4]),
              name: String(r[5]), type: String(r[6]), periode: String(r[7]), motif: String(r[8]), par: String(r[9]),
-             recuPar: String(r[10]), recuLe: String(r[11]) };
+             recuPar: String(r[10]), recuLe: String(r[11]), matiere: String(r[12] == null ? '' : r[12]) };
   }).filter(function (b) { return b.id; });
 }
 
@@ -1731,10 +1735,12 @@ function billetDigital_(prof, req) {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    var id = Utilities.getUuid(), date = today_();
+    var id = Utilities.getUuid(), date = checkDate_(req.date || today_());
+    if (date > today_()) throw new Error('Date dans le futur.');
     var b = { id: id, date: date, heure: heure, classe: classe, n: st.n, name: st.name, type: type,
-              periode: txt_(req.periode, 80), motif: txt_(req.motif, 120), par: prof.name, recuPar: '', recuLe: '' };
-    appendT_(sheetT_(SHEET_BILLETS, HEAD_BILLETS), [id, date, heure, classe, st.n, st.name, type, b.periode, b.motif, prof.name, '', '']);
+              periode: txt_(req.periode, 80), motif: txt_(req.motif, 120), par: prof.name, recuPar: '', recuLe: '',
+              matiere: txt_(req.matiere, 60) };
+    appendT_(sheetT_(SHEET_BILLETS, HEAD_BILLETS), [id, date, heure, classe, st.n, st.name, type, b.periode, b.motif, prof.name, '', '', b.matiere]);
     return { ok: true, billet: b };
   } finally {
     lock.releaseLock();

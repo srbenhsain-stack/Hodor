@@ -550,6 +550,18 @@ test('billets digitaux : la surveillance envoie, le professeur reçoit dans l\'a
   assert.ok(bil.summary.billets >= 1 && bil.summary.billetsRecus >= 1);
 });
 
+test('billet : matière enregistrée, billet papier seul sans billet digital', () => {
+  const date = call(gas, { action: 'billetDigital', code: 'surv222', classe: '2BACL-1', n: 1, type: 'Retard', matiere: 'Philosophie' }).billet.date;
+  const p = call(gas, { action: 'retardEntree', code: 'surv222', classe: '2BACL-1', n: 6, date, heure: '10:11', matiere: 'Philosophie', digital: false });
+  assert.ok(p.ok && p.entree.matiere === 'Philosophie' && p.entree.digital === false);
+  const ses = call(gas, { action: 'session', code: 'surv222', date, seance: '10:00-11:00', classe: '2BACL-1' });
+  assert.ok(!ses.billets.some(b => b.id === p.entree.id));
+  assert.ok(ses.billets.some(b => b.matiere === 'Philosophie'));
+  const e = call(gas, { action: 'entrees', code: 'surv222', date }).entrees.filter(x => x.id === p.entree.id)[0];
+  assert.strictEqual(e.matiere, 'Philosophie');
+  assert.match(call(gas, { action: 'retardEntree', code: 'surv222', classe: '2BACL-1', n: 6, date: '2099-01-01' }).error, /futur/);
+});
+
 test('avis internes : par destinataire et période', () => {
   assert.match(call(gas, { action: 'saveAvis', code: 'surv222', message: 'x' }).error, /direction/);
   const today = call(gas, { action: 'login', code: 'admin999' }).today;
