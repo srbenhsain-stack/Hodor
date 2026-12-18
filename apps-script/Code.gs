@@ -33,7 +33,8 @@ var HEAD_COMPORT = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'T
                     'Mesure prise', 'Auteur', 'Statut', 'Suivi', 'Enregistré le'];
 var HEAD_CAHIER = ['Date', 'Séance', 'Classe', 'Professeur', 'Matière', 'Contenu', 'Enregistré le',
                    'Visa', 'Visé par', 'Visé le', 'Remarque du censeur'];
-var VISE = 'Visé', NON_VISE = 'Non visé';
+var VISE = 'Visé · مؤشَّر عليه', NON_VISE = 'Non visé · غير مؤشَّر عليه';
+function isVise_(v) { return String(v).indexOf('Visé') === 0; }
 var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Détail',
                    'Date RDV', 'Heure RDV', 'Statut', 'Note', 'Par'];
 var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le'];
@@ -116,6 +117,8 @@ function doPost(e) {
       case 'dashboard':  return json_(dashboard_(prof, req));
       case 'feuille':    return json_(feuille_(prof, req));
       case 'feuilleSheet': return json_(feuilleSheet_(prof, req));
+      case 'bilan':        return json_(bilan_(prof, req));
+      case 'bilanSheet':   return json_(bilanSheet_(prof, req));
       case 'calendrier':   return json_(calendrier_(prof));
       case 'saveVacance':  return json_(saveVacance_(prof, req));
       case 'deleteVacance': return json_(deleteVacance_(prof, req));
@@ -955,6 +958,137 @@ function feuilleSheet_(prof, req) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Bilan du jour (directeur) : tout ce qu'ont fait profs, censeur,      */
+/* surveillance — tableaux communs à l'écran, Excel et Google Sheets    */
+/* ------------------------------------------------------------------ */
+
+function bilan_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var date = checkDate_(req.date);
+  var d = dashboard_(prof, { date: date });
+  var cahier = readCahier_().filter(function (c) { return c.date === date; });
+  var cahierOf = {};
+  cahier.forEach(function (c) { cahierOf[c.seance + '|' + c.classe] = c; });
+  var visesJour = readCahier_().filter(function (c) { return c.vise && c.viseLe.slice(0, 10) === date; });
+
+  // 1) Professeurs : séances prévues / appels / cahier / visa
+  var profRows = d.slots.map(function (s) {
+    var c = cahierOf[s.seance + '|' + s.classe];
+    var etat = s.appel ? 'Appel fait' : s.conge ? 'Prof absent' + (s.conge.motif ? ' (' + s.conge.motif + ')' : '') : 'Appel NON fait';
+    return [s.seance, s.classe, s.prof, s.matiere || '', s.salle || '', etat,
+            s.conge && s.conge.remplacant ? s.conge.remplacant : '',
+            s.appel ? s.appel.absents : '', s.appel ? s.appel.retards : '',
+            c ? c.contenu : (s.appel ? '— vide —' : ''), c ? (c.vise ? 'مؤشَّر عليه ✓' : 'Non visé') : ''];
+  });
+
+  // 2) Élèves absents / en retard (appels de la journée)
+  var per = {};
+  readAbsences_().forEach(function (r) {
+    if (r.date !== date || r.n === '' || (r.statut !== 'Absent' && r.statut !== 'Retard')) return;
+    var k = r.classe + '|' + r.n;
+    var e = per[k] = per[k] || { classe: r.classe, n: r.n, name: r.name, massar: r.massar, a: [], r: [], j: 0 };
+    var h = r.seance.replace(':00-', 'h-').replace(':00', 'h') + (r.matiere ? ' ' + r.matiere : '');
+    if (r.statut === 'Absent') { e.a.push(h); if (r.justif) e.j++; } else e.r.push(h);
+  });
+  var eleves = Object.keys(per).map(function (k) { return per[k]; })
+    .sort(function (a, b) { return a.classe.localeCompare(b.classe) || a.n - b.n; });
+  var eleveRows = eleves.map(function (e) {
+    return [e.classe, e.n, e.name, e.massar, e.a.length, e.j, e.r.length, e.a.join(' ; '), e.r.join(' ; ')];
+  });
+
+  // 3) Surveillance : retards à l'entrée, convocations
+  var entrees = readEntrees_().filter(function (e) { return e.date === date; })
+    .sort(function (a, b) { return a.heure.localeCompare(b.heure); });
+  var convs = readConvocations_().filter(function (c) { return c.creee.slice(0, 10) === date || c.dateRdv === date; });
+
+  // 4) Rapports de comportement
+  var raps = readRapports_().filter(function (r) { return r.date === date; });
+
+  var tables = [
+    { title: 'Professeurs : appels, cahier de textes, visa du censeur', key: 'profs',
+      head: ['Séance', 'Classe', 'Professeur', 'Matière', 'Salle', 'État', 'Remplaçant', 'Abs.', 'Ret.', 'Cahier de textes', 'Visa'],
+      rows: profRows },
+    { title: 'Élèves absents ou en retard', key: 'eleves',
+      head: ['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'H. abs.', 'Dont justifiées', 'Retards', 'Heures d\'absence', 'Heures de retard'],
+      rows: eleveRows },
+    { title: 'Surveillance : retards à l\'entrée', key: 'entrees',
+      head: ['Heure d\'arrivée', 'Classe', 'N°', 'Nom et prénom', 'Motif', 'Noté par'],
+      rows: entrees.map(function (e) { return [e.heure, e.classe, e.n, e.name, e.motif, e.par]; }) },
+    { title: 'Surveillance : convocations des parents', key: 'convocations',
+      head: ['Classe', 'N°', 'Nom et prénom', 'Motif', 'Rendez-vous', 'Statut', 'Par'],
+      rows: convs.map(function (c) {
+        return [c.classe, c.n, c.name, c.motif + (c.detail ? ' — ' + c.detail : ''),
+                (c.dateRdv ? c.dateRdv.split('-').reverse().join('/') : '') + (c.heureRdv ? ' ' + c.heureRdv : ''), c.statut, c.par];
+      }) },
+    { title: 'Rapports de comportement', key: 'rapports',
+      head: ['Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Gravité', 'Description', 'Auteur', 'Statut'],
+      rows: raps.map(function (r) { return [r.heure, r.classe, r.n, r.name, r.type, r.gravite, r.description, r.auteur, r.statut]; }) },
+    { title: 'Censeur : cahiers visés ce jour', key: 'visas',
+      head: ['Date séance', 'Séance', 'Classe', 'Professeur', 'Visé par', 'Remarque'],
+      rows: visesJour.map(function (c) { return [c.date.split('-').reverse().join('/'), c.seance, c.classe, c.prof, c.visePar, c.remarque]; }) }
+  ];
+
+  var faits = d.slots.filter(function (s) { return s.appel; }).length;
+  var summary = {
+    seances: d.slots.length, appels: faits,
+    nonFaits: d.slots.filter(function (s) { return !s.appel && !s.conge; }).length,
+    profsAbsents: d.slots.filter(function (s) { return !s.appel && s.conge; }).length,
+    cahiers: cahier.length, cahiersVises: cahier.filter(function (c) { return c.vise; }).length,
+    visesJour: visesJour.length,
+    elevesAbs: eleves.filter(function (e) { return e.a.length; }).length,
+    heuresAbs: eleves.reduce(function (t, e) { return t + e.a.length; }, 0),
+    retards: eleves.reduce(function (t, e) { return t + e.r.length; }, 0),
+    entrees: entrees.length, convocations: convs.length,
+    rapports: raps.length, rapportsGraves: raps.filter(function (r) { return r.gravite === 'Grave'; }).length
+  };
+  return { ok: true, date: date, jour: d.jour, vacance: d.vacance, summary: summary, tables: tables };
+}
+
+function bilanSheet_(prof, req) {
+  var b = bilan_(prof, req);
+  var name = 'Bilan ' + b.date;
+  var ss = ss_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var old = ss.getSheetByName(name);
+    if (old) ss.deleteSheet(old);
+    var sh = ss.insertSheet(name);
+    var width = 11, rows = [], bold = [], heads = [], S = b.summary;
+    var pad = function (row) { row = row.slice(); while (row.length < width) row.push(''); return row; };
+    rows.push(pad(['Bilan du jour — ' + (b.jour || 'Dimanche') + ' ' + b.date.split('-').reverse().join('/') +
+      (b.vacance ? ' — VACANCES : ' + b.vacance : '')]));
+    bold.push(rows.length);
+    rows.push(pad(['Appels : ' + S.appels + '/' + S.seances + ' · non faits : ' + S.nonFaits + ' · profs absents : ' + S.profsAbsents +
+      ' · cahiers remplis : ' + S.cahiers + ' (visés : ' + S.cahiersVises + ')']));
+    rows.push(pad(['Élèves absents : ' + S.elevesAbs + ' (' + S.heuresAbs + ' h) · retards en classe : ' + S.retards +
+      ' · retards à l\'entrée : ' + S.entrees + ' · convocations : ' + S.convocations + ' · rapports : ' + S.rapports +
+      (S.rapportsGraves ? ' (' + S.rapportsGraves + ' graves)' : '')]));
+    b.tables.forEach(function (t) {
+      rows.push(pad([]));
+      rows.push(pad([t.title + ' (' + t.rows.length + ')']));
+      bold.push(rows.length);
+      if (!t.rows.length) { rows.push(pad(['—'])); return; }
+      rows.push(pad(t.head));
+      heads.push(rows.length);
+      t.rows.forEach(function (r) { rows.push(pad(r.map(function (v) { return v == null ? '' : String(v); }))); });
+    });
+    var range = sh.getRange(1, 1, rows.length, width);
+    range.setNumberFormat('@');
+    range.setValues(rows);
+    bold.forEach(function (r) { sh.getRange(r, 1, 1, width).setFontWeight('bold'); });
+    heads.forEach(function (r) {
+      sh.getRange(r, 1, 1, width).setFontWeight('bold').setBackground('#e8f0f8').setFontColor('#1f4e79');
+    });
+    sh.setFrozenRows(1);
+    sh.autoResizeColumns(1, width);
+    return { ok: true, sheet: name, url: ss.getUrl() + '#gid=' + sh.getSheetId() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Calendrier : vacances / jours fériés, absences des professeurs      */
 /* ------------------------------------------------------------------ */
 
@@ -1360,7 +1494,7 @@ function readCahier_() {
   if (!sh) return [];
   return dataRows_(sh, HEAD_CAHIER.length).map(function (r) {
     return { date: cellDate_(r[0]), seance: String(r[1]), classe: String(r[2]), prof: String(r[3]),
-             matiere: String(r[4]), contenu: String(r[5]), vise: String(r[7]) === VISE,
+             matiere: String(r[4]), contenu: String(r[5]), vise: isVise_(r[7]),
              visePar: String(r[8]), viseLe: String(r[9]), remarque: String(r[10]) };
   });
 }

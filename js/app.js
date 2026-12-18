@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.10.0';
+  var VERSION = '1.11.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -786,7 +786,8 @@
         '<option value="' + MOTIF_AUTRE + '">Autre… (écrire)</option>' +
         '<option value="' + MOTIF_RETIRER + '">— Retirer la justification —</option></select></label>' +
         '<label class="field field-wide hidden" id="jAutreWrap"><span>Motif (texte libre)</span>' +
-        '<input id="jAutre" type="text" maxlength="80" placeholder="Ex. : Mariage d\'un proche"></label></div>' +
+        '<input id="jAutre" type="text" maxlength="80" placeholder="Ex. : Mariage d\'un proche"></label>' +
+        (H.ret ? '<label class="field"><span>Heure d\'arrivée (retard)</span><input id="jHeure" type="time"></label>' : '') + '</div>' +
         '<div class="hist-actions"><button type="button" id="jBtn" class="btn-outline">Justifier</button>' +
         '<button type="button" id="jPrint" class="btn-outline">🖨 Ajouter un billet</button></div></div>' : '') +
       '<div class="summary">' +
@@ -886,7 +887,7 @@
   /** Petit billet (1/8 de feuille A4, 105 × 74 mm). */
   function billetHtml(b) {
     var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
-    var periode = b.first === b.last ? (b.jour ? b.jour + ' ' : '') + fmtDate(b.first) + (b.heure ? ' à ' + b.heure : '') :
+    var periode = b.first === b.last ? (b.jour ? b.jour + ' ' : '') + fmtDate(b.first) :
       'du ' + fmtDate(b.first) + ' au ' + fmtDate(b.last);
     var heures = [b.abs ? b.abs + ' h d\'absence' : '', b.ret ? b.ret + ' retard' + (b.ret > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
     var box = function (on) { return on ? '☒' : '☐'; };
@@ -897,7 +898,7 @@
       '<div class="b-name">' + esc(b.name) + '</div>' +
       '<div class="b-line">' + esc(b.classe) + ' · N° ' + esc(b.n) + (b.massar ? ' · Massar ' + esc(b.massar) : '') + '</div>' +
       '<div class="b-line b-type">' + box(b.abs) + ' Absence <span dir="rtl">غياب</span> &nbsp; ' + box(b.ret) + ' Retard <span dir="rtl">تأخر</span></div>' +
-      '<div class="b-line"><b>Date :</b> ' + esc(periode) + '</div>' +
+      '<div class="b-line"><b>Date :</b> ' + esc(periode) + (b.heure ? ' &nbsp; <b>Arrivée :</b> ' + esc(b.heure) : '') + '</div>' +
       '<div class="b-line"><b>Total :</b> ' + esc(heures) + '</div>' +
       '<div class="b-line"><b>Motif :</b> ' + (b.motif ? esc(b.motif) : '<span class="b-dots"></span>') + '</div>' +
       '<div class="b-auth">Autorisé(e) à rentrer en classe · <span dir="rtl">يُسمح بالدخول إلى القسم</span></div>' +
@@ -918,8 +919,9 @@
     var st = h.student || {};
     var c = chosenMotif();
     var motif = c || B.motif;   // motif choisi, sinon celui déjà enregistré
+    var heure = B.ret && B.first === B.last && $('jHeure') ? $('jHeure').value : '';
     addBillet({ name: st.name || ('N° ' + h.n), classe: h.classe, n: h.n, massar: st.massar || '',
-                first: B.first, last: B.last, jour: jourOf(B.first) || '', abs: B.abs, ret: B.ret, motif: motif, le: today() });
+                first: B.first, last: B.last, jour: jourOf(B.first) || '', heure: heure, abs: B.abs, ret: B.ret, motif: motif, le: today() });
   }
 
   function addBillet(b) {
@@ -1274,6 +1276,106 @@
   }
 
   /* ================================================================ */
+  /* Bilan du jour (directeur)                                        */
+  /* ================================================================ */
+
+  function openBilan() {
+    if (!$('bilDate').value) $('bilDate').value = today();
+    loadBilan();
+  }
+
+  function loadBilan() {
+    var box = $('bilOut');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    return api('bilan', { date: $('bilDate').value || today() }).then(function (res) {
+      state.bilan = res;
+      renderBilan(res);
+      return res;
+    }).catch(function (err) { dirError(box, err); throw err; });
+  }
+
+  function renderBilan(res) {
+    var S = res.summary;
+    var card = function (icon, title, lines) {
+      return '<div class="bil-card"><div class="bil-t">' + icon + ' ' + title + '</div>' + lines.map(function (l) {
+        return '<div class="bil-l' + (l[2] ? ' ' + l[2] : '') + '"><span>' + l[0] + '</span><b>' + l[1] + '</b></div>';
+      }).join('') + '</div>';
+    };
+    var bad = function (n) { return n ? 'bad' : ''; };
+    var html = '<div class="hist-head"><b>' + esc(res.jour || 'Dimanche') + ' ' + fmtDate(res.date) + '</b>' +
+      (res.vacance ? '<span class="muted small">Vacances : ' + esc(res.vacance) + '</span>' : '') + '</div>' +
+      '<div class="bil-grid">' +
+      card('👨‍🏫', 'Professeurs', [['Appels faits', S.appels + '/' + S.seances], ['Appels non faits', S.nonFaits, bad(S.nonFaits)],
+        ['Profs absents', S.profsAbsents, S.profsAbsents ? 'warn' : ''], ['Cahiers remplis', S.cahiers]]) +
+      card('📖', 'Censeur', [['Cahiers du jour visés', S.cahiersVises + '/' + S.cahiers], ['Visas posés ce jour', S.visesJour]]) +
+      card('🚪', 'Surveillance', [['Retards à l\'entrée', S.entrees], ['Convocations', S.convocations]]) +
+      card('🎓', 'Élèves', [['Élèves absents', S.elevesAbs, bad(S.elevesAbs)], ['Heures d\'absence', S.heuresAbs],
+        ['Retards en classe', S.retards], ['Rapports', S.rapports + (S.rapportsGraves ? ' (' + S.rapportsGraves + ' graves)' : ''), bad(S.rapportsGraves)]]) +
+      '</div>';
+    html += res.tables.map(function (t) {
+      return '<details class="bil-sec"' + (t.rows.length && t.key !== 'eleves' ? ' open' : '') + '><summary>' + esc(t.title) +
+        ' <span class="muted">(' + t.rows.length + ')</span></summary>' +
+        (t.rows.length ? '<div class="table-wrap"><table class="table bil-table"><thead><tr>' +
+          t.head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          t.rows.map(function (r) {
+            var cls = t.key === 'profs' ? (/NON fait/.test(r[5]) ? ' class="row-bad"' : /absent/.test(r[5]) ? ' class="row-warn"' : '') : '';
+            return '<tr' + cls + '>' + r.map(function (v) { return '<td>' + esc(v == null ? '' : v) + '</td>'; }).join('') + '</tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted small">Rien.</p>') + '</details>';
+    }).join('');
+    $('bilOut').innerHTML = html;
+  }
+
+  function bilanWorkbook(res) {
+    var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', S = res.summary;
+    var H = function (v) { return { v: v, s: 2 }; };
+    var title = school + ' — Bilan du ' + (res.jour ? res.jour + ' ' : '') + fmtDate(res.date);
+    var resume = [[{ v: title, s: 1 }], [{ v: res.vacance ? 'Vacances : ' + res.vacance : '', s: 8 }], [], [H('Indicateur'), H('Valeur')]];
+    [['Séances prévues', S.seances], ['Appels faits', S.appels], ['Appels non faits', S.nonFaits], ['Professeurs absents', S.profsAbsents],
+     ['Cahiers de textes remplis', S.cahiers], ['Cahiers du jour visés (مؤشَّر عليه)', S.cahiersVises], ['Visas posés ce jour', S.visesJour],
+     ['Élèves absents', S.elevesAbs], ['Heures d\'absence', S.heuresAbs], ['Retards en classe', S.retards],
+     ['Retards à l\'entrée', S.entrees], ['Convocations', S.convocations], ['Rapports de comportement', S.rapports],
+     ['dont graves', S.rapportsGraves]].forEach(function (r) { resume.push([{ v: r[0], s: 3 }, { v: r[1], s: 6 }]); });
+    var names = { profs: 'Professeurs', eleves: 'Élèves', entrees: 'Retards entrée', convocations: 'Convocations', rapports: 'Rapports', visas: 'Visas censeur' };
+    var sheets = [{ name: 'Résumé', rows: resume, widths: [38, 12], merges: ['A1:F1'] }];
+    res.tables.forEach(function (t) {
+      var rows = [[{ v: t.title + ' — ' + fmtDate(res.date), s: 1 }], [], t.head.map(H)];
+      t.rows.forEach(function (r) { rows.push(r.map(function (v) { return { v: v == null ? '' : v, s: typeof v === 'number' ? 6 : 3 }; })); });
+      if (!t.rows.length) rows.push([{ v: 'Rien ce jour.', s: 3 }]);
+      sheets.push({ name: names[t.key] || t.key, rows: rows, freeze: { row: 3, col: 0 },
+        widths: t.head.map(function (h, i) {
+          var m = h.length;
+          t.rows.forEach(function (r) { m = Math.max(m, String(r[i] == null ? '' : r[i]).length); });
+          return Math.min(50, Math.max(8, m + 2));
+        }) });
+    });
+    return HodorXLSX.build(sheets);
+  }
+
+  function onBilanExcel() {
+    var btn = $('bilXlsxBtn');
+    btn.disabled = true;
+    var go = state.bilan && state.bilan.date === $('bilDate').value ? Promise.resolve(state.bilan) : loadBilan();
+    go.then(function (res) {
+      downloadBlob('Bilan_' + res.date + '.xlsx', bilanWorkbook(res), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }).catch(function () {}).finally(function () { btn.disabled = false; });
+  }
+
+  function onBilanSheet() {
+    var btn = $('bilSheetBtn');
+    btn.disabled = true;
+    btn.textContent = 'Création…';
+    var win = window.open('', '_blank');
+    api('bilanSheet', { date: $('bilDate').value || today() }).then(function (res) {
+      toast('Feuille « ' + res.sheet + ' » créée ✓', 'ok', 4000);
+      if (win) win.location.href = res.url; else window.location.href = res.url;
+    }).catch(function (err) {
+      if (win) win.close();
+      if (err.auth) { logout(true); return; }
+      toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000);
+    }).finally(function () { btn.disabled = false; btn.textContent = 'Créer dans Google Sheets'; });
+  }
+
+  /* ================================================================ */
   /* Retards à l'entrée (surveillance)                                */
   /* ================================================================ */
 
@@ -1594,6 +1696,9 @@
     $('rList').addEventListener('click', onRapportAction);
     $('hFiche').addEventListener('click', onRapportAction);
     $('cahBtn').addEventListener('click', loadCahier);
+    $('bilBtn').addEventListener('click', function () { loadBilan().catch(function () {}); });
+    $('bilXlsxBtn').addEventListener('click', onBilanExcel);
+    $('bilSheetBtn').addEventListener('click', onBilanSheet);
     $('cahOut').addEventListener('click', onCahClick);
     $('cahFilter').addEventListener('click', function (e) {
       var b = e.target.closest('[data-f]');
@@ -2179,7 +2284,7 @@
     state.dirPane = name;
     if (!canPane(name)) name = 'Jour';
     state.dirPane = name;
-    ['Jour', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis'].forEach(function (p) {
+    ['Jour', 'Bilan', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
     document.querySelectorAll('.seg-btn').forEach(function (b) {
@@ -2192,6 +2297,7 @@
     if (name === 'Entree') openEntree();
     if (name === 'Parents') loadConvocations();
     if (name === 'Cahier') openCahier();
+    if (name === 'Bilan') openBilan();
     if (name === 'Avis') loadAvis();
   }
 

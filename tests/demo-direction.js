@@ -280,10 +280,16 @@ const APPELS = [
   await loginAs('admin999');
   await page.click('.tab[data-tab="Direction"]');
   const segsD = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsD.length !== 8) throw new Error('volets directeur : ' + segsD);
+  if (segsD.length !== 9 || segsD[1] !== 'Bilan') throw new Error('volets directeur : ' + segsD);
   await page.waitForSelector('#dashRapBtn');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('22-directeur');
+  await page.click('.seg-btn[data-dir="Bilan"]');
+  await page.waitForSelector('#bilOut .bil-grid');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('23-directeur-bilan', true);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bilXlsxBtn')]);
+  if (!/^Bilan_\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename())) throw new Error('excel bilan : ' + dl.suggestedFilename());
 
   await browser.close();
   server.close();

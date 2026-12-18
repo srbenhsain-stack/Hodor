@@ -215,3 +215,17 @@ para que los móviles descarguen la nueva versión.
 - **Convocations des parents**: Surveillance › Parents (o desde un rapport / la ficha). Carta bilingüe, 2 ejemplares por A4; estado À envoyer / Envoyée / Venu / Non venu. «⚠ Alertes absences» = alumnos con 10 h o más sin justificar. Hoja `Convocations`.
 - **Avis**: Censeur/Direction › Avis. Para todos, solo profesores o solo administración, con fechas. Aparece arriba de Appel. Hoja `Avis`.
 - **Fiche élève**: Historique del alumno (dirección): comportamiento, retrasos en la puerta, convocatorias; «🖨 Fiche élève» imprime una hoja A4 para el conseil de classe.
+
+## Bilan du jour del Directeur (v1.11)
+
+- Pestaña **Direction › Bilan** (solo el directeur): resumen del día por rol.
+  - Professeurs: appels hechos o no hechos, profs ausentes, cahiers rellenados.
+  - Censeur: cahiers visés.
+  - Surveillance: retards en la puerta, convocations.
+  - Élèves: ausentes, horas, retrasos, rapports.
+- Debajo, el detalle en tablas.
+- **Télécharger Excel** crea `Bilan_AAAA-MM-DD.xlsx` (Résumé + una hoja por tabla).
+- **Créer dans Google Sheets** añade la pestaña `Bilan AAAA-MM-DD` a la hoja Hodor.
+- El visa se escribe en la hoja como «Visé · مؤشَّر عليه» / «Non visé · غير مؤشَّر عليه».
+- Billet de retard desde el historial del alumno: campo **Heure d'arrivée**; el billet imprime «Arrivée : HH:MM».
+

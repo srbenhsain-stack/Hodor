@@ -190,6 +190,7 @@
       <h2 class="screen-title" id="dirTitle">Direction</h2>
       <div class="seg" role="tablist">
         <button type="button" class="seg-btn active" data-dir="Jour">Aujourd'hui</button>
+        <button type="button" class="seg-btn" data-dir="Bilan" data-roles="directeur">Bilan</button>
         <button type="button" class="seg-btn" data-dir="Entree" data-roles="directeur surveillant">Entrée</button>
         <button type="button" class="seg-btn" data-dir="Parents" data-roles="directeur surveillant">Parents</button>
         <button type="button" class="seg-btn" data-dir="Profs" data-roles="directeur censeur">Profs</button>
@@ -281,6 +282,20 @@
         </div>
         <div id="convAlerts"></div>
         <div id="convList"></div>
+      </div>
+
+      <div id="dirBilan" class="dir-pane hidden">
+        <p class="muted small">Tout ce qui s'est passé dans la journée : appels et cahiers des professeurs, visas du censeur,
+          retards à l'entrée et convocations de la surveillance, rapports de comportement, élèves absents.</p>
+        <div class="selectors">
+          <label class="field"><span>Date</span><input id="bilDate" type="date"></label>
+          <div class="field"><span>&nbsp;</span><button id="bilBtn" type="button" class="btn-primary btn-fill">Afficher</button></div>
+        </div>
+        <div class="export-row">
+          <button id="bilXlsxBtn" type="button" class="btn-primary">Télécharger Excel</button>
+          <button id="bilSheetBtn" type="button" class="btn-outline">Créer dans Google Sheets</button>
+        </div>
+        <div id="bilOut"></div>
       </div>
 
       <div id="dirCahier" class="dir-pane hidden">

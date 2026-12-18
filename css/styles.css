@@ -484,3 +484,17 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .cah-visa-btn.on { background: var(--present); border-color: var(--present); color: #fff; }
 .cah-rem { margin-top: 4px; color: #555; }
 .cah-visa { margin: -4px 0 10px; padding: 8px 10px; border-radius: 10px; background: #eef8f1; font-size: 14px; }
+
+/* Bilan du jour (directeur) */
+.bil-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 14px; }
+.bil-card { background: #fff; border: 1px solid #edf1f5; border-radius: 12px; padding: 10px; }
+.bil-t { font-weight: 800; color: var(--primary); margin-bottom: 6px; font-size: 15px; }
+.bil-l { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; padding: 2px 0; }
+.bil-l b { font-size: 15px; }
+.bil-l.bad b { color: var(--absent); }
+.bil-l.warn b { color: #b26a00; }
+.bil-sec { background: #fff; border: 1px solid #edf1f5; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
+.bil-sec summary { font-weight: 700; cursor: pointer; padding: 4px 0; }
+.bil-table td, .bil-table th { font-size: 12px; white-space: nowrap; }
+.bil-table tr.row-bad td { background: #fdecea; }
+.bil-table tr.row-warn td { background: #fff4e0; }

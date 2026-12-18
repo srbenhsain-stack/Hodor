@@ -476,6 +476,21 @@ test('cahier de textes : visa du censeur (visé / non visé), remarque, séances
   assert.ok(nv.ok && nv.vise === false);
 });
 
+test('bilan du jour (directeur) : appels, cahier, visa, entrées, export Sheets', () => {
+  assert.match(call(gas, { action: 'bilan', code: 'cens111', date: '2026-12-16' }).error, /direction/);
+  call(gas, { action: 'viserCahier', code: 'cens111', items: [{ date: '2026-12-16', seance: '11:00-12:00', classe: '2BACL-2' }] });
+  const vis = gas.ss.getSheetByName('Cahier de textes').data.filter(r => String(r[7]).indexOf('Visé') === 0);
+  assert.ok(vis.length && /مؤشَّر عليه/.test(vis[0][7]));
+  const b = call(gas, { action: 'bilan', code: 'admin999', date: '2026-12-16' });
+  assert.ok(b.ok, b.error);
+  assert.deepStrictEqual(b.tables.map(t => t.key), ['profs', 'eleves', 'entrees', 'convocations', 'rapports', 'visas']);
+  assert.ok(b.summary.appels >= 1 && b.summary.cahiersVises === 1);
+  const row = b.tables[0].rows.filter(r => r[1] === '2BACL-2' && r[0] === '11:00-12:00')[0];
+  assert.ok(row && /مؤشَّر/.test(row[10]));
+  const sh = call(gas, { action: 'bilanSheet', code: 'admin999', date: '2026-12-16' });
+  assert.ok(sh.ok && sh.sheet === 'Bilan 2026-12-16', sh.error);
+});
+
 test('retard à l\'entrée : enregistré par le surveillant, pré-coché dans l\'appel', () => {
   assert.match(call(gas, { action: 'retardEntree', code: 'cens111', classe: '2BACL-1', n: 5, date: '2026-12-17', heure: '08:12' }).error, /direction/);
   const r = call(gas, { action: 'retardEntree', code: 'surv222', classe: '2BACL-1', n: 5, date: '2026-12-17', heure: '08:12', motif: 'Bus' });
