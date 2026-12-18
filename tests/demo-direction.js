@@ -117,8 +117,7 @@ const APPELS = [
   await page.waitForSelector('#screenLogin:not(.hidden)');
   await page.fill('#codeInput', 'admin999');
   await page.click('#loginBtn');
-  await page.waitForSelector('#screenAppel:not(.hidden)');
-  await page.click('.tab[data-tab="Direction"]');
+  await page.waitForSelector('#screenDirection:not(.hidden)');
   await page.waitForSelector('#dashList .slot');
   await page.waitForTimeout(300);
   await shot('1-aujourdhui', true);
@@ -188,7 +187,7 @@ const APPELS = [
     await page.waitForSelector('#screenLogin:not(.hidden)');
     await page.fill('#codeInput', code);
     await page.click('#loginBtn');
-    await page.waitForSelector('#screenAppel:not(.hidden)');
+    await page.waitForSelector(/^(alami|berrada|chafik)/.test(code) ? '#screenAppel:not(.hidden)' : '#screenDirection:not(.hidden)');
   };
   await page.evaluate(() => document.getElementById('billetClear') && (window.state = null));
   // professeur : avis, appel pré-coché (retard à l'entrée), cahier de textes ; rapport

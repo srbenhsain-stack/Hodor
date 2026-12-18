@@ -476,6 +476,13 @@ test('cahier de textes : visa du censeur (visé / non visé), remarque, séances
   assert.ok(nv.ok && nv.vise === false);
 });
 
+test('seuls les professeurs font l\'appel', () => {
+  ['admin999', 'cens111', 'surv222'].forEach(code => {
+    const r = call(gas, { action: 'submit', code, id: 'staff-' + code, date: '2026-12-16', seance: '08:00-09:00', classe: '2BACL-1', records: [] });
+    assert.match(r.error, /Seuls les professeurs/);
+  });
+});
+
 test('bilan du jour (directeur) : appels, cahier, visa, entrées, export Sheets', () => {
   assert.match(call(gas, { action: 'bilan', code: 'cens111', date: '2026-12-16' }).error, /direction/);
   call(gas, { action: 'viserCahier', code: 'cens111', items: [{ date: '2026-12-16', seance: '11:00-12:00', classe: '2BACL-2' }] });

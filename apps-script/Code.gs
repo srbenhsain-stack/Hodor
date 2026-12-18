@@ -190,6 +190,7 @@ function getSession_(prof, req) {
 }
 
 function submit_(prof, req) {
+  if (prof.role !== 'prof') throw new Error('Seuls les professeurs font l\'appel. La direction, le censeur et la surveillance suivent les appels dans « Aujourd\'hui ».');
   var date = checkDate_(req.date);
   var seance = checkSeance_(req.seance);
   var classe = checkClasse_(prof, req.classe);

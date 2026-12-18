@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.11.0';
+  var VERSION = '1.12.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -198,6 +198,7 @@
   /* ================================================================ */
 
   function showScreen(name) {
+    if (name === 'Appel' && isStaff()) name = 'Direction';
     ['Login', 'Code', 'Appel', 'Suivi', 'Rapports', 'Direction', 'Compte'].forEach(function (s) {
       $('screen' + s).classList.toggle('hidden', s !== name);
     });
@@ -223,8 +224,9 @@
     $('fromDate').value = monthStart();
     $('toDate').value = today();
     renderCompte();
-    showScreen('Appel');
-    loadSession();
+    // l'appel est fait par les professeurs ; le personnel suit les appels dans « Aujourd'hui »
+    if (isStaff()) showScreen('Direction');
+    else { showScreen('Appel'); loadSession(); }
   }
 
   function hasClass(name) {
@@ -1760,6 +1762,7 @@
   function applyRole() {
     var staff = isStaff();
     $('tabDirection').classList.toggle('hidden', !staff);
+    document.querySelector('.tab[data-tab="Appel"]').classList.toggle('hidden', staff);
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
     $('dirTitle').textContent = ROLE_TAB[role()] === 'Censeur' ? 'Censeur · الناظر' :
       ROLE_TAB[role()] === 'Surveillance' ? 'Surveillance générale · الحراسة العامة' : 'Direction · الإدارة';

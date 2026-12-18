@@ -229,3 +229,8 @@ para que los móviles descarguen la nueva versión.
 - El visa se escribe en la hoja como «Visé · مؤشَّر عليه» / «Non visé · غير مؤشَّر عليه».
 - Billet de retard desde el historial del alumno: campo **Heure d'arrivée**; el billet imprime «Arrivée : HH:MM».
 
+## Solo los profesores pasan lista (v1.12)
+
+- Directeur, Censeur y Surveillant **no tienen la pestaña Appel**: al entrar llegan a «Aujourd'hui», que muestra las listas hechas (verde) y las pendientes (naranja).
+- El servidor también rechaza un appel enviado por una cuenta que no sea `prof`.
+

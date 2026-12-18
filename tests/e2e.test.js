@@ -235,9 +235,10 @@ print(ws['A5'].value, ws['F5'].value, sum(1 for r in ws.iter_rows(min_row=6, val
   await page.waitForSelector('#screenLogin:not(.hidden)');
   await page.fill('#codeInput', 'admin999');
   await page.click('#loginBtn');
-  await page.waitForSelector('#screenAppel:not(.hidden)');
+  await page.waitForSelector('#screenDirection:not(.hidden)');
+  assert.ok(await page.$eval('.tab[data-tab="Appel"]', t => t.classList.contains('hidden')));
   assert.deepStrictEqual(await page.$$eval('#selClasse option', o => o.map(x => x.value)), ['2BACL-1', '2BACL-2', '2BACL-3']);
-  ok('admin : toutes les classes');
+  ok('admin : pas d\'onglet Appel, arrive sur le tableau du jour, toutes les classes');
 
   // --- Direction : gestion des professeurs ---
   assert.ok(await page.$eval('#tabDirection', t => !t.classList.contains('hidden')));
