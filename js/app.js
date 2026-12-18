@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.19.0';
+  var VERSION = '1.19.1';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3539,6 +3539,7 @@
         nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.clientWidth) / 2, behavior: 'smooth' });
       }
     });
+    if (state.navArrows) setTimeout(state.navArrows, 350);
     if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); loadRapAlert(); }
     if (name === 'Edt') loadEdtAdmin();
     if (name === 'Profs') loadProfs();
@@ -4010,6 +4011,17 @@
     document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
       b.addEventListener('click', function () { setDirPane(b.getAttribute('data-dir')); });
     });
+    var nav = $('dirNav');
+    var arrows = function () {
+      var max = nav.scrollWidth - nav.clientWidth;
+      $('navPrev').classList.toggle('off', nav.scrollLeft <= 4);
+      $('navNext').classList.toggle('off', nav.scrollLeft >= max - 4);
+    };
+    nav.addEventListener('scroll', arrows, { passive: true });
+    window.addEventListener('resize', arrows);
+    $('navPrev').addEventListener('click', function () { nav.scrollBy({ left: -nav.clientWidth * 0.8, behavior: 'smooth' }); });
+    $('navNext').addEventListener('click', function () { nav.scrollBy({ left: nav.clientWidth * 0.8, behavior: 'smooth' }); });
+    state.navArrows = arrows;
     $('dashBtn').addEventListener('click', loadDashboard);
     $('fShowBtn').addEventListener('click', onFeuilleShow);
     $('fSheetBtn').addEventListener('click', onFeuilleSheet);
