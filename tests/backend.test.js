@@ -490,7 +490,7 @@ test('bilan du jour (directeur) : appels, cahier, visa, entrées, export Sheets'
   assert.ok(vis.length && /مؤشَّر عليه/.test(vis[0][7]));
   const b = call(gas, { action: 'bilan', code: 'admin999', date: '2026-12-16' });
   assert.ok(b.ok, b.error);
-  assert.deepStrictEqual(b.tables.map(t => t.key), ['profs', 'eleves', 'entrees', 'convocations', 'rapports', 'visas']);
+  assert.deepStrictEqual(b.tables.map(t => t.key), ['profs', 'eleves', 'entrees', 'billets', 'convocations', 'rapports', 'visas']);
   assert.ok(b.summary.appels >= 1 && b.summary.cahiersVises === 1);
   const row = b.tables[0].rows.filter(r => r[1] === '2BACL-2' && r[0] === '11:00-12:00')[0];
   assert.ok(row && /مؤشَّر/.test(row[10]));
@@ -523,6 +523,31 @@ test('convocations des parents et fiche élève', () => {
   assert.strictEqual(f.rapports.length, 2);
   assert.strictEqual(f.convocations.length, 1);
   assert.match(call(gas, { action: 'fiche', code: 'moncode-77', classe: '2BACL-1', n: 3 }).error, /direction/);
+});
+
+test('billets digitaux : la surveillance envoie, le professeur reçoit dans l\'appel', () => {
+  const T = gas.today ? gas.today() : null;
+  assert.match(call(gas, { action: 'billetDigital', code: 'moncode-77', classe: '2BACL-2', n: 3 }).error, /direction/);
+  const b = call(gas, { action: 'billetDigital', code: 'surv222', classe: '2BACL-2', n: 3, type: 'Absence',
+    periode: 'Absent le 15/12/2026 (2 h)', motif: 'Certificat médical', heure: '08:05' });
+  assert.ok(b.ok, b.error);
+  const date = b.billet.date;
+  const ses = call(gas, { action: 'session', code: 'moncode-77', date, seance: '08:00-09:00', classe: '2BACL-2' });
+  const mine = ses.billets.filter(x => x.id === b.billet.id)[0];
+  assert.ok(mine && mine.type === 'Absence' && mine.motif === 'Certificat médical' && !mine.recuPar);
+  const r = call(gas, { action: 'recuBillet', code: 'moncode-77', id: b.billet.id });
+  assert.ok(r.ok && r.recuPar === 'M. Test', JSON.stringify(r));
+  const again = call(gas, { action: 'recuBillet', code: 'moncode-77', id: b.billet.id });
+  assert.strictEqual(again.recuLe, r.recuLe); // pas écrasé
+  // retard à l'entrée => billet d'entrée automatique, supprimé avec le retard
+  const e = call(gas, { action: 'retardEntree', code: 'surv222', classe: '2BACL-2', n: 4, date, heure: '08:20', motif: 'Bus' });
+  let ses2 = call(gas, { action: 'session', code: 'moncode-77', date, seance: '08:00-09:00', classe: '2BACL-2' });
+  assert.ok(ses2.billets.some(x => x.id === e.entree.id && x.type === 'Retard' && /08:20/.test(x.periode)));
+  call(gas, { action: 'deleteEntree', code: 'surv222', id: e.entree.id });
+  ses2 = call(gas, { action: 'session', code: 'moncode-77', date, seance: '08:00-09:00', classe: '2BACL-2' });
+  assert.ok(!ses2.billets.some(x => x.id === e.entree.id));
+  const bil = call(gas, { action: 'bilan', code: 'admin999', date });
+  assert.ok(bil.summary.billets >= 1 && bil.summary.billetsRecus >= 1);
 });
 
 test('avis internes : par destinataire et période', () => {

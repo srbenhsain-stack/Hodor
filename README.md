@@ -234,3 +234,15 @@ para que los móviles descarguen la nueva versión.
 - Directeur, Censeur y Surveillant **no tienen la pestaña Appel**: al entrar llegan a «Aujourd'hui», que muestra las listas hechas (verde) y las pendientes (naranja).
 - El servidor también rechaza un appel enviado por una cuenta que no sea `prof`.
 
+## Billet digital y estadísticas semanales / mensuales (v1.14)
+
+- **Billet digital**:
+  - Cada retraso anotado en *Entrée* crea un billet que el profesor ve arriba de su lista (Appel) y confirma con **✔ Reçu**.
+  - Desde el historial de un alumno, el surveillant puede mandar **📲 Billet digital au prof** (ausencia justificada o retraso).
+  - Hoja `Billets`.
+  - El Bilan del director muestra cuántos billets han recibido los profesores.
+- **Suivi**:
+  - Botones *Cette semaine / Semaine dernière / Ce mois / Mois dernier / Année scolaire*.
+  - Tablas **Par semaine** y **Par mois** (absences, non justifiées, retards, élèves absents).
+  - **Exporter les statistiques (Excel)**: hojas Par semaine, Par mois y Par classe.
+

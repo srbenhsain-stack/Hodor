@@ -522,3 +522,25 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .dir-nav .seg-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--c) 45%, transparent); outline-offset: 2px; }
 @media (min-width: 720px) { .dir-nav { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } .dir-nav .seg-btn { font-size: 13.5px; } }
 @media (prefers-reduced-motion: reduce) { .dir-nav .seg-btn { transition: none; } .dir-nav .seg-btn:hover { transform: none; } }
+
+/* Billets digitaux (écran d'appel du professeur) */
+.bil-digit { background: #fff; border: 1px solid #e6ecf3; border-left: 5px solid var(--t-orange); border-radius: 14px;
+  padding: 10px 12px; margin-bottom: 10px; box-shadow: 0 2px 8px rgba(15, 23, 42, .05); }
+.bil-digit.recu { border-left-color: var(--present); opacity: .8; }
+.bd-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.bd-tag { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
+.bd-tag.r { background: #fff1e6; color: #b45309; }
+.bd-tag.a { background: #e8f0fe; color: #1d4ed8; }
+.bd-name { font-weight: 800; font-size: 16px; }
+.bd-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+.bd-ok { color: var(--present); font-weight: 800; font-size: 14px; }
+
+/* Bilans hebdomadaire / mensuel */
+.per-chips { margin-bottom: 10px; }
+.per-table td:first-child { min-width: 104px; }
+.per-table th, .per-table td { padding-left: 6px; padding-right: 6px; }
+.per-bar { display: flex; height: 6px; margin-top: 5px; border-radius: 3px; overflow: hidden; background: #eef2f6; gap: 2px; }
+.per-bar i { display: block; height: 100%; }
+.per-bar i.a, .per-key.a { background: var(--absent); }
+.per-bar i.r, .per-key.r { background: #e08a00; }
+.per-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }

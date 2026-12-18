@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.13.0';
+  var VERSION = '1.14.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -332,6 +332,7 @@
     setInfo('');
     $('cahierInput').value = '';
     showCahierVisa(null);
+    showBillets([], k);
     renderStudents();
 
     var local = sentCache()[k.date + '|' + k.seance + '|' + k.classe];
@@ -358,6 +359,7 @@
         setMarks(res.records);
         $('cahierInput').value = res.cahier || '';
         showCahierVisa(res.cahierVisa);
+        showBillets(res.billets || [], k);
         var ent = res.entree || [];
         if (!res.exists && ent.length) {
           // élèves notés en retard à l'entrée par la surveillance : pré-cochés
@@ -671,6 +673,102 @@
         esc(s.classe) + '</span></div><div class="sess-meta">' + esc(s.prof) + (s.matiere ? ' · ' + esc(s.matiere) : '') + '</div><div class="chips">' + chips + '</div></div>';
     }).join('') : '<p class="muted center">Aucune séance enregistrée sur la période.</p>';
     renderStats();
+    renderPeriods();
+  }
+
+  /* ---------- Bilans hebdomadaire et mensuel ---------- */
+
+  function shiftDay(d, n) {
+    var p = d.split('-').map(Number);
+    return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10);
+  }
+
+  function periodRange(per) {
+    var t = today(), m = monthStart();
+    if (per === 'sem') return [weekStart(t), t];
+    if (per === 'sem-1') { var w = shiftDay(weekStart(t), -7); return [w, shiftDay(w, 6)]; }
+    if (per === 'mois') return [m, t];
+    if (per === 'mois-1') { var end = shiftDay(m, -1); return [end.slice(0, 8) + '01', end]; }
+    return [schoolYearStart(), t];
+  }
+
+  var MOIS_FR = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+  /** Absences / justifiées / retards / élèves concernés, regroupés par semaine (lundi) et par mois. */
+  function computePeriods(rows) {
+    var mk = function () { return { abs: 0, just: 0, ret: 0, eleves: {}, seances: {} }; };
+    var weeks = {}, months = {};
+    rows.forEach(function (r) {
+      var keys = [[weeks, weekStart(r.date)], [months, r.date.slice(0, 7)]];
+      keys.forEach(function (x) {
+        var g = x[0][x[1]] = x[0][x[1]] || mk();
+        g.seances[r.date + '|' + r.seance + '|' + r.classe] = true;
+        if (r.statut === 'Absent') { g.abs++; if (r.justif) g.just++; g.eleves[r.classe + '|' + r.n] = true; }
+        else if (r.statut === 'Retard') g.ret++;
+      });
+    });
+    var out = function (o, label) {
+      return Object.keys(o).sort().map(function (k) {
+        var g = o[k];
+        return { key: k, label: label(k), abs: g.abs, just: g.just, nj: g.abs - g.just, ret: g.ret,
+                 eleves: Object.keys(g.eleves).length, seances: Object.keys(g.seances).length };
+      });
+    };
+    return {
+      weeks: out(weeks, function (k) { return 'Sem. ' + fmtDate(k).slice(0, 5) + ' → ' + fmtDate(shiftDay(k, 6)).slice(0, 5); }),
+      months: out(months, function (k) { return MOIS_FR[Number(k.slice(5, 7)) - 1] + ' ' + k.slice(0, 4); })
+    };
+  }
+
+  function periodTable(list) {
+    var max = Math.max.apply(null, list.map(function (x) { return x.abs + x.ret; }).concat([1]));
+    return '<div class="table-wrap"><table class="table per-table"><thead><tr><th>Période</th>' +
+      '<th class="num">Abs.</th><th class="num" title="Non justifiées">NJ</th><th class="num">Ret.</th><th class="num" title="Élèves absents">Élèves</th></tr></thead><tbody>' +
+      list.map(function (x) {
+        return '<tr><td>' + esc(x.label) + '<span class="per-bar"><i class="a" style="width:' + (x.abs / max * 100).toFixed(1) + '%"></i>' +
+          '<i class="r" style="width:' + (x.ret / max * 100).toFixed(1) + '%"></i></span><span class="sub">' + x.seances + ' séances</span></td><td class="num abs">' + x.abs + '</td><td class="num">' + x.nj + '</td><td class="num ret">' + x.ret +
+          '</td><td class="num">' + x.eleves + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function renderPeriods() {
+    var P = computePeriods(state.report.rows);
+    state.report.periods = P;
+    $('periodOut').innerHTML = (P.weeks.length || P.months.length) ?
+      '<p class="muted small"><span class="per-key a"></span> absences &nbsp; <span class="per-key r"></span> retards &nbsp;· NJ = non justifiées · Élèves = élèves absents</p>' +
+      '<h4 class="hist-t">📅 Par semaine</h4>' + periodTable(P.weeks.slice().reverse()) +
+      '<h4 class="hist-t">🗓 Par mois</h4>' + periodTable(P.months.slice().reverse()) :
+      '<p class="muted small">Aucune donnée sur la période.</p>';
+  }
+
+  function onExportStats() {
+    var R = state.report;
+    if (!R || !R.periods) return;
+    var H = function (v) { return { v: v, s: 2 }; };
+    var head = [H('Période'), H('Séances'), H('Absences'), H('Dont justifiées'), H('Non justifiées'), H('Retards'), H('Élèves absents')];
+    var titre = (CFG.SCHOOL_FR || 'Lycée Al Baroudi') + ' — ' + (R.classe || R.niveau || 'Toutes les classes') +
+      ' — du ' + fmtDate(R.from) + ' au ' + fmtDate(R.to);
+    var sheet = function (name, list) {
+      var rows = [[{ v: titre, s: 1 }], [{ v: name, s: 8 }], [], head];
+      list.forEach(function (x) {
+        rows.push([{ v: x.label, s: 3 }, { v: x.seances, s: 6 }, { v: x.abs, s: 6 }, { v: x.just, s: 6 }, { v: x.nj, s: 6 }, { v: x.ret, s: 6 }, { v: x.eleves, s: 6 }]);
+      });
+      return { name: name, rows: rows, widths: [30, 10, 11, 14, 14, 10, 14], freeze: { row: 4, col: 0 } };
+    };
+    var C = computeReport(R.rows).totals;
+    var byClass = {};
+    C.forEach(function (t) {
+      var c = byClass[t.classe] = byClass[t.classe] || { abs: 0, just: 0, ret: 0, eleves: 0 };
+      c.abs += t.abs; c.just += t.just; c.ret += t.ret; if (t.abs) c.eleves++;
+    });
+    var cls = [[{ v: titre, s: 1 }], [{ v: 'Par classe', s: 8 }], [], [H('Classe'), H('Absences'), H('Dont justifiées'), H('Retards'), H('Élèves absents')]];
+    Object.keys(byClass).sort().forEach(function (k) {
+      var c = byClass[k];
+      cls.push([{ v: k, s: 3 }, { v: c.abs, s: 6 }, { v: c.just, s: 6 }, { v: c.ret, s: 6 }, { v: c.eleves, s: 6 }]);
+    });
+    var bytes = HodorXLSX.build([sheet('Par semaine', R.periods.weeks), sheet('Par mois', R.periods.months),
+      { name: 'Par classe', rows: cls, widths: [16, 11, 14, 10, 14], freeze: { row: 4, col: 0 } }]);
+    downloadBlob('Statistiques_' + R.from + '_' + R.to + '.xlsx', bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
   /* ---------- Historique des absences d'un élève ---------- */
@@ -791,7 +889,8 @@
         '<input id="jAutre" type="text" maxlength="80" placeholder="Ex. : Mariage d\'un proche"></label>' +
         (H.ret ? '<label class="field"><span>Heure d\'arrivée (retard)</span><input id="jHeure" type="time"></label>' : '') + '</div>' +
         '<div class="hist-actions"><button type="button" id="jBtn" class="btn-outline">Justifier</button>' +
-        '<button type="button" id="jPrint" class="btn-outline">🖨 Ajouter un billet</button></div></div>' : '') +
+        '<button type="button" id="jPrint" class="btn-outline">🖨 Ajouter un billet</button>' +
+        '<button type="button" id="jDigital" class="btn-primary">📲 Billet digital au prof</button></div></div>' : '') +
       '<div class="summary">' +
         '<div class="counter c-absent"><b>' + H.abs + '</b><span>Absences' + (H.just ? ' (' + H.just + ' J)' : '') + '</span></div>' +
         '<div class="counter c-retard"><b>' + H.ret + '</b><span>Retards</span></div>' +
@@ -1172,6 +1271,54 @@
     loadCahier();
   }
 
+  /** Billets digitaux de la classe pour ce jour (envoyés par la surveillance). */
+  function showBillets(list, k) {
+    state.billetsAppel = list;
+    var box = $('billetsBox');
+    if (!list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = list.map(function (b) {
+      var ret = b.type === 'Retard';
+      return '<div class="bil-digit' + (b.recuPar ? ' recu' : '') + '">' +
+        '<div class="bd-head"><span class="bd-tag ' + (ret ? 'r' : 'a') + '">🧾 ' + (ret ? 'Billet d\'entrée · ورقة الدخول' : 'Billet d\'excuse · ورقة التبرير') + '</span>' +
+        '<span class="muted small">' + esc(b.heure) + '</span></div>' +
+        '<div class="bd-name">' + esc(b.name) + ' <span class="muted small">N° ' + esc(b.n) + '</span></div>' +
+        '<div class="small">' + esc(b.periode || '') + (b.motif ? ' · Motif : ' + esc(b.motif) : '') + '</div>' +
+        '<div class="bd-foot"><span class="muted small">Autorisé par ' + esc(b.par) + '</span>' +
+        (b.recuPar ? '<span class="bd-ok">✔ Reçu' + (b.recuPar !== (state.profile && state.profile.name) ? ' par ' + esc(b.recuPar) : '') + '</span>'
+          : '<button type="button" class="btn-small" data-recu="' + esc(b.id) + '">✔ Reçu</button>') + '</div></div>';
+    }).join('');
+  }
+
+  function onBilletRecu(ev) {
+    var btn = ev.target.closest('[data-recu]');
+    if (!btn) return;
+    var id = btn.getAttribute('data-recu');
+    btn.disabled = true;
+    api('recuBillet', { id: id }).then(function (res) {
+      (state.billetsAppel || []).forEach(function (b) { if (b.id === id) { b.recuPar = res.recuPar; b.recuLe = res.recuLe; } });
+      showBillets(state.billetsAppel || []);
+      toast('Billet reçu ✓', 'ok');
+    }).catch(function (err) { btn.disabled = false; toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+  }
+
+  /** Surveillance : envoie le billet de l'historique ouvert au(x) professeur(s) de la classe. */
+  function sendBilletDigital(from, to) {
+    var h = state.hist;
+    if (!h) return;
+    $('hError').textContent = '';
+    if (!from || !to || from > to) { $('hError').textContent = 'Période invalide.'; return; }
+    var B = billetData(h, from, to);
+    if (!B) { $('hError').textContent = 'Aucune absence sur cette période.'; return; }
+    var c = chosenMotif();
+    var heure = $('jHeure') ? $('jHeure').value : '';
+    var periode = B.abs ? (B.first === B.last ? 'Absent le ' + fmtDate(B.first) : 'Absent du ' + fmtDate(B.first) + ' au ' + fmtDate(B.last)) +
+      ' (' + B.abs + ' h)' : 'Retard du ' + fmtDate(B.first) + (heure ? ' · arrivée ' + heure : '');
+    api('billetDigital', { classe: h.classe, n: h.n, type: B.abs ? 'Absence' : 'Retard', periode: periode,
+                           motif: c || B.motif || '', heure: heure || hhmm() }).then(function () {
+      toast('📲 Billet envoyé au professeur de ' + h.classe, 'ok', 3500);
+    }).catch(function (err) { $('hError').textContent = err.network ? 'Connexion nécessaire.' : err.message; });
+  }
+
   function showCahierVisa(v) {
     var box = $('cahierVisa');
     if (!v) { box.classList.add('hidden'); box.innerHTML = ''; return; }
@@ -1310,7 +1457,8 @@
       card('👨‍🏫', 'Professeurs', [['Appels faits', S.appels + '/' + S.seances], ['Appels non faits', S.nonFaits, bad(S.nonFaits)],
         ['Profs absents', S.profsAbsents, S.profsAbsents ? 'warn' : ''], ['Cahiers remplis', S.cahiers]]) +
       card('📖', 'Censeur', [['Cahiers du jour visés', S.cahiersVises + '/' + S.cahiers], ['Visas posés ce jour', S.visesJour]]) +
-      card('🚪', 'Surveillance', [['Retards à l\'entrée', S.entrees], ['Convocations', S.convocations]]) +
+      card('🚪', 'Surveillance', [['Retards à l\'entrée', S.entrees], ['Billets digitaux reçus', (S.billetsRecus || 0) + '/' + (S.billets || 0),
+        S.billets > S.billetsRecus ? 'warn' : ''], ['Convocations', S.convocations]]) +
       card('🎓', 'Élèves', [['Élèves absents', S.elevesAbs, bad(S.elevesAbs)], ['Heures d\'absence', S.heuresAbs],
         ['Retards en classe', S.retards], ['Rapports', S.rapports + (S.rapportsGraves ? ' (' + S.rapportsGraves + ' graves)' : ''), bad(S.rapportsGraves)]]) +
       '</div>';
@@ -1335,9 +1483,9 @@
     [['Séances prévues', S.seances], ['Appels faits', S.appels], ['Appels non faits', S.nonFaits], ['Professeurs absents', S.profsAbsents],
      ['Cahiers de textes remplis', S.cahiers], ['Cahiers du jour visés (مؤشَّر عليه)', S.cahiersVises], ['Visas posés ce jour', S.visesJour],
      ['Élèves absents', S.elevesAbs], ['Heures d\'absence', S.heuresAbs], ['Retards en classe', S.retards],
-     ['Retards à l\'entrée', S.entrees], ['Convocations', S.convocations], ['Rapports de comportement', S.rapports],
+     ['Retards à l\'entrée', S.entrees], ['Billets digitaux', S.billets], ['Billets reçus par les profs', S.billetsRecus], ['Convocations', S.convocations], ['Rapports de comportement', S.rapports],
      ['dont graves', S.rapportsGraves]].forEach(function (r) { resume.push([{ v: r[0], s: 3 }, { v: r[1], s: 6 }]); });
-    var names = { profs: 'Professeurs', eleves: 'Élèves', entrees: 'Retards entrée', convocations: 'Convocations', rapports: 'Rapports', visas: 'Visas censeur' };
+    var names = { profs: 'Professeurs', eleves: 'Élèves', entrees: 'Retards entrée', billets: 'Billets digitaux', convocations: 'Convocations', rapports: 'Rapports', visas: 'Visas censeur' };
     var sheets = [{ name: 'Résumé', rows: resume, widths: [38, 12], merges: ['A1:F1'] }];
     res.tables.forEach(function (t) {
       var rows = [[{ v: t.title + ' — ' + fmtDate(res.date), s: 1 }], [], t.head.map(H)];
@@ -1416,7 +1564,7 @@
   function onEntreeAdd(classe, n) {
     api('retardEntree', { classe: classe, n: Number(n), heure: $('entHeure').value || hhmm(), motif: $('entMotif').value })
       .then(function (res) {
-        toast('Retard enregistré ✓ ' + res.entree.name, 'ok');
+        toast('Retard enregistré ✓ ' + res.entree.name + ' · 📲 billet envoyé au prof', 'ok', 3500);
         $('entSearch').value = '';
         renderEntResults();
         state.entrees = [res.entree].concat(state.entrees || []);
@@ -1702,6 +1850,16 @@
     $('bilXlsxBtn').addEventListener('click', onBilanExcel);
     $('bilSheetBtn').addEventListener('click', onBilanSheet);
     $('cahOut').addEventListener('click', onCahClick);
+    $('exportStatsBtn').addEventListener('click', onExportStats);
+    $('perChips').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-per]');
+      if (!b) return;
+      var r = periodRange(b.getAttribute('data-per'));
+      $('fromDate').value = r[0]; $('toDate').value = r[1];
+      Array.prototype.forEach.call($('perChips').children, function (x) { x.classList.toggle('sel', x === b); });
+      onReport();
+    });
+    $('billetsBox').addEventListener('click', onBilletRecu);
     $('cahFilter').addEventListener('click', function (e) {
       var b = e.target.closest('[data-f]');
       if (b) { cah.filter = b.getAttribute('data-f'); renderCahier(); }
@@ -2775,6 +2933,7 @@
         onJustify($('jFrom').value, $('jTo').value, m);
       }
       if (ev.target.id === 'jPrint') printBillet($('jFrom').value, $('jTo').value);
+      if (ev.target.id === 'jDigital') sendBilletDigital($('jFrom').value, $('jTo').value);
       var bd = ev.target.getAttribute && ev.target.getAttribute('data-bday');
       if (bd) printBillet(bd, bd);
       var d = ev.target.getAttribute && ev.target.getAttribute('data-jday');
@@ -2840,7 +2999,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, version: VERSION };
+  self.Hodor = { computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

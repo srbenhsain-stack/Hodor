@@ -259,6 +259,23 @@ const APPELS = [
   await page.emulateMedia({ media: 'screen' });
   await page.setViewportSize(devices['Galaxy S9+'].viewport);
   await page.click('#hClose');
+  // billet digital : le professeur le voit dans l'appel et confirme
+  await loginAs('alami1');
+  await page.selectOption('#selSeance', '08:00-09:00');
+  await page.selectOption('#selClasse', '2BACL-1');
+  await page.waitForSelector('#billetsBox .bil-digit [data-recu]');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('24-prof-billet-digital');
+  await page.click('#billetsBox [data-recu]');
+  await page.waitForSelector('#billetsBox .bil-digit.recu');
+  // statistiques hebdomadaires / mensuelles
+  await page.click('.tab[data-tab="Suivi"]');
+  await page.click('#perChips [data-per="mois"]');
+  await page.waitForSelector('#periodOut .per-table');
+  await page.evaluate(() => document.getElementById('periodOut').previousElementSibling.scrollIntoView());
+  await shot('25-stats-semaine-mois');
+  const [dls] = await Promise.all([page.waitForEvent('download'), page.click('#exportStatsBtn')]);
+  if (!/^Statistiques_.*\.xlsx$/.test(dls.suggestedFilename())) throw new Error('export stats');
   // censeur
   await loginAs('cens1');
   await page.click('.tab[data-tab="Direction"]');

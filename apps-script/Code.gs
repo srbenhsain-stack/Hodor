@@ -24,6 +24,7 @@ var SHEET_CAHIER = 'Cahier de textes';
 var SHEET_CONVOC = 'Convocations';
 var SHEET_ENTREE = 'Retards entrée';
 var SHEET_AVIS = 'Avis';
+var SHEET_BILLETS = 'Billets';
 
 var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
 var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
@@ -39,6 +40,7 @@ var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code 
                    'Date RDV', 'Heure RDV', 'Statut', 'Note', 'Par'];
 var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le'];
 var HEAD_AVIS = ['ID', 'Date', 'Pour', 'Message', 'Par', 'Jusqu\'au'];
+var HEAD_BILLETS = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Période', 'Motif', 'Par', 'Reçu par', 'Reçu le'];
 
 // Rôles : prof, directeur (ancien « admin »), censeur (الناظر), surveillant (surveillant général)
 var ROLES = ['prof', 'directeur', 'censeur', 'surveillant'];
@@ -136,6 +138,8 @@ function doPost(e) {
       case 'retardEntree': return json_(retardEntree_(prof, req));
       case 'entrees':      return json_(entrees_(prof, req));
       case 'deleteEntree': return json_(deleteEntree_(prof, req));
+      case 'billetDigital': return json_(billetDigital_(prof, req));
+      case 'recuBillet':   return json_(recuBillet_(prof, req));
       case 'avis':         return json_(listAvis_(prof));
       case 'saveAvis':     return json_(saveAvis_(prof, req));
       case 'deleteAvis':   return json_(deleteAvis_(prof, req));
@@ -186,7 +190,8 @@ function getSession_(prof, req) {
     }
   });
   return { ok: true, exists: !!info, info: info, records: records,
-           cahier: cahierOf_(date, seance, classe), cahierVisa: cahierVisaOf_(date, seance, classe), entree: entreesSeance_(date, seance, classe) };
+           cahier: cahierOf_(date, seance, classe), cahierVisa: cahierVisaOf_(date, seance, classe), entree: entreesSeance_(date, seance, classe),
+           billets: billetsOf_(date, classe) };
 }
 
 function submit_(prof, req) {
@@ -1002,6 +1007,9 @@ function bilan_(prof, req) {
     .sort(function (a, b) { return a.heure.localeCompare(b.heure); });
   var convs = readConvocations_().filter(function (c) { return c.creee.slice(0, 10) === date || c.dateRdv === date; });
 
+  var billets = readBillets_().filter(function (x) { return x.date === date; })
+    .sort(function (a, b) { return a.heure.localeCompare(b.heure); });
+
   // 4) Rapports de comportement
   var raps = readRapports_().filter(function (r) { return r.date === date; });
 
@@ -1015,6 +1023,11 @@ function bilan_(prof, req) {
     { title: 'Surveillance : retards à l\'entrée', key: 'entrees',
       head: ['Heure d\'arrivée', 'Classe', 'N°', 'Nom et prénom', 'Motif', 'Noté par'],
       rows: entrees.map(function (e) { return [e.heure, e.classe, e.n, e.name, e.motif, e.par]; }) },
+    { title: 'Billets digitaux (reçus par les professeurs ?)', key: 'billets',
+      head: ['Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Période', 'Motif', 'Par', 'Reçu par', 'Reçu le'],
+      rows: billets.map(function (x) {
+        return [x.heure, x.classe, x.n, x.name, x.type, x.periode, x.motif, x.par, x.recuPar || 'Pas encore', x.recuLe.slice(11, 16)];
+      }) },
     { title: 'Surveillance : convocations des parents', key: 'convocations',
       head: ['Classe', 'N°', 'Nom et prénom', 'Motif', 'Rendez-vous', 'Statut', 'Par'],
       rows: convs.map(function (c) {
@@ -1040,6 +1053,7 @@ function bilan_(prof, req) {
     heuresAbs: eleves.reduce(function (t, e) { return t + e.a.length; }, 0),
     retards: eleves.reduce(function (t, e) { return t + e.r.length; }, 0),
     entrees: entrees.length, convocations: convs.length,
+    billets: billets.length, billetsRecus: billets.filter(function (x) { return x.recuPar; }).length,
     rapports: raps.length, rapportsGraves: raps.filter(function (r) { return r.gravite === 'Grave'; }).length
   };
   return { ok: true, date: date, jour: d.jour, vacance: d.vacance, summary: summary, tables: tables };
@@ -1644,6 +1658,9 @@ function retardEntree_(prof, req) {
     var sh = sheetT_(SHEET_ENTREE, HEAD_ENTREE);
     var id = Utilities.getUuid();
     appendT_(sh, [id, date, heure, classe, st.n, st.name, st.massar, txt_(req.motif, 120), prof.name, nowStr_()]);
+    // billet d'entrée digital, visible par le professeur dans l'appel
+    appendT_(sheetT_(SHEET_BILLETS, HEAD_BILLETS), [id, date, heure, classe, st.n, st.name, 'Retard', 'Arrivée à ' + heure,
+      txt_(req.motif, 120), prof.name, '', '']);
     return { ok: true, entree: { id: id, date: date, heure: heure, classe: classe, n: st.n, name: st.name, massar: st.massar,
                                  motif: txt_(req.motif, 120), par: prof.name } };
   } finally {
@@ -1667,6 +1684,9 @@ function deleteEntree_(prof, req) {
     var row = sh ? rowById_(sh, 1, req.id) : 0;
     if (!row) throw new Error('Retard introuvable.');
     sh.deleteRows(row, 1);
+    var bs = ss_().getSheetByName(SHEET_BILLETS);
+    var brow = bs ? rowById_(bs, 1, req.id) : 0;
+    if (brow) bs.deleteRows(brow, 1);
     return { ok: true };
   } finally {
     lock.releaseLock();
@@ -1679,6 +1699,64 @@ function entreesSeance_(date, seance, classe) {
   return readEntrees_().filter(function (e) {
     return e.date === date && e.classe === classe && e.heure >= debut && e.heure < fin;
   }).map(function (e) { return e.n; });
+}
+
+/* ------------------------------------------------------------------ */
+/* Billets digitaux : la surveillance autorise, le professeur confirme */
+/* ------------------------------------------------------------------ */
+
+function readBillets_() {
+  var sh = ss_().getSheetByName(SHEET_BILLETS);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_BILLETS.length).map(function (r) {
+    return { id: String(r[0]), date: cellDate_(r[1]), heure: String(r[2]), classe: String(r[3]), n: Number(r[4]),
+             name: String(r[5]), type: String(r[6]), periode: String(r[7]), motif: String(r[8]), par: String(r[9]),
+             recuPar: String(r[10]), recuLe: String(r[11]) };
+  }).filter(function (b) { return b.id; });
+}
+
+function billetsOf_(date, classe) {
+  return readBillets_().filter(function (b) { return b.date === date && b.classe === classe; })
+    .sort(function (a, b) { return a.heure.localeCompare(b.heure); });
+}
+
+/** Surveillant / directeur : envoie un billet (excuse ou entrée) aux professeurs de la classe, pour aujourd'hui. */
+function billetDigital_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var classe = checkClasse_(prof, req.classe);
+  var st = studentOf_(classe, req.n);
+  var type = req.type === 'Retard' ? 'Retard' : 'Absence';
+  var heure = req.heure ? checkHeure_(req.heure) : Utilities.formatDate(new Date(), TZ, 'HH:mm');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var id = Utilities.getUuid(), date = today_();
+    var b = { id: id, date: date, heure: heure, classe: classe, n: st.n, name: st.name, type: type,
+              periode: txt_(req.periode, 80), motif: txt_(req.motif, 120), par: prof.name, recuPar: '', recuLe: '' };
+    appendT_(sheetT_(SHEET_BILLETS, HEAD_BILLETS), [id, date, heure, classe, st.n, st.name, type, b.periode, b.motif, prof.name, '', '']);
+    return { ok: true, billet: b };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Le professeur confirme avoir laissé entrer l'élève. */
+function recuBillet_(prof, req) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = ss_().getSheetByName(SHEET_BILLETS);
+    var row = sh ? rowById_(sh, 1, req.id) : 0;
+    if (!row) throw new Error('Billet introuvable.');
+    var r = sh.getRange(row, 1, 1, HEAD_BILLETS.length).getValues()[0];
+    checkClasse_(prof, String(r[3]));
+    if (String(r[10])) return { ok: true, recuPar: String(r[10]), recuLe: String(r[11]) };
+    var now = nowStr_();
+    sh.getRange(row, 11, 1, 2).setNumberFormat('@').setValues([[prof.name, now]]);
+    return { ok: true, recuPar: prof.name, recuLe: now };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /* ------------------------------------------------------------------ */

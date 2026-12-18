@@ -85,6 +85,7 @@
       </div>
 
       <div id="avisBox"></div>
+      <div id="billetsBox"></div>
       <div id="vacHint" class="notice vac-hint hidden"></div>
       <div id="edtHint" class="notice edt-hint hidden"></div>
       <div id="sessionInfo" class="notice hidden"></div>
@@ -111,6 +112,13 @@
     <!-- Suivi -->
     <section id="screenSuivi" class="screen hidden">
       <h2 class="screen-title">Suivi des absences</h2>
+      <div id="perChips" class="chips per-chips">
+        <button type="button" class="chip-btn" data-per="sem">Cette semaine</button>
+        <button type="button" class="chip-btn" data-per="sem-1">Semaine dernière</button>
+        <button type="button" class="chip-btn" data-per="mois">Ce mois</button>
+        <button type="button" class="chip-btn" data-per="mois-1">Mois dernier</button>
+        <button type="button" class="chip-btn" data-per="annee">Année scolaire</button>
+      </div>
       <div class="selectors">
         <label class="field">
           <span>Du</span>
@@ -153,6 +161,10 @@
           </table>
         </div>
         <p id="totEmpty" class="muted center hidden">Aucune absence ni retard sur la période.</p>
+
+        <h3>Bilan hebdomadaire et mensuel</h3>
+        <div id="periodOut"></div>
+        <button id="exportStatsBtn" type="button" class="btn-outline btn-block">Exporter les statistiques (Excel)</button>
 
         <h3>Statistiques</h3>
         <div id="statsOut"></div>
