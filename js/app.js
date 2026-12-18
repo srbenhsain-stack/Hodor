@@ -1156,7 +1156,7 @@
   }
 
   /* ================================================================ */
-  /* Cahier de textes (nadir / directeur)                             */
+  /* Cahier de textes (censeur / directeur)                             */
   /* ================================================================ */
 
   function openCahier() {
@@ -1538,11 +1538,11 @@
 
   /* ---------- Rôles ---------- */
 
-  var ROLE_LABEL = { prof: 'Professeur', directeur: 'Directeur', nadir: 'Nadir (directeur des études)', surveillant: 'Surveillant général' };
-  var ROLE_TAB = { directeur: 'Direction', nadir: 'Nadir', surveillant: 'Surveillance' };
+  var ROLE_LABEL = { prof: 'Professeur', directeur: 'Directeur', censeur: 'Censeur', surveillant: 'Surveillant général' };
+  var ROLE_TAB = { directeur: 'Direction', censeur: 'Censeur', surveillant: 'Surveillance' };
   var PERMS = {
-    profs: ['directeur', 'nadir'], edt: ['directeur', 'nadir'], cal: ['directeur', 'nadir'], cahier: ['directeur', 'nadir'],
-    avis: ['directeur', 'nadir'], justif: ['directeur', 'surveillant'], parents: ['directeur', 'surveillant'],
+    profs: ['directeur', 'censeur'], edt: ['directeur', 'censeur'], cal: ['directeur', 'censeur'], cahier: ['directeur', 'censeur'],
+    avis: ['directeur', 'censeur'], justif: ['directeur', 'surveillant'], parents: ['directeur', 'surveillant'],
     entree: ['directeur', 'surveillant'], traiter: ['directeur', 'surveillant']
   };
 
@@ -1565,7 +1565,7 @@
     var staff = isStaff();
     $('tabDirection').classList.toggle('hidden', !staff);
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
-    $('dirTitle').textContent = ROLE_TAB[role()] === 'Nadir' ? 'Nadir · الناظر' :
+    $('dirTitle').textContent = ROLE_TAB[role()] === 'Censeur' ? 'Censeur · الناظر' :
       ROLE_TAB[role()] === 'Surveillance' ? 'Surveillance générale · الحراسة العامة' : 'Direction · الإدارة';
     document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
       b.classList.toggle('hidden', !canPane(b.getAttribute('data-dir')));

@@ -51,7 +51,7 @@ const APPELS = [
   pr.data = [pr.data[0]].concat(PROFS.map(p => [p[0], p[1], p[2], p[3], 'prof', 'Oui']),
     [['admin999', 'Direction', '', '*', 'admin', 'Oui'], ['admin2', 'Mme Idrissi (administration)', '', '*', 'admin', ''],
      ['hamdi@2027', 'M. Hamdi', 'Mathématiques', '2BACL-1', 'prof', ''],
-     ['nadir1', 'M. Bennis', '', '*', 'nadir', 'Oui'], ['surv1', 'Mme Kabbaj', '', '*', 'surveillant', 'Oui']]);
+     ['cens1', 'M. Bennis', '', '*', 'censeur', 'Oui'], ['surv1', 'Mme Kabbaj', '', '*', 'surveillant', 'Oui']]);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date());
   const jours = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   const p = today.split('-').map(Number);
@@ -95,7 +95,7 @@ const APPELS = [
   call(gas, { action: 'retardEntree', code: 'surv1', classe: '2BACL-1', n: 11, date: today, heure: '08:20' });
   call(gas, { action: 'saveConvocation', code: 'surv1', classe: '2BACL-1', n: 2, motif: 'Absences non justifiées',
     detail: '12 heure(s) d\'absence non justifiées depuis le 01/09/2026.', dateRdv: shift(today, 3), heureRdv: '10:00' });
-  call(gas, { action: 'saveAvis', code: 'nadir1', message: 'Conseil de classe des 2BACL lundi à 14h en salle des professeurs.', pour: 'Professeurs', date: today });
+  call(gas, { action: 'saveAvis', code: 'cens1', message: 'Conseil de classe des 2BACL lundi à 14h en salle des professeurs.', pour: 'Professeurs', date: today });
 
   const browser = await chromium.launch();
   const context = await browser.newContext({ ...devices['Galaxy S9+'], acceptDownloads: true, locale: 'fr-FR' });
@@ -260,18 +260,18 @@ const APPELS = [
   await page.emulateMedia({ media: 'screen' });
   await page.setViewportSize(devices['Galaxy S9+'].viewport);
   await page.click('#hClose');
-  // nadir
-  await loginAs('nadir1');
+  // censeur
+  await loginAs('cens1');
   await page.click('.tab[data-tab="Direction"]');
   const segsN = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsN.join() !== 'Jour,Profs,Edt,Cal,Cahier,Avis') throw new Error('volets nadir : ' + segsN);
+  if (segsN.join() !== 'Jour,Profs,Edt,Cal,Cahier,Avis') throw new Error('volets censeur : ' + segsN);
   await page.click('.seg-btn[data-dir="Cahier"]');
   await page.waitForSelector('#cahOut table');
   await page.evaluate(() => window.scrollTo(0, 0));
-  await shot('19-nadir-cahier', true);
+  await shot('19-censeur-cahier', true);
   await page.click('.seg-btn[data-dir="Avis"]');
   await page.waitForSelector('#avList .avis-item');
-  await shot('19b-nadir-avis');
+  await shot('19b-censeur-avis');
   // directeur : tous les volets
   await loginAs('admin999');
   await page.click('.tab[data-tab="Direction"]');

@@ -191,11 +191,11 @@
         <button type="button" class="seg-btn active" data-dir="Jour">Aujourd'hui</button>
         <button type="button" class="seg-btn" data-dir="Entree" data-roles="directeur surveillant">Entrée</button>
         <button type="button" class="seg-btn" data-dir="Parents" data-roles="directeur surveillant">Parents</button>
-        <button type="button" class="seg-btn" data-dir="Profs" data-roles="directeur nadir">Profs</button>
-        <button type="button" class="seg-btn" data-dir="Edt" data-roles="directeur nadir">Horaire</button>
-        <button type="button" class="seg-btn" data-dir="Cal" data-roles="directeur nadir">Calendrier</button>
-        <button type="button" class="seg-btn" data-dir="Cahier" data-roles="directeur nadir">Cahier</button>
-        <button type="button" class="seg-btn" data-dir="Avis" data-roles="directeur nadir">Avis</button>
+        <button type="button" class="seg-btn" data-dir="Profs" data-roles="directeur censeur">Profs</button>
+        <button type="button" class="seg-btn" data-dir="Edt" data-roles="directeur censeur">Horaire</button>
+        <button type="button" class="seg-btn" data-dir="Cal" data-roles="directeur censeur">Calendrier</button>
+        <button type="button" class="seg-btn" data-dir="Cahier" data-roles="directeur censeur">Cahier</button>
+        <button type="button" class="seg-btn" data-dir="Avis" data-roles="directeur censeur">Avis</button>
       </div>
 
       <div id="dirJour" class="dir-pane">
@@ -421,7 +421,7 @@
           <option value="Sport et EPS">Sport et EPS</option>
         </select></label>
       <label class="field"><span>Rôle</span>
-        <select id="pmRole"><option value="prof">Professeur</option><option value="directeur">Directeur</option><option value="nadir">Nadir (directeur des études)</option><option value="surveillant">Surveillant général</option></select></label>
+        <select id="pmRole"><option value="prof">Professeur</option><option value="directeur">Directeur</option><option value="censeur">Censeur</option><option value="surveillant">Surveillant général</option></select></label>
       <div class="field" id="pmClassesWrap"><span>Classes</span><div id="pmClasses" class="checks"></div></div>
       <label class="field"><span id="pmCodeLabel">Code provisoire</span>
         <div class="row-input">

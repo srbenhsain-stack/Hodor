@@ -395,17 +395,19 @@ test('motifs : liste par défaut, puis colonne « Motif » modifiée dans la feu
   assert.deepStrictEqual(call(gas, { action: 'login', code: 'admin999' }).motifs, ['Certificat médical', 'Retard du bus']);
 });
 
-test('rôles : nadir et surveillant général ont chacun leur périmètre', () => {
+test('rôles : censeur et surveillant général ont chacun leur périmètre', () => {
   const pr = gas.ss.getSheetByName('Professeurs');
-  pr.data.push(['nadir111', 'M. Nadir', '', '*', 'Nadir', 'Oui'], ['surv222', 'Mme Surv', '', '*', 'Surveillant général', 'Oui']);
-  assert.strictEqual(call(gas, { action: 'login', code: 'nadir111' }).prof.role, 'nadir');
+  pr.data.push(['cens111', 'M. Censeur', '', '*', 'Censeur', 'Oui'], ['surv222', 'Mme Surv', '', '*', 'Surveillant général', 'Oui']);
+  assert.strictEqual(call(gas, { action: 'login', code: 'cens111' }).prof.role, 'censeur');
+  pr.data.push(['ancien333', 'Mme Ancienne', '', '*', 'Nadira', 'Oui']);
+  assert.strictEqual(call(gas, { action: 'login', code: 'ancien333' }).prof.role, 'censeur');
   const s = call(gas, { action: 'login', code: 'surv222' });
   assert.strictEqual(s.prof.role, 'surveillant');
   assert.strictEqual(s.classes.length, 3);
-  // nadir : professeurs, horaire, calendrier — pas de justification
-  assert.ok(call(gas, { action: 'profs', code: 'nadir111' }).ok);
-  assert.match(call(gas, { action: 'justify', code: 'nadir111', classe: '2BACL-1', n: 1, from: '2026-12-14', to: '2026-12-14', motif: 'x' }).error, /direction/);
-  assert.match(call(gas, { action: 'saveProf', code: 'nadir111', name: 'X', role: 'directeur', profCode: 'xx-2027-ab' }).error, /directeur/);
+  // censeur : professeurs, horaire, calendrier — pas de justification
+  assert.ok(call(gas, { action: 'profs', code: 'cens111' }).ok);
+  assert.match(call(gas, { action: 'justify', code: 'cens111', classe: '2BACL-1', n: 1, from: '2026-12-14', to: '2026-12-14', motif: 'x' }).error, /direction/);
+  assert.match(call(gas, { action: 'saveProf', code: 'cens111', name: 'X', role: 'directeur', profCode: 'xx-2027-ab' }).error, /directeur/);
   // surveillant : justification, pas la gestion des professeurs
   assert.ok(call(gas, { action: 'justify', code: 'surv222', classe: '2BACL-1', n: 1, from: '2026-12-14', to: '2026-12-14', motif: 'Certificat médical' }).ok);
   assert.match(call(gas, { action: 'profs', code: 'surv222' }).error, /direction/);
@@ -438,7 +440,7 @@ test('rapport de comportement : envoi par le prof, suivi par le surveillant', ()
   assert.strictEqual(r1.suivi, 'Parents informés');
 });
 
-test('cahier de textes : saisi avec l\'appel, relu, taux par prof pour le nadir', () => {
+test('cahier de textes : saisi avec l\'appel, relu, taux par prof pour le censeur', () => {
   const sub = (id, cahier) => call(gas, { action: 'submit', code: 'moncode-77', id, date: '2026-12-16', seance: '11:00-12:00',
     classe: '2BACL-2', records: [], cahier });
   assert.ok(sub('cah-00000001', 'Ch. 3 : les fonctions').ok);
@@ -447,14 +449,14 @@ test('cahier de textes : saisi avec l\'appel, relu, taux par prof pour le nadir'
   assert.strictEqual(ses.cahier, 'Ch. 3 : les fonctions (suite)');
   assert.strictEqual(gas.ss.getSheetByName('Cahier de textes').data.length, 2); // remplacé, pas dupliqué
   assert.match(call(gas, { action: 'cahier', code: 'surv222', from: '2026-12-01', to: '2026-12-31' }).error, /direction/);
-  const c = call(gas, { action: 'cahier', code: 'nadir111', from: '2026-12-16', to: '2026-12-16' });
+  const c = call(gas, { action: 'cahier', code: 'cens111', from: '2026-12-16', to: '2026-12-16' });
   assert.strictEqual(c.entries.length, 1);
   const t = c.profs.filter(p => p.name === 'M. Test')[0];
   assert.ok(t.appels >= 1 && t.remplis === 1);
 });
 
 test('retard à l\'entrée : enregistré par le surveillant, pré-coché dans l\'appel', () => {
-  assert.match(call(gas, { action: 'retardEntree', code: 'nadir111', classe: '2BACL-1', n: 5, date: '2026-12-17', heure: '08:12' }).error, /direction/);
+  assert.match(call(gas, { action: 'retardEntree', code: 'cens111', classe: '2BACL-1', n: 5, date: '2026-12-17', heure: '08:12' }).error, /direction/);
   const r = call(gas, { action: 'retardEntree', code: 'surv222', classe: '2BACL-1', n: 5, date: '2026-12-17', heure: '08:12', motif: 'Bus' });
   assert.ok(r.ok, r.error);
   call(gas, { action: 'retardEntree', code: 'surv222', classe: '2BACL-1', n: 6, date: '2026-12-17', heure: '09:40' });
@@ -483,15 +485,15 @@ test('convocations des parents et fiche élève', () => {
 test('avis internes : par destinataire et période', () => {
   assert.match(call(gas, { action: 'saveAvis', code: 'surv222', message: 'x' }).error, /direction/);
   const today = call(gas, { action: 'login', code: 'admin999' }).today;
-  assert.ok(call(gas, { action: 'saveAvis', code: 'nadir111', message: 'Conseil de classe lundi 14h', pour: 'Professeurs', date: today }).ok);
+  assert.ok(call(gas, { action: 'saveAvis', code: 'cens111', message: 'Conseil de classe lundi 14h', pour: 'Professeurs', date: today }).ok);
   assert.ok(call(gas, { action: 'saveAvis', code: 'admin999', message: 'Réunion administration', pour: 'Administration', date: today }).ok);
   assert.ok(call(gas, { action: 'saveAvis', code: 'admin999', message: 'Ancien', pour: 'Tous', date: '2026-01-01', jusqua: '2026-01-02' }).ok);
   assert.deepStrictEqual(call(gas, { action: 'login', code: 'moncode-77' }).avis.map(a => a.message), ['Conseil de classe lundi 14h']);
   assert.deepStrictEqual(call(gas, { action: 'login', code: 'surv222' }).avis.map(a => a.message), ['Réunion administration']);
-  const all = call(gas, { action: 'avis', code: 'nadir111' }).avis;
+  const all = call(gas, { action: 'avis', code: 'cens111' }).avis;
   assert.strictEqual(all.length, 3);
-  assert.ok(call(gas, { action: 'deleteAvis', code: 'nadir111', id: all[0].id }).ok);
-  assert.strictEqual(call(gas, { action: 'avis', code: 'nadir111' }).avis.length, 2);
+  assert.ok(call(gas, { action: 'deleteAvis', code: 'cens111', id: all[0].id }).ok);
+  assert.strictEqual(call(gas, { action: 'avis', code: 'cens111' }).avis.length, 2);
 });
 
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {

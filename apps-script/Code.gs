@@ -37,10 +37,10 @@ var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code 
 var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le'];
 var HEAD_AVIS = ['ID', 'Date', 'Pour', 'Message', 'Par', 'Jusqu\'au'];
 
-// Rôles : prof, directeur (ancien « admin »), nadir (directeur des études), surveillant (surveillant général)
-var ROLES = ['prof', 'directeur', 'nadir', 'surveillant'];
-var STAFF = ['directeur', 'nadir', 'surveillant'];
-var GESTION_PROFS = ['directeur', 'nadir'];       // professeurs, horaire, calendrier, cahier de textes, avis
+// Rôles : prof, directeur (ancien « admin »), censeur (الناظر), surveillant (surveillant général)
+var ROLES = ['prof', 'directeur', 'censeur', 'surveillant'];
+var STAFF = ['directeur', 'censeur', 'surveillant'];
+var GESTION_PROFS = ['directeur', 'censeur'];       // professeurs, horaire, calendrier, cahier de textes, avis
 var GESTION_ELEVES = ['directeur', 'surveillant']; // justifications, convocations, retards à l'entrée, rapports
 
 var TYPES_COMPORT = ['Bavardage', 'Téléphone', 'Insolence', 'Refus de travailler', 'Triche', 'Violence',
@@ -421,7 +421,7 @@ function normRole_(v) {
   var r = String(v == null ? '' : v).trim().toLowerCase()
     .replace(/[éèê]/g, 'e').replace(/\s+/g, ' ');
   if (r === 'admin' || r === 'direction' || r === 'directeur' || r === 'directrice') return 'directeur';
-  if (r === 'nadir' || r === 'nadira' || r.indexOf('etudes') >= 0) return 'nadir';
+  if (r === 'censeur' || r === 'censeure' || r.indexOf('nad') === 0 || r.indexOf('etudes') >= 0) return 'censeur';
   if (r.indexOf('surveill') === 0) return 'surveillant';
   return 'prof';
 }
@@ -432,7 +432,7 @@ function requireRole_(prof, roles) {
   if (roles.indexOf(prof.role) < 0) throw new Error('Réservé à la direction (accès non autorisé pour votre rôle).');
 }
 
-/** Tout le personnel de direction (directeur, nadir, surveillant général). */
+/** Tout le personnel de direction (directeur, censeur, surveillant général). */
 function requireAdmin_(prof) { requireRole_(prof, STAFF); }
 
 /** Liste des professeurs pour la direction (les codes ne sont jamais renvoyés). */
@@ -1361,7 +1361,7 @@ function cahierOf_(date, seance, classe) {
   return e ? e.contenu : '';
 }
 
-/** Nadir / directeur : cahier de textes d'une période et taux de remplissage par professeur. */
+/** Censeur / directeur : cahier de textes d'une période et taux de remplissage par professeur. */
 function cahier_(prof, req) {
   requireRole_(prof, GESTION_PROFS);
   var from = checkDate_(req.from), to = checkDate_(req.to);
