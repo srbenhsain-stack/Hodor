@@ -2999,7 +2999,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, version: VERSION };
+  self.Hodor = { billetHtml: billetHtml, computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
