@@ -161,6 +161,10 @@ function xlsxFile(name, sheets) {
   await page.waitForSelector('#screenAppel:not(.hidden)');
   await page.click('.tab[data-tab="Notes"]');
   await page.waitForSelector('#nOut input[data-cc]');
+  // la classe TCS-1 vient de l'horaire importé : elle apparaît chez Mme Essai
+  assert.deepStrictEqual(await page.$$eval('#nClasse option', o => o.map(x => x.value).sort()), ['2BACL-3', 'TCS-1', 'TCS-2']);
+  await page.selectOption('#nClasse', '2BACL-3');
+  await page.waitForFunction(() => document.querySelectorAll('#nOut input[data-cc]').length === 36);
   assert.match(await page.textContent('#nInfo'), /Arabe.*pas encore remises/);
   const inputs = await page.$$('#nOut input[data-cc]');
   const vals = ['12,5', '14', '8', '', '17.25', '21'];
