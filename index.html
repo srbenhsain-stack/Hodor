@@ -273,15 +273,18 @@
       <div id="dirEntree" class="dir-pane hidden">
         <div class="card">
           <h3>🚪 Retard à l'entrée</h3>
-          <p class="muted small">Tapez le nom (ou la classe) de l'élève, puis touchez-le. Le professeur le verra déjà marqué « Retard » dans son appel.</p>
+          <p class="muted small">Choisissez la date, la classe et l'heure d'arrivée, puis touchez l'élève.
+            Le professeur reçoit le billet digital et voit l'élève déjà marqué « Retard » dans son appel.</p>
           <div class="selectors">
-            <label class="field field-wide"><span>Élève</span><input id="entSearch" type="search" placeholder="Nom de l'élève…" autocomplete="off"></label>
-            <label class="field"><span>Heure</span><input id="entHeure" type="time"></label>
+            <label class="field"><span>Date</span><input id="entDate" type="date"></label>
+            <label class="field"><span>Heure d'arrivée</span><input id="entHeure" type="time"></label>
+            <label class="field"><span>Classe</span><select id="entClasse"></select></label>
             <label class="field"><span>Motif</span><select id="entMotif"></select></label>
+            <label class="field field-wide"><span>Élève</span><input id="entSearch" type="search" placeholder="Nom de l'élève (ou choisissez une classe)…" autocomplete="off"></label>
           </div>
           <div id="entResults" class="ent-results"></div>
         </div>
-        <h3>Retards d'aujourd'hui</h3>
+        <h3 id="entListTitle">Retards d'aujourd'hui</h3>
         <div id="entList"></div>
       </div>
 

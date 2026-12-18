@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.14.0';
+  var VERSION = '1.15.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1536,6 +1536,9 @@
 
   function openEntree() {
     $('entHeure').value = hhmm();
+    if (!$('entDate').value) $('entDate').value = today();
+    $('entDate').max = today();
+    classOptions($('entClasse'), true);
     var cur = $('entMotif').value;
     $('entMotif').innerHTML = '<option value="">—</option>' + motifList().map(function (m) {
       return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
@@ -1546,13 +1549,15 @@
   }
 
   function renderEntResults() {
-    var q = norm($('entSearch').value.trim());
+    var q = norm($('entSearch').value.trim()), cl = $('entClasse').value;
     var box = $('entResults');
-    if (q.length < 2) { box.innerHTML = ''; return; }
-    var out = [];
+    if (q.length < 2 && !cl) { box.innerHTML = ''; return; }
+    var out = [], max = cl ? 80 : 12;
     ((state.profile && state.profile.classes) || []).forEach(function (c) {
+      if (cl && c.name !== cl) return;
       c.students.forEach(function (st) {
-        if (out.length < 12 && (norm(st.name).indexOf(q) >= 0 || norm(c.name) === q)) out.push({ classe: c.name, st: st });
+        var hit = q.length < 2 || norm(st.name).indexOf(q) >= 0 || norm(c.name) === q;
+        if (out.length < max && hit) out.push({ classe: c.name, st: st });
       });
     });
     box.innerHTML = out.length ? out.map(function (o) {
@@ -1562,18 +1567,24 @@
   }
 
   function onEntreeAdd(classe, n) {
-    api('retardEntree', { classe: classe, n: Number(n), heure: $('entHeure').value || hhmm(), motif: $('entMotif').value })
+    var date = $('entDate').value || today();
+    if (date > today()) { toast('Date dans le futur.', 'err'); return; }
+    api('retardEntree', { classe: classe, n: Number(n), date: date, heure: $('entHeure').value || hhmm(), motif: $('entMotif').value })
       .then(function (res) {
         toast('Retard enregistré ✓ ' + res.entree.name + ' · 📲 billet envoyé au prof', 'ok', 3500);
         $('entSearch').value = '';
         renderEntResults();
-        state.entrees = [res.entree].concat(state.entrees || []);
-        renderEntrees();
+        if (res.entree.date === ($('entDate').value || today())) {
+          state.entrees = [res.entree].concat(state.entrees || []);
+          renderEntrees();
+        }
       }).catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
   }
 
   function loadEntrees() {
-    api('entrees', { date: today() }).then(function (res) {
+    var d = $('entDate').value || today();
+    $('entListTitle').textContent = d === today() ? 'Retards d\'aujourd\'hui' : 'Retards du ' + (jourOf(d) ? jourOf(d) + ' ' : '') + fmtDate(d);
+    api('entrees', { date: d }).then(function (res) {
       state.entrees = res.entrees;
       renderEntrees();
     }).catch(function (err) { dirError($('entList'), err); });
@@ -1586,7 +1597,7 @@
         '<span class="muted small">' + esc(e.classe) + ' · N° ' + e.n + (e.motif ? ' · ' + esc(e.motif) : '') + '</span></div>' +
         '<button type="button" class="btn-outline btn-small-x" data-entbillet="' + esc(e.id) + '">🖨 Billet</button>' +
         '<button type="button" class="btn-link" data-entdel="' + esc(e.id) + '" aria-label="Supprimer">✕</button></div>';
-    }).join('') : '<p class="muted">Aucun retard enregistré aujourd\'hui.</p>';
+    }).join('') : '<p class="muted">Aucun retard enregistré ce jour.</p>';
   }
 
   function onEntreeListClick(ev) {
@@ -1865,6 +1876,8 @@
       if (b) { cah.filter = b.getAttribute('data-f'); renderCahier(); }
     });
     $('entSearch').addEventListener('input', renderEntResults);
+    $('entClasse').addEventListener('change', renderEntResults);
+    $('entDate').addEventListener('change', loadEntrees);
     $('entResults').addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-ent]');
       if (b) { var p = b.getAttribute('data-ent').split('|'); onEntreeAdd(p[0], p[1]); }

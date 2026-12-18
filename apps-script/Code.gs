@@ -1651,6 +1651,7 @@ function retardEntree_(prof, req) {
   var classe = checkClasse_(prof, req.classe);
   var st = studentOf_(classe, req.n);
   var date = checkDate_(req.date || today_());
+  if (date > today_()) throw new Error('Date dans le futur.');
   var heure = req.heure ? checkHeure_(req.heure) : Utilities.formatDate(new Date(), TZ, 'HH:mm');
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);

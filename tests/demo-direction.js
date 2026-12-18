@@ -221,6 +221,12 @@ const APPELS = [
   await shot('14-surv-jour');
   await page.click('.seg-btn[data-dir="Entree"]');
   await page.waitForSelector('#entList .ent-item');
+  await page.selectOption('#entClasse', '2BACL-1');
+  await page.fill('#entHeure', '08:20');
+  await page.waitForFunction(() => document.querySelectorAll('#entResults .ent-res').length > 5);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('15b-surv-entree-classe');
+  await page.selectOption('#entClasse', '');
   await page.fill('#entSearch', 'Kettani');
   await page.waitForSelector('#entResults .ent-res');
   await shot('15-surv-entree', true);
