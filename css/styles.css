@@ -720,3 +720,21 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .nav-arrow.off { opacity: 0; pointer-events: none; }
 .nav-arrow { transition: opacity .2s ease; }
 .dir-nav { background: transparent; border-radius: 0; }
+.nt-imp { margin-top: 10px; }
+
+/* ---------- Relevé de notes à signer (impression A4 paysage) ---------- */
+@page releve { size: A4 landscape; margin: 10mm; }
+.rel { page: releve; font: 9.5pt/1.3 Arial, sans-serif; color: #000; }
+.rel-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: .5mm solid #000; padding-bottom: 2mm; margin-bottom: 3mm; }
+.rel-t { text-align: right; font-size: 14pt; font-weight: 700; }
+.rel-t span { font-size: 10pt; font-weight: 400; }
+.rel-tab, .rel-sig { width: 100%; border-collapse: collapse; }
+.rel-tab th, .rel-tab td, .rel-sig th, .rel-sig td { border: .2mm solid #000; padding: 1mm 1.5mm; text-align: center; }
+.rel-tab th { background: #e8eef5; font-size: 8.5pt; }
+.rel-tab .l { text-align: left; }
+.rel-tab tr { break-inside: avoid; }
+.rel-sig { margin-top: 5mm; break-inside: avoid; }
+.rel-sig th { background: #e8eef5; }
+.rel-sig td { text-align: left; height: 11mm; }
+.rel-sig td.sig { width: 55mm; }
+.rel-foot { margin-top: 5mm; font-size: 9pt; }

@@ -541,8 +541,11 @@
       <div id="nOut"></div>
       <div class="export-row">
         <button id="nSave" type="button" class="btn-primary">Enregistrer et remettre</button>
-        <button id="nXlsx" type="button" class="btn-outline">Excel</button>
+        <button id="nXlsx" type="button" class="btn-outline">Exporter Excel</button>
       </div>
+      <button id="nImport" type="button" class="btn-outline btn-block nt-imp">📥 Importer mes notes (Excel)</button>
+      <input id="nFile" type="file" accept=".xlsx,.csv,.txt" hidden>
+      <p class="muted small">Fichier avec les colonnes N° (ou Code Massar), CC1 et CC2. Les notes s'affichent dans le tableau : vérifiez, puis « Enregistrer et remettre ».</p>
     </section>
 
     <section id="screenCompte" class="screen hidden">

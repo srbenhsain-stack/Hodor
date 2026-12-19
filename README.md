@@ -301,3 +301,11 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
   (nueva hoja `Avis lus`).
 - Ficha de profesor: si aún no hay clases, un aviso explica que hay que importar las listas; se puede guardar el profesor sin clases
   (las recibe al importar el horario).
+
+## Notas CC: relevé para firmar e importar Excel (v1.20)
+
+- Tuile **Notes CC** → clase → **🖨 Imprimer pour signature**: relevé A4 apaisado con las notas de la clase y,
+  por materia, el profesor, la fecha de entrega en Hodor y una **casilla de firma**; abajo, visa de la surveillance y del director.
+  El Excel de la clase lleva también las filas Professeur / Remis le / Signature.
+- Profesor, pestaña **Notes** → **📥 Importer mes notes (Excel)**: archivo con N° (o Code Massar), CC1 y CC2;
+  las notas se colocan en la tabla, se revisan y se pulsa «Enregistrer et remettre».

@@ -174,7 +174,13 @@ function xlsxFile(name, sheets) {
   assert.ok(await page.$('#nOut input.bad'));
   assert.ok(!gas.ss.getSheetByName('Notes') || gas.ss.getSheetByName('Notes').data.length <= 1);
   await inputs[5].fill('16');
-  for (let i = 6; i < inputs.length; i++) await inputs[i].fill(String(10 + (i % 7)));
+  // les élèves 4 à 18 : importés depuis un fichier Excel du professeur (repérés par le Code Massar)
+  const studs = gas.ss.getSheetByName('Élèves').data.filter(r => r[0] === '2BACL-3');
+  const nf = [['Code Massar', 'Nom', 'CC1', 'CC2'].map(v => ({ v, s: 2 }))];
+  studs.filter(r => Number(r[1]) >= 4).forEach(r => nf.push([String(r[3]), String(r[2]), 10 + (Number(r[1]) * 2 % 7), (10 + (Number(r[1]) * 2 + 1) % 7) + 0.5]));
+  await page.setInputFiles('#nFile', xlsxFile('notes-prof.xlsx', [{ name: 'Notes', rows: nf }]));
+  await page.waitForFunction(() => document.querySelector('#nOut input[data-n="18"][data-cc="cc2"]').value !== '');
+  assert.strictEqual(await page.inputValue('#nOut input[data-n="4"][data-cc="cc2"]'), String((10 + 9 % 7) + 0.5).replace('.', ','));
   await shot('4-prof-notes');
   await page.click('#nSave');
   await page.waitForFunction(() => /remises le/.test(document.getElementById('nInfo').textContent));
@@ -182,7 +188,8 @@ function xlsxFile(name, sheets) {
   assert.strictEqual(notes.length, 18);
   assert.deepStrictEqual(notes[0].slice(1, 10).map(String).filter((x, i) => [0, 1, 2, 5, 7, 8].indexOf(i) >= 0),
     ['S1', '2BACL-3', '1', 'Arabe', '12.5', '14']);
-  ok('professeur : notes CC1/CC2 contrôlées (0–20) puis remises (18 élèves)');
+  assert.strictEqual(String(notes.filter(r => String(r[3]) === '4')[0][9]), '12.5');
+  ok('professeur : notes CC1/CC2 contrôlées (0–20), importées d\'Excel par Code Massar, puis remises (18 élèves)');
 
   // 7. surveillant : suivi des remises, grille de la classe, Excel
   await login('surv1');
@@ -199,6 +206,17 @@ function xlsxFile(name, sheets) {
   await shot('5-suivi-notes', true);
   const [d2] = await Promise.all([page.waitForEvent('download'), page.click('#ntXlsxBtn')]);
   assert.match(d2.suggestedFilename(), /^Notes_S1_/);
+  await page.evaluate(() => { window.print = () => { window.__printed = true; }; });
+  await page.click('#ntClassPrint');
+  await page.waitForFunction(() => window.__printed);
+  const rel = await page.textContent('#printArea');
+  assert.match(rel, /Signature du professeur/);
+  assert.match(rel, /Arabe\s*Mme Essai\s*\d{2}\/\d{2}\/\d{4}/);
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: 1123, height: 794 });
+  await page.screenshot({ path: path.join(SHOTS, 'imp-6-releve-signature.png') });
+  await page.emulateMedia({ media: 'screen' });
+  await page.setViewportSize({ width: 412, height: 846 });
   const [d3] = await Promise.all([page.waitForEvent('download'), page.click('#ntClassXlsx')]);
   assert.match(d3.suggestedFilename(), /Notes_2BACL-3_S1/);
   ok('surveillant : état des remises par classe, grille, Excel');

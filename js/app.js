@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.19.1';
+  var VERSION = '1.20.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -864,7 +864,8 @@
       var mats = notesMatieres(res.notes, classe);
       var by = notesIndex(res.notes);
       box.innerHTML = '<h3>' + esc(classe) + ' · ' + (res.semestre === 'S1' ? 'Semestre 1' : 'Semestre 2') + '</h3>' +
-        '<button id="ntClassXlsx" type="button" class="btn-outline btn-fill">Excel de la classe ' + esc(classe) + '</button>' +
+        '<div class="export-row"><button id="ntClassXlsx" type="button" class="btn-outline">Excel · ' + esc(classe) + '</button>' +
+        '<button id="ntClassPrint" type="button" class="btn-primary">🖨 Imprimer pour signature</button></div>' +
         (mats.length ? '<div class="nt-grid table-wrap"><table class="table"><tr><th class="l" rowspan="2">N°</th><th class="l" rowspan="2">Élève</th>' +
           mats.map(function (m) { return '<th colspan="2">' + esc(m) + '</th>'; }).join('') + '</tr><tr>' +
           mats.map(function () { return '<th>CC1</th><th>CC2</th>'; }).join('') + '</tr>' +
@@ -892,6 +893,93 @@
     return by;
   }
 
+  function fmtStamp(t) { return /^\d{4}-\d{2}-\d{2}/.test(t || '') ? fmtDate(t.slice(0, 10)) + ' ' + t.slice(11, 16) : (t || ''); }
+
+  /** Par matière : professeur et date de remise (d'après les notes enregistrées). */
+  function notesRemise(notes) {
+    var r = {};
+    notes.forEach(function (x) {
+      var m = r[x.matiere] = r[x.matiere] || { prof: x.prof, savedAt: '' };
+      if (x.savedAt > m.savedAt) { m.savedAt = x.savedAt; m.prof = x.prof; }
+    });
+    return r;
+  }
+
+  /** Relevé imprimable (A4 paysage) : notes de la classe et, par matière, professeur, date de remise et case de signature. */
+  function printNotes() {
+    var res = state.ntClasse;
+    if (!res) return;
+    var mats = notesMatieres(res.notes, res.classe), by = notesIndex(res.notes), rem = notesRemise(res.notes);
+    var sem = res.semestre === 'S1' ? 'Semestre 1' : 'Semestre 2';
+    var html = '<div class="rel"><div class="rel-head"><div><b>' + esc(CFG.SCHOOL_FR || 'Lycée Al Baroudi') + '</b><br>Relevé des notes des contrôles continus</div>' +
+      '<div class="rel-t">Classe ' + esc(res.classe) + '<br><span>' + sem + ' · ' + esc(res.annee) + '</span></div></div>' +
+      '<table class="rel-tab"><thead><tr><th rowspan="2">N°</th><th rowspan="2" class="l">Nom et prénom</th><th rowspan="2">Code Massar</th>' +
+      mats.map(function (m) { return '<th colspan="2">' + esc(m) + '</th>'; }).join('') + '</tr><tr>' +
+      mats.map(function () { return '<th>CC1</th><th>CC2</th>'; }).join('') + '</tr></thead><tbody>' +
+      res.students.map(function (st) {
+        return '<tr><td>' + st.n + '</td><td class="l">' + esc(st.name) + '</td><td>' + esc(st.massar || '') + '</td>' + mats.map(function (m) {
+          var x = by[m + '|' + st.n] || {};
+          return '<td>' + esc(x.cc1 || '') + '</td><td>' + esc(x.cc2 || '') + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table>' +
+      '<table class="rel-sig"><tr><th>Matière</th><th>Professeur</th><th>Remis dans Hodor le</th><th>Signature du professeur</th></tr>' +
+      mats.map(function (m) {
+        var r = rem[m] || {};
+        return '<tr><td>' + esc(m) + '</td><td>' + esc(r.prof || '') + '</td><td>' + esc(r.savedAt ? fmtStamp(r.savedAt) : 'non remis') + '</td><td class="sig"></td></tr>';
+      }).join('') + '</table>' +
+      '<p class="rel-foot">Visa de la surveillance générale : ____________________ &nbsp;&nbsp; Le directeur : ____________________ &nbsp;&nbsp; Imprimé le ' + esc(fmtDate(today())) + '</p></div>';
+    $('printArea').innerHTML = html;
+    setTimeout(function () { window.print(); }, 50);
+  }
+
+  /* ---------- Professeur : importer ses notes depuis un fichier Excel ---------- */
+
+  function ccKey(h) {
+    h = normHead(h).replace(/[\s°º.]/g, '');
+    if (/^(cc1|controle1|controlecontinu1|devoir1|ds1|فرض1|الفرض1|المراقبة1|ف1)$/.test(h)) return 'cc1';
+    if (/^(cc2|controle2|controlecontinu2|devoir2|ds2|فرض2|الفرض2|المراقبة2|ف2)$/.test(h)) return 'cc2';
+    return '';
+  }
+
+  function onNotesImport() {
+    var input = $('nFile'), f = input.files && input.files[0];
+    if (!f || !state.notes) return;
+    readTableFile(f).then(function (sheets) {
+      var students = state.notes.students, byN = {}, byM = {}, done = 0, unknown = 0;
+      students.forEach(function (st) { byN[st.n] = st; if (st.massar) byM[String(st.massar).toUpperCase()] = st; });
+      var found = false;
+      sheets.forEach(function (sh) {
+        var rows = sh.rows, head = -1, col = { n: -1, massar: -1, cc1: -1, cc2: -1 };
+        for (var r = 0; r < Math.min(25, rows.length) && head < 0; r++) {
+          var cells = rows[r] || [];
+          var keys = cells.map(function (c) { return ccKey(c) || elHeadKey(c); });
+          if (keys.indexOf('cc1') >= 0 || keys.indexOf('cc2') >= 0) {
+            head = r;
+            keys.forEach(function (k, i) { if (k in col && col[k] < 0) col[k] = i; });
+          }
+        }
+        if (head < 0 || (col.n < 0 && col.massar < 0)) return;
+        found = true;
+        rows.slice(head + 1).forEach(function (x) {
+          var m = col.massar >= 0 ? String(x[col.massar] || '').trim().toUpperCase() : '';
+          var st = (m && byM[m]) || (col.n >= 0 ? byN[Number(String(x[col.n] || '').replace(/[^\d]/g, ''))] : null);
+          if (!st) { if (m || (col.n >= 0 && x[col.n])) unknown++; return; }
+          ['cc1', 'cc2'].forEach(function (k) {
+            if (col[k] < 0) return;
+            var v = String(x[col[k]] == null ? '' : x[col[k]]).trim();
+            if (v === '') return;
+            var inp = document.querySelector('#nOut input[data-n="' + st.n + '"][data-cc="' + k + '"]');
+            if (inp) { inp.value = v.replace('.', ','); inp.classList.toggle('bad', !noteOk(v)); done++; }
+          });
+        });
+      });
+      input.value = '';
+      if (!found) { toast('Colonnes non trouvées : il faut N° (ou Code Massar) et CC1 / CC2.', 'err', 5000); return; }
+      state.notesDirty = true;
+      toast(done + ' note(s) importée(s)' + (unknown ? ', ' + unknown + ' élève(s) inconnu(s)' : '') + '. Vérifiez puis « Enregistrer et remettre ».', 'ok', 5000);
+    }).catch(function (err) { input.value = ''; toast(err.message, 'err', 5000); });
+  }
+
   /** Feuille Excel d'une classe : N°, élève, Massar, puis CC1 / CC2 par matière. */
   function notesSheet(classe, students, notes, mats, semestre, annee) {
     var H = function (v) { return { v: v, s: 2 }; }, by = notesIndex(notes);
@@ -911,6 +999,15 @@
         row.push({ v: numOr(x.cc1), s: 6 }, { v: numOr(x.cc2), s: 6 });
       });
       rows.push(row);
+    });
+    var rem = notesRemise(notes), base = rows.length + 2;
+    rows.push([], [H('Professeur'), H(''), H('')].concat(mats.reduce(function (a, m) { return a.concat([{ v: (rem[m] || {}).prof || '', s: 3 }, { v: '', s: 3 }]); }, [])),
+      [H('Remis le'), H(''), H('')].concat(mats.reduce(function (a, m) { return a.concat([{ v: (rem[m] || {}).savedAt ? fmtStamp(rem[m].savedAt) : 'non remis', s: 6 }, { v: '', s: 6 }]); }, [])),
+      [H('Signature'), H(''), H('')].concat(mats.reduce(function (a) { return a.concat([{ v: '', s: 3 }, { v: '', s: 3 }]); }, [])));
+    [0, 1, 2].forEach(function (k) {
+      var r = base + k;
+      merges.push('A' + r + ':C' + r);
+      mats.forEach(function (m, i) { var c = 3 + i * 2; merges.push(HodorXLSX.colName(c) + r + ':' + HodorXLSX.colName(c + 1) + r); });
     });
     return { name: classe.slice(0, 31), rows: rows, merges: merges, freeze: { row: 5, col: 2 },
              widths: [6, 30, 14].concat(mats.map(function () { return 7; }).reduce(function (a, x) { return a.concat([x, x]); }, [])) };
@@ -983,7 +1080,12 @@
     $('ntSem').addEventListener('change', loadNotesSuivi);
     $('ntClasse').addEventListener('change', loadNotesSuivi);
     $('ntOut').addEventListener('click', onNtClick);
-    $('ntDetail').addEventListener('click', function (ev) { if (ev.target.id === 'ntClassXlsx') onNtClassExcel(); });
+    $('ntDetail').addEventListener('click', function (ev) {
+      if (ev.target.id === 'ntClassXlsx') onNtClassExcel();
+      if (ev.target.id === 'ntClassPrint') printNotes();
+    });
+    $('nImport').addEventListener('click', function () { $('nFile').click(); });
+    $('nFile').addEventListener('change', onNotesImport);
     $('ntXlsxBtn').addEventListener('click', onNtExcel);
   }
 
