@@ -335,7 +335,7 @@ test('absence d\'un professeur : signalée au tableau du jour, pas « non fait �
   // tableau du jour : créneau Jeudi 14h de M. Test
   const d = call(gas, { action: 'dashboard', code: 'admin999', date: '2026-12-17' });
   const slot = d.slots.find(s => s.classe === '2BACL-1' && s.seance === '14:00-15:00');
-  if (casa >= '2026-12-16' && casa <= '2026-12-20') assert.strictEqual(slot.conge.motif, 'Maladie');
+  if (add(-1) <= '2026-12-17' && '2026-12-17' <= add(3)) assert.strictEqual(slot.conge.motif, 'Maladie');
   const cal = call(gas, { action: 'calendrier', code: 'admin999' });
   assert.strictEqual(cal.conges.length, 1);
   const c = cal.conges[0];
