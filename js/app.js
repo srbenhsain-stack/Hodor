@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.20.0';
+  var VERSION = '1.21.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -187,6 +187,7 @@
     state.profile = null;
     state.profsData = null;
     state.edtData = null;
+    state.mjDone = null;
     state.marks = {};
     state.dirty = false;
     $('tabbar').classList.add('hidden');
@@ -1094,18 +1095,20 @@
   /* ================================================================ */
 
   function showScreen(name) {
-    if ((name === 'Appel' || name === 'Notes') && isStaff()) name = 'Direction';
-    ['Login', 'Code', 'Appel', 'Suivi', 'Rapports', 'Notes', 'Direction', 'Compte'].forEach(function (s) {
+    if ((name === 'Appel' || name === 'Notes' || name === 'Jour') && isStaff()) name = 'Direction';
+    ['Login', 'Code', 'Jour', 'Appel', 'Suivi', 'Rapports', 'Notes', 'Direction', 'Compte'].forEach(function (s) {
       $('screen' + s).classList.toggle('hidden', s !== name);
     });
     document.querySelectorAll('.tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-tab') === name);
     });
+    if (name === 'Jour' && state.tab !== 'Jour') { state.avisOpen = false; state.mjAt = 0; }
     if (name !== 'Login' && name !== 'Code') state.tab = name;
     if (name === 'Login' || name === 'Code') $('avisBox').classList.add('hidden'); else renderAvis();
     if (name === 'Direction' && isStaff()) setDirPane(state.dirPane && canPane(state.dirPane) ? state.dirPane : 'Jour');
     if (name === 'Rapports') openRapports();
     if (name === 'Notes') openNotes();
+    if (name === 'Jour') renderJour();
     window.scrollTo(0, 0);
   }
 
@@ -1124,7 +1127,140 @@
     renderCompte();
     // l'appel est fait par les professeurs ; le personnel suit les appels dans « Aujourd'hui »
     if (isStaff()) showScreen('Direction');
-    else { showScreen('Appel'); loadSession(); }
+    else { showScreen('Jour'); loadSession(); }
+  }
+
+  /* ================================================================ */
+  /* Ma journée (accueil du professeur)                               */
+  /* ================================================================ */
+
+  var JOURS_LONG = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  var MOIS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+  function longDate(d) {
+    var p = d.split('-'), dt = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+    return JOURS_LONG[dt.getUTCDay()] + ' ' + (+p[2]) + ' ' + MOIS_LONG[+p[1] - 1] + ' ' + p[0];
+  }
+
+  /** Cours du professeur aujourd'hui, avec l'état de l'appel (fait, en attente, à faire, à venir). */
+  function mySlotsToday(pending) {
+    var t = today(), jour = jourOf(t), m = nowMinutes(), sent = sentCache();
+    if (!jour || vacanceOf(t)) return [];
+    var seen = {};
+    return ((state.profile && state.profile.edt) || []).filter(function (e) {
+      var k = e.seance + '|' + e.classe;
+      if (e.jour !== jour || !hasClass(e.classe) || seen[k]) return false;
+      return (seen[k] = true);
+    }).sort(function (a, b) { return a.seance < b.seance ? -1 : 1; }).map(function (e) {
+      var key = t + '|' + e.seance + '|' + e.classe, p = e.seance.split('-');
+      var start = toMin(p[0]), end = toMin(p[1]), st;
+      if (pending[key]) st = 'pending';
+      else if (sent[key] || (state.mjDone && state.mjDone[key])) st = 'done';
+      else if (m >= end) st = 'late';
+      else if (m >= start) st = 'now';
+      else st = 'next';
+      return { seance: e.seance, classe: e.classe, salle: e.salle || '', start: start, end: end, st: st, n: currentStudentsOf(e.classe).length };
+    });
+  }
+
+  function currentStudentsOf(classe) {
+    var c = ((state.profile && state.profile.classes) || []).filter(function (x) { return x.name === classe; })[0];
+    return c ? c.students : [];
+  }
+
+  function salleLabel(x) { return /^\d/.test(x) ? 'Salle ' + x : x; }
+
+  var MJ_LABEL = { done: '✓ Appel fait', pending: '⏳ En attente d\'envoi', late: '⚠ Appel à faire', now: '● Maintenant', next: 'À venir' };
+
+  function renderJour() {
+    if (!state.profile || isStaff()) return;
+    var t = today(), name = state.profile.name || '';
+    $('mjHello').textContent = 'Bonjour ' + name;
+    $('mjDate').textContent = longDate(t);
+    $('mjMat').textContent = state.profile.matiere || '';
+    $('mjMat').classList.toggle('hidden', !state.profile.matiere);
+    var draw = function () {
+      return Q.all().catch(function () { return []; }).then(function (items) {
+        var pending = {};
+        items.forEach(function (i) { pending[i.date + '|' + i.seance + '|' + i.classe] = true; });
+        drawJour(mySlotsToday(pending));
+      });
+    };
+    draw();
+    // appels déjà enregistrés aujourd'hui (même depuis un autre téléphone)
+    if (navigator.onLine && (state.profile.edt || []).length && !(state.mjAt > Date.now() - 180000)) {
+      state.mjAt = Date.now();
+      api('report', { from: t, to: t }).then(function (res) {
+        var done = {};
+        (res.rows || []).forEach(function (r) { done[r.date + '|' + r.seance + '|' + r.classe] = true; });
+        state.mjDone = done;
+        if (state.tab === 'Jour') draw();
+      }).catch(function () {});
+    }
+  }
+
+  function drawJour(slots) {
+    var t = today(), m = nowMinutes(), vac = vacanceOf(t), box = $('mjNow');
+    // cours principal : celui en cours (ou dans les 20 min qui suivent sa fin), sinon le prochain
+    var open = function (s) { return s.st !== 'done' && s.st !== 'pending'; };
+    var cur = slots.filter(function (s) { return m >= s.start && m < s.end && open(s); })[0] ||
+      slots.filter(function (s) { return m >= s.end && m < s.end + 20 && open(s); })[0] ||
+      slots.filter(function (s) { return s.start > m; })[0] || null;
+    var late = slots.filter(function (s) { return s.st === 'late' && s !== cur; });
+    var html;
+    if (cur) {
+      var isNow = m >= cur.start;
+      html = '<div class="mj-now' + (isNow ? '' : ' next') + '"><small>' + (isNow ? 'MAINTENANT' : 'PROCHAIN COURS · ' + cur.seance.split('-')[0]) + '</small>' +
+        '<h2>' + esc(cur.classe) + '</h2><p>' + esc(cur.seance.replace('-', ' – ')) + (cur.salle ? ' · ' + esc(salleLabel(cur.salle)) : '') +
+        ' · ' + cur.n + ' élèves</p>' +
+        '<button type="button" class="mj-go" data-mj="' + esc(cur.seance + '|' + cur.classe) + '">Faire l\'appel</button></div>';
+    } else if (slots.length) {
+      var left = slots.filter(function (s) { return s.st === 'late'; }).length;
+      html = '<div class="mj-now ' + (left ? 'warn' : 'over') + '"><small>AUJOURD\'HUI</small><h2>' +
+        (left ? left + ' appel' + (left > 1 ? 's' : '') + ' à faire' : 'Journée terminée ✓') + '</h2><p>' +
+        (left ? 'Touchez un cours ci-dessous pour faire l\'appel.' : 'Tous vos appels sont faits. Merci !') + '</p></div>';
+    } else {
+      html = '<div class="mj-now over"><small>AUJOURD\'HUI</small><h2>' + (vac ? '🏖 ' + esc(vac) : jourOf(t) ? 'Pas de cours prévu' : 'Dimanche') +
+        '</h2><p>' + ((state.profile.edt || []).length ? 'Aucun cours dans votre emploi du temps aujourd\'hui.' :
+          'Votre emploi du temps n\'est pas encore importé : choisissez la classe vous-même.') + '</p>' +
+        '<button type="button" class="mj-go" data-mj="other">Faire un appel</button></div>';
+    }
+    if (late.length && cur) {
+      html += '<div class="notice mj-late">⚠ ' + late.length + ' appel' + (late.length > 1 ? 's' : '') + ' de ce jour pas encore fait' +
+        (late.length > 1 ? 's' : '') + ' : ' + late.map(function (s) { return esc(s.classe) + ' (' + s.seance.split('-')[0] + ')'; }).join(', ') + '</div>';
+    }
+    box.innerHTML = html;
+    var done = slots.filter(function (s) { return s.st === 'done' || s.st === 'pending'; }).length;
+    $('mjCount').textContent = slots.length ? '· ' + done + '/' + slots.length + ' appels' : '';
+    $('mjList').innerHTML = slots.length ? slots.map(function (s) {
+      return '<li class="mj-item ' + s.st + (s === cur ? ' cur' : '') + '" data-mj="' + esc(s.seance + '|' + s.classe) + '">' +
+        '<span class="mj-h">' + s.seance.split('-')[0] + '<small>' + s.seance.split('-')[1] + '</small></span>' +
+        '<span class="mj-c"><b>' + esc(s.classe) + '</b><small>' + (s.salle ? esc(salleLabel(s.salle)) + ' · ' : '') + '👥 ' + s.n + '</small></span>' +
+        '<span class="mj-st">' + MJ_LABEL[s.st] + '</span></li>';
+    }).join('') : '<li class="muted mj-empty">Aucun cours aujourd\'hui.</li>';
+  }
+
+  /** Ouvre l'appel d'un cours d'aujourd'hui (date, séance et classe déjà choisies). */
+  function openSlot(seance, classe) {
+    var k = currentKey();
+    if (state.dirty && !(k.date === today() && k.seance === seance && k.classe === classe) &&
+        !confirm('L\'appel en cours n\'a pas été envoyé. Changer quand même ?')) { showScreen('Appel'); return; }
+    $('selDate').value = today();
+    $('selSeance').value = seance;
+    if (hasClass(classe)) $('selClasse').value = classe;
+    applyEdt();
+    if (hasClass(classe)) $('selClasse').value = classe;
+    showScreen('Appel');
+    if (!(state.dirty && k.date === today() && k.seance === seance && k.classe === classe)) loadSession();
+  }
+
+  function onJourClick(ev) {
+    var el = ev.target.closest && ev.target.closest('[data-mj]');
+    if (!el) return;
+    var v = el.getAttribute('data-mj');
+    if (v === 'other') { showScreen('Appel'); return; }
+    var i = v.indexOf('|');
+    openSlot(v.slice(0, i), v.slice(i + 1));
   }
 
   function hasClass(name) {
@@ -1969,6 +2105,14 @@
     var list = ((state.profile && state.profile.avis) || []).filter(function (a) { return seen.indexOf(a.id) < 0; });
     list.sort(function (a, b) { return (AVIS_RED.indexOf(b.type) >= 0) - (AVIS_RED.indexOf(a.type) >= 0); });
     var box = $('avisBox');
+    if (state.tab === 'Jour' && !state.avisOpen && list.length) {
+      var red = list.filter(function (a) { return AVIS_RED.indexOf(a.type) >= 0; }).length;
+      box.innerHTML = '<button type="button" class="notice avis av-more' + (red ? ' red' : '') + '">' +
+        '<span class="av-txt">' + (red ? '📌' : '📣') + ' <b>' + list.length + ' avis non lu' + (list.length > 1 ? 's' : '') + '</b>' +
+        (red ? ' · dont ' + red + ' officiel' + (red > 1 ? 's' : '') : '') + '</span><span class="av-go">Voir ›</span></button>';
+      box.classList.remove('hidden');
+      return;
+    }
     box.innerHTML = list.map(function (a) {
       var t = a.type || 'Avis', perso = String(a.pour || '').indexOf('Prof:') === 0;
       return '<div class="notice avis' + avisClass(t) + '"><div><span class="av-kind">' + (AVIS_ICON[t] || '📣') + ' ' +
@@ -3101,6 +3245,7 @@
     var staff = isStaff();
     $('tabDirection').classList.toggle('hidden', !staff);
     document.querySelector('.tab[data-tab="Appel"]').classList.toggle('hidden', staff);
+    $('tabJour').classList.toggle('hidden', staff);
     $('tabNotes').classList.toggle('hidden', staff);
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
     $('dirTitle').textContent = ROLE_TAB[role()] === 'Censeur' ? 'Censeur · الناظر' :
@@ -4204,6 +4349,14 @@
     document.querySelectorAll('.tab').forEach(function (t) {
       t.addEventListener('click', function () { showScreen(t.getAttribute('data-tab')); });
     });
+    $('mjNow').addEventListener('click', onJourClick);
+    $('mjList').addEventListener('click', onJourClick);
+    $('mjOther').addEventListener('click', function () { showScreen('Appel'); });
+    $('avisBox').addEventListener('click', function (ev) {
+      if (ev.target.closest && ev.target.closest('.av-more')) { state.avisOpen = true; renderAvis(); }
+    });
+    // l'accueil suit l'heure : rafraîchi chaque minute quand il est affiché
+    setInterval(function () { if (state.tab === 'Jour' && document.visibilityState === 'visible') renderJour(); }, 60000);
 
     window.addEventListener('online', function () { updateNet(); sync(false); });
     window.addEventListener('offline', updateNet);

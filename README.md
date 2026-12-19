@@ -178,9 +178,10 @@ tests/                         Pruebas con datos simulados (no se usan en produc
 Requieren Node.js 18+ y Playwright:
 
 ```bash
-node tests/backend.test.js   # 44 pruebas de Code.gs con una Google Sheet simulada
+node tests/backend.test.js   # 46 pruebas de Code.gs con una Google Sheet simulada
 node tests/e2e.test.js       # 20 etapas de extremo a extremo en un Galaxy S9+ emulado
 node tests/import-notes.test.js  # importar listas/horario, archivar, notas CC1/CC2
+node tests/journee.test.js   # accueil «Ma journée» del profesor (hora fijada)
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```
@@ -309,3 +310,13 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
   El Excel de la clase lleva también las filas Professeur / Remis le / Signature.
 - Profesor, pestaña **Notes** → **📥 Importer mes notes (Excel)**: archivo con N° (o Code Massar), CC1 y CC2;
   las notas se colocan en la tabla, se revisan y se pulsa «Enregistrer et remettre».
+
+## Accueil «Ma journée» del profesor (v1.21)
+
+- Al abrir la app, el profesor ve la nueva pestaña **Accueil**: su clase **de ahora** en grande (clase, hora, sala, número de alumnos)
+  con un solo botón **«Faire l'appel»**: la clase, la fecha y la séance ya están elegidas.
+- Debajo, **su día** según el horario importado: cada clase con su estado — ✓ *Appel fait* (también si se hizo desde otro móvil),
+  ⏳ *En attente d'envoi*, ⚠ *Appel à faire* (olvidado), *Maintenant*, *À venir*. Un toque abre la lista de esa clase.
+- Los avisos aparecen resumidos («1 avis non lu · dont 1 officiel — Voir ›») para no tapar la clase; en las demás pestañas, completos.
+- Sin horario importado, o en vacaciones / domingo, la tarjeta lo indica y el botón abre el appel normal.
+- Solo cambia la app (no hay que tocar Apps Script).

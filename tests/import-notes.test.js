@@ -158,7 +158,7 @@ function xlsxFile(name, sheets) {
 
   // 6. professeur : saisie des notes
   await login('prof5678');
-  await page.waitForSelector('#screenAppel:not(.hidden)');
+  await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
   await page.click('.tab[data-tab="Notes"]');
   await page.waitForSelector('#nOut input[data-cc]');
   // la classe TCS-1 vient de l'horaire importé : elle apparaît chez Mme Essai

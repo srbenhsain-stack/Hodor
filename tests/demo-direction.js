@@ -185,13 +185,15 @@ const APPELS = [
   if (!(await page.locator('#jMotif option', { hasText: 'Problème de transport' }).count())) throw new Error('motifs de la feuille');
   if (/parent|ولي الأمر/i.test(txt)) throw new Error('le billet ne doit plus mentionner le parent');
   // ---- interfaces par rôle ----
-  const loginAs = async code => {
+  const loginAs = async (code, onJour) => {
     await page.evaluate(() => localStorage.clear());
     await page.goto(BASE);
     await page.waitForSelector('#screenLogin:not(.hidden)');
     await page.fill('#codeInput', code);
     await page.click('#loginBtn');
-    await page.waitForSelector(/^(alami|berrada|chafik)/.test(code) ? '#screenAppel:not(.hidden)' : '#screenDirection:not(.hidden)');
+    const prof = /^(alami|berrada|chafik)/.test(code);
+    await page.waitForSelector(prof ? '#screenJour:not(.hidden)' : '#screenDirection:not(.hidden)');
+    if (prof) { await page.waitForSelector('#mjNow .mj-now'); if (onJour) await onJour(); await page.click('.tab[data-tab="Appel"]'); }
   };
   await page.evaluate(() => document.getElementById('billetClear') && (window.state = null));
   // professeur : avis, appel pré-coché (retard à l'entrée), cahier de textes ; rapport

@@ -53,7 +53,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
   await page.fill('#newCode2', 'mon-code-1');
   await shot('01b-code-personnel');
   await page.click('#codeBtn');
-  await page.waitForSelector('#screenAppel:not(.hidden)');
+  await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
   assert.strictEqual(await page.evaluate(() => localStorage.getItem('hodor.code')), 'mon-code-1');
   ok('première connexion : code personnel obligatoire');
   const classes = await page.$$eval('#selClasse option', o => o.map(x => x.value));
@@ -92,7 +92,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
 
   // --- Recharger : l'appel existant est chargé ; correction = remplacement ---
   await page.reload();
-  await page.waitForSelector('#screenAppel:not(.hidden)');
+  await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
   await page.selectOption('#selSeance', '08:00-09:00');
   await page.waitForFunction(() => document.getElementById('sessionInfo').textContent.includes('déjà enregistré'));
   assert.ok(await page.$eval('.student[data-n="3"]', b => b.classList.contains('absent')));
@@ -117,7 +117,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
   // --- Hors ligne : file d'attente + application en cache ---
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload(); // la page est maintenant contrôlée par le service worker
-  await page.waitForSelector('#screenAppel:not(.hidden)');
+  await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
   await context.setOffline(true);
   await page.waitForFunction(() => document.getElementById('netStatus').textContent === 'Hors ligne');
   await page.selectOption('#selClasse', '2BACL-2');
@@ -144,7 +144,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
   ok('hors ligne : envois en file (IndexedDB), « En attente : N envois »');
 
   await page.reload(); // l'application s'ouvre sans réseau grâce au cache
-  await page.waitForSelector('#screenAppel:not(.hidden)');
+  await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
   assert.strictEqual(await page.$$eval('.student', s => s.length) > 0, true);
   assert.strictEqual(await page.textContent('#pendingCount'), '2');
   ok('application ouverte hors ligne (service worker) avec listes en mémoire');
@@ -345,7 +345,7 @@ print(sum(1 for r in ws.iter_rows(min_row=7, values_only=True) if 'R' in r or 'A
     await page.waitForSelector('#screenLogin:not(.hidden)');
     await page.fill('#codeInput', 'mon-code-1');
     await page.click('#loginBtn');
-    await page.waitForSelector('#screenAppel:not(.hidden)');
+    await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
     await page.selectOption('#selClasse', '2BACL-2');
     await page.selectOption('#selSeance', '08:00-09:00');
     await page.waitForFunction(() => document.getElementById('selClasse').value === '2BACL-1');

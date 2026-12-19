@@ -69,6 +69,18 @@
     </section>
 
     <!-- Appel -->
+    <!-- Ma journée (professeur) -->
+    <section id="screenJour" class="screen hidden">
+      <div class="mj-head">
+        <div><b id="mjHello">Bonjour</b><small id="mjDate"></small></div>
+        <span id="mjMat" class="mj-mat"></span>
+      </div>
+      <div id="mjNow"></div>
+      <h3 class="mj-title">Ma journée <span id="mjCount" class="muted"></span></h3>
+      <ul id="mjList" class="mj-list"></ul>
+      <button id="mjOther" type="button" class="btn-outline btn-block">Autre classe ou autre séance…</button>
+    </section>
+
     <section id="screenAppel" class="screen hidden">
       <div class="selectors">
         <label class="field field-wide">
@@ -573,7 +585,11 @@
   </main>
 
   <nav id="tabbar" class="tabbar hidden" aria-label="Navigation">
-    <button type="button" data-tab="Appel" class="tab active">
+    <button type="button" data-tab="Jour" class="tab" id="tabJour">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z" fill="currentColor"/></svg>
+      <span>Accueil</span>
+    </button>
+    <button type="button" data-tab="Appel" class="tab">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2l-3.5-3.6L4 14.1 9 19 20 8l-1.4-1.4z" fill="currentColor"/></svg>
       <span>Appel</span>
     </button>

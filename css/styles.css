@@ -193,7 +193,7 @@ button:disabled { opacity: .55; cursor: default; }
 }
 .tab {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  background: none; border-radius: 0; color: var(--muted); font-size: 13px; font-weight: 600;
+  background: none; border-radius: 0; color: var(--muted); font-size: 12px; font-weight: 600; min-width: 0;
 }
 .tab svg { width: 26px; height: 26px; }
 .tab.active { color: var(--primary); }
@@ -738,3 +738,46 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .rel-sig td { text-align: left; height: 11mm; }
 .rel-sig td.sig { width: 55mm; }
 .rel-foot { margin-top: 5mm; font-size: 9pt; }
+
+/* ---------- Ma journée (accueil du professeur, v1.21) ---------- */
+.mj-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 4px 2px 12px; }
+.mj-head b { display: block; font-size: 22px; color: var(--primary-dark); }
+.mj-head small { color: var(--muted); font-size: 14px; }
+.mj-head small::first-letter { text-transform: uppercase; }
+.mj-mat { background: var(--primary-light); color: var(--primary); font-weight: 700; font-size: 13px; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+.mj-now { border-radius: 22px; padding: 18px 18px 16px; color: #fff; background: linear-gradient(140deg, #059669, #0d9488);
+  box-shadow: 0 10px 24px rgba(5, 150, 105, .25); margin-bottom: 12px; }
+.mj-now.next { background: linear-gradient(140deg, #1f4e79, #2563eb); box-shadow: 0 10px 24px rgba(37, 99, 235, .22); }
+.mj-now.warn { background: linear-gradient(140deg, #c2410c, #ea580c); box-shadow: 0 10px 24px rgba(234, 88, 12, .22); }
+.mj-now.over { background: linear-gradient(140deg, #475569, #64748b); box-shadow: none; }
+.mj-now small { font-weight: 800; letter-spacing: .06em; font-size: 12px; opacity: .92; }
+.mj-now h2 { font-size: 34px; margin: 4px 0 2px; line-height: 1.1; }
+.mj-now p { margin: 0; font-size: 15px; opacity: .95; }
+.mj-go { margin-top: 14px; width: 100%; min-height: 56px; border: 0; border-radius: 16px; background: #fff; color: #047857;
+  font-size: 19px; font-weight: 800; cursor: pointer; }
+.mj-now.next .mj-go { color: var(--primary); }
+.mj-now.over .mj-go { color: #334155; }
+.mj-late { background: #fff7ed; border-color: #fdba74; color: #9a3412; font-size: 14px; }
+.mj-title { margin: 18px 2px 8px; font-size: 17px; color: var(--primary-dark); }
+.mj-title span { font-weight: 500; font-size: 14px; }
+.mj-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mj-item { display: flex; align-items: center; gap: 12px; background: #fff; border: 1.5px solid var(--border); border-radius: 16px;
+  padding: 10px 12px; cursor: pointer; }
+.mj-item.cur { border-color: #059669; box-shadow: 0 0 0 3px rgba(5, 150, 105, .12); }
+.mj-h { min-width: 52px; font-weight: 800; font-size: 17px; color: var(--primary-dark); text-align: center; }
+.mj-h small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+.mj-c { flex: 1; min-width: 0; }
+.mj-c b { display: block; font-size: 17px; }
+.mj-c small { color: var(--muted); font-size: 13px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mj-st { font-size: 12.5px; font-weight: 700; padding: 5px 9px; border-radius: 999px; white-space: nowrap; background: #f1f5f9; color: #475569; }
+.mj-item.done .mj-st { background: var(--present-bg); color: var(--present); }
+.mj-item.pending .mj-st { background: #fef9c3; color: #854d0e; }
+.mj-item.late .mj-st { background: var(--retard-bg); color: var(--retard); }
+.mj-item.now .mj-st { background: #d1fae5; color: #047857; }
+.mj-item.done, .mj-item.pending { opacity: .8; }
+.mj-empty { padding: 10px 4px; }
+#mjOther { margin-top: 14px; }
+.av-more { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font: inherit; font-size: 15px; cursor: pointer; }
+.av-more .av-txt { flex: 1; min-width: 0; }
+.av-more .av-go { margin-left: auto; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.av-more.red .av-go { color: #b91c1c; }
