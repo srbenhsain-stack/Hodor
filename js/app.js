@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.21.0';
+  var VERSION = '1.22.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3776,7 +3776,7 @@
     state.dirPane = name;
     if (!canPane(name)) name = 'Jour';
     state.dirPane = name;
-    ['Jour', 'Bilan', 'Edt', 'Profs', 'Equipe', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
+    ['Jour', 'Controle', 'Bilan', 'Edt', 'Profs', 'Equipe', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
     document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
@@ -3799,6 +3799,115 @@
     if (name === 'Notes') openNotesSuivi();
     if (name === 'Import') openImport();
     if (name === 'Equipe') openEquipe();
+    if (name === 'Controle') loadControle();
+  }
+
+  /* ================================================================ */
+  /* Recherche d'un élève (personnel) → fiche complète                */
+  /* ================================================================ */
+
+  function foldTxt(x) {
+    return String(x || '').normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function onElSearch() {
+    var q = foldTxt($('elSearch').value), box = $('elResults');
+    if (q.length < 2) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    var words = q.split(' '), out = [], cq = q.replace(/\s/g, '').toUpperCase();
+    ((state.profile && state.profile.classes) || []).forEach(function (c) {
+      var wholeClass = c.name.toUpperCase() === cq;
+      c.students.forEach(function (st) {
+        var hay = foldTxt(st.name + ' ' + (st.massar || '') + ' ' + c.name);
+        if (wholeClass || words.every(function (w) { return hay.indexOf(w) >= 0; })) out.push({ c: c.name, st: st });
+      });
+    });
+    var more = out.length > 40;
+    box.innerHTML = out.length ? out.slice(0, 40).map(function (x) {
+      return '<li data-c="' + esc(x.c) + '" data-n="' + x.st.n + '"><b>' + esc(x.st.name) + '</b><span>' + esc(x.c) + ' · N° ' + x.st.n +
+        (x.st.massar ? ' · ' + esc(x.st.massar) : '') + '</span></li>';
+    }).join('') + (more ? '<li class="muted small">… ' + (out.length - 40) + ' autres : précisez la recherche.</li>' : '')
+      : '<li class="muted small">Aucun élève trouvé.</li>';
+    box.classList.remove('hidden');
+  }
+
+  function onElPick(ev) {
+    var li = ev.target.closest && ev.target.closest('li[data-n]');
+    if (!li) return;
+    $('elResults').classList.add('hidden');
+    $('elSearch').value = '';
+    openHist({ classe: li.getAttribute('data-c'), n: li.getAttribute('data-n'), from: schoolYearStart(), to: today() });
+  }
+
+  /* ================================================================ */
+  /* Contrôle du jour (directeur)                                     */
+  /* ================================================================ */
+
+  function ctChip(ok, txt) { return '<span class="ct-chip ' + (ok === true ? 'ok' : ok === false ? 'ko' : 'mid') + '">' + txt + '</span>'; }
+  function ctKpi(v, l, cls) { return '<div class="ct-kpi ' + (cls || '') + '"><b>' + v + '</b><span>' + l + '</span></div>'; }
+
+  function loadControle() {
+    if (!$('ctDate').value) $('ctDate').value = today();
+    var box = $('ctOut'), date = $('ctDate').value;
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('controle', { date: date }).then(function (r) {
+      state.controle = r;
+      var P = r.profs, S = r.surveillance, C = r.censeur, D = r.direction;
+      var head = '<p class="muted small">' + esc(r.jour || 'Dimanche') + ' ' + fmtDate(r.date) + (r.vacance ? ' · 🏖 ' + esc(r.vacance) : '') + '</p>';
+      // Professeurs
+      var miss = P.manquants.length;
+      var profs = '<div class="ct-card" style="--c:var(--t-blue)"><div class="ct-h"><b>👩‍🏫 Professeurs</b>' +
+        (P.prevus ? ctChip(miss ? false : P.faits >= P.passes, miss ? miss + ' appel' + (miss > 1 ? 's' : '') + ' manquant' + (miss > 1 ? 's' : '') : 'À jour ✓') : ctChip(null, 'Aucun cours prévu')) + '</div>' +
+        '<div class="ct-kpis">' + ctKpi(P.faits + '/' + P.prevus, 'appels faits', miss ? 'ko' : 'ok') + ctKpi(P.cahiers + '/' + P.prevus, 'cahiers remplis', P.cahiers < P.faits ? 'mid' : 'ok') +
+          ctKpi(S.absents, 'absences') + ctKpi(S.retards, 'retards') + '</div>' +
+        (miss ? '<h4>Appels non faits (cours terminés)</h4><ul class="ct-list">' + P.manquants.map(function (m) {
+          return '<li><b>' + esc(m.seance.split('-')[0]) + ' · ' + esc(m.classe) + '</b> — ' + esc(m.prof) + (m.matiere ? ' <span class="muted">(' + esc(m.matiere) + ')</span>' : '') +
+            (m.salle ? ' · ' + esc(m.salle) : '') + (m.conge ? ' <span class="ct-tag">congé' + (m.conge.remplacant ? ' → ' + esc(m.conge.remplacant) : '') + '</span>' : '') + '</li>';
+        }).join('') + '</ul><button type="button" id="ctRemind" class="btn-primary btn-block">✉ Envoyer un rappel aux professeurs concernés</button>' : '') +
+        (P.liste.length ? '<details class="ct-det"><summary>Détail par professeur (' + P.liste.length + ')</summary><table class="table"><tr><th>Professeur</th><th class="num">Appels</th><th class="num">Cahier</th></tr>' +
+          P.liste.map(function (x) {
+            return '<tr><td>' + esc(x.prof) + '<span class="sub">' + esc(x.matiere) + (x.conge ? ' · ' + esc(x.conge) : '') + '</span></td>' +
+              '<td class="num' + (x.manquants ? ' abs' : '') + '">' + x.faits + '/' + x.prevus + '</td><td class="num">' + x.cahier + '/' + x.prevus + '</td></tr>';
+          }).join('') + '</table></details>' : '') + '</div>';
+      // Surveillance
+      var surv = '<div class="ct-card" style="--c:var(--t-orange)"><div class="ct-h"><b>🚪 Surveillance générale</b>' +
+        ctChip(S.rapportsATraiter || S.convocAEnvoyer ? null : true, S.rapportsATraiter ? S.rapportsATraiter + ' rapport' + (S.rapportsATraiter > 1 ? 's' : '') + ' à traiter' : S.convocAEnvoyer ? S.convocAEnvoyer + ' convocation(s) à envoyer' : 'À jour ✓') + '</div>' +
+        '<div class="ct-kpis">' + ctKpi(S.entrees, 'retards à l\'entrée') + ctKpi(S.billets, 'billets' + (S.billetsNonRecus ? ' (' + S.billetsNonRecus + ' non reçus)' : ''), S.billetsNonRecus ? 'mid' : '') +
+          ctKpi(S.convocations, 'convocations du jour') + ctKpi(S.rapportsATraiter, 'rapports à traiter', S.rapportsATraiter ? 'ko' : 'ok') + '</div>' +
+        '<p class="small muted">Rapports reçus ce jour : ' + S.rapportsJour + ' · Convocations à envoyer : ' + S.convocAEnvoyer +
+        (Object.keys(S.parPersonne).length ? ' · Saisis par : ' + Object.keys(S.parPersonne).map(function (k) { return esc(k) + ' (' + S.parPersonne[k] + ')'; }).join(', ') : '') + '</p></div>';
+      // Censeur
+      var cens = '<div class="ct-card" style="--c:var(--t-sky)"><div class="ct-h"><b>📘 Censeur</b>' + ctChip(C.visas ? true : null, C.visas + ' visa' + (C.visas > 1 ? 's' : '')) + '</div>' +
+        '<div class="ct-kpis">' + ctKpi(C.visas, 'cahiers visés') + ctKpi(C.messages, 'messages envoyés') + ctKpi(C.rappels, 'rappels cahier') + ctKpi(C.absents.length, 'profs absents', C.absents.length ? 'mid' : '') + '</div>' +
+        (C.absents.length ? '<ul class="ct-list">' + C.absents.map(function (a) {
+          return '<li><b>' + esc(a.prof) + '</b> — ' + esc(a.motif || 'absent') + ' jusqu\'au ' + fmtDate(a.au) + (a.remplacant ? ' · remplacé par ' + esc(a.remplacant) : ' · <span class="warn-text">pas de remplaçant</span>') + '</li>';
+        }).join('') + '</ul>' : '') + '</div>';
+      // Direction
+      var dir = '<div class="ct-card" style="--c:var(--t-pink)"><div class="ct-h"><b>📣 Avis et notes</b>' + ctChip(null, D.actifs.length + ' en cours') + '</div>' +
+        (D.actifs.length ? '<ul class="ct-list">' + D.actifs.map(function (a) {
+          var all = a.cible && a.lus >= a.cible;
+          return '<li><span class="av-kind">' + (AVIS_ICON[a.type] || '📣') + ' ' + esc(a.type) + '</span> ' + esc(a.message) +
+            (a.cible ? '<div class="small">' + ctChip(all ? true : a.lus ? null : false, 'Lu ' + a.lus + '/' + a.cible) +
+              (a.nonLus.length && !all ? ' <span class="muted">Pas encore lu : ' + a.nonLus.map(esc).join(', ') + '</span>' : '') + '</div>' : '') + '</li>';
+        }).join('') + '</ul>' : '<p class="muted small">Aucun avis en cours.</p>') + '</div>';
+      box.innerHTML = head + profs + surv + cens + dir;
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function onCtRemind() {
+    var r = state.controle;
+    if (!r || !r.profs.manquants.length) return;
+    var by = {};
+    r.profs.manquants.forEach(function (m) {
+      var who = m.conge && m.conge.remplacant ? m.conge.remplacant : m.prof;
+      (by[who] = by[who] || []).push(m.classe + ' (' + m.seance.split('-')[0] + ')');
+    });
+    var names = Object.keys(by);
+    if (!confirm('Envoyer un rappel personnel à ' + names.length + ' professeur(s) ?\n' + names.join(', '))) return;
+    Promise.all(names.map(function (n) {
+      return sendAvis({ message: 'Merci de faire l\'appel du ' + fmtDate(r.date) + ' : ' + by[n].join(', ') + '.', pour: 'Prof:' + n,
+        type: 'Avis', date: today(), jusqua: shiftDate(today(), 2) });
+    })).then(function () { toast('Rappel envoyé à ' + names.length + ' professeur(s) ✓', 'ok'); })
+      .catch(function (err) { toast(err.message, 'err', 5000); });
   }
 
   function dirError(box, err) {
@@ -4350,6 +4459,11 @@
       t.addEventListener('click', function () { showScreen(t.getAttribute('data-tab')); });
     });
     $('mjNow').addEventListener('click', onJourClick);
+    $('elSearch').addEventListener('input', onElSearch);
+    $('elResults').addEventListener('click', onElPick);
+    $('ctBtn').addEventListener('click', loadControle);
+    $('ctDate').addEventListener('change', loadControle);
+    $('ctOut').addEventListener('click', function (ev) { if (ev.target.id === 'ctRemind') onCtRemind(); });
     $('mjList').addEventListener('click', onJourClick);
     $('mjOther').addEventListener('click', function () { showScreen('Appel'); });
     $('avisBox').addEventListener('click', function (ev) {

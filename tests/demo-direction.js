@@ -231,6 +231,15 @@ const APPELS = [
   if (segs.join() !== 'Jour,Entree,Parents,Notes') throw new Error('volets surveillant : ' + segs);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('14-surv-jour');
+  // recherche d'un élève par son nom → fiche complète (absences, rapports, retards, convocations)
+  await page.fill('#elSearch', 'haddad');
+  await page.waitForSelector('#elResults li[data-n]');
+  await shot('14b-surv-recherche');
+  await page.click('#elResults li[data-n]');
+  await page.waitForSelector('#hFiche h4');
+  await page.waitForTimeout(300);
+  await shot('14c-surv-fiche-eleve');
+  await page.click('#hClose');
   await page.click('.seg-btn[data-dir="Entree"]');
   await page.waitForSelector('#entList .ent-item');
   // billet de retard : classe, élève, heure, matière (auto), motif, puis digital + papier
@@ -335,10 +344,18 @@ const APPELS = [
   await loginAs('admin999');
   await page.click('.tab[data-tab="Direction"]');
   const segsD = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsD.length !== 12 || segsD[1] !== 'Bilan') throw new Error('volets directeur : ' + segsD);
+  if (segsD.length !== 13 || segsD[1] !== 'Controle') throw new Error('volets directeur : ' + segsD);
   await page.waitForSelector('#dashRapBtn');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('22-directeur');
+  await page.click('.seg-btn[data-dir="Controle"]');
+  await page.waitForSelector('#ctOut .ct-card');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('22b-directeur-controle', true);
+  if (await page.$('#ctRemind')) {
+    await page.click('#ctRemind');
+    await page.waitForFunction(() => /Rappel envoyé/.test(document.getElementById('toast').textContent));
+  }
   await page.click('.seg-btn[data-dir="Bilan"]');
   await page.waitForSelector('#bilOut .bil-grid');
   await page.evaluate(() => window.scrollTo(0, 0));

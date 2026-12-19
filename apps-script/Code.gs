@@ -157,6 +157,7 @@ function doPost(e) {
       case 'avisLu':       return json_(avisLu_(prof, req));
       case 'equipe':       return json_(equipe_(prof, req));
       case 'fiche':        return json_(fiche_(prof, req));
+      case 'controle':     return json_(controle_(prof, req));
       default:        return json_({ ok: false, error: 'Action inconnue.' });
     }
   } catch (err) {
@@ -2224,6 +2225,103 @@ function fiche_(prof, req) {
     convocations: readConvocations_().filter(mine).sort(function (a, b) { return b.creee.localeCompare(a.creee); }),
     entrees: readEntrees_().filter(function (e) { return mine(e) && inP(e.date); })
       .sort(function (a, b) { return (b.date + b.heure).localeCompare(a.date + a.heure); })
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Contrôle du jour : le directeur suit les tâches de chaque service   */
+/* ------------------------------------------------------------------ */
+
+function controle_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var date = checkDate_(req.date);
+  var jour = jourOf_(date);
+  var hm = Utilities.formatDate(new Date(), TZ, 'HH:mm');
+  var nowMin = date === today_() ? Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5)) : date > today_() ? -1 : 24 * 60;
+  var team = profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.filter(function (p) { return p.rawName; });
+  var roleOf = {}, mat = {};
+  team.forEach(function (p) { roleOf[normName_(p.rawName)] = p.role; mat[normName_(p.rawName)] = p.matiere; });
+  var people = function (role) { return team.filter(function (p) { return p.role === role; }).map(function (p) { return p.rawName; }); };
+
+  // 1. Professeurs : appels et cahier de textes des cours prévus
+  var appels = {}, absents = 0, retards = 0;
+  readAbsences_().forEach(function (r) {
+    if (r.date !== date) return;
+    appels[r.seance + '|' + r.classe] = r.prof || true;
+    if (r.statut === 'Absent') absents++;
+    if (r.statut === 'Retard') retards++;
+  });
+  var cahier = {}, visasJour = 0, visasPar = {};
+  readCahier_().forEach(function (c) {
+    if (c.date === date && String(c.contenu).trim()) cahier[c.seance + '|' + c.classe] = true;
+    if (c.vise && String(c.viseLe).slice(0, 10) === date) { visasJour++; visasPar[c.visePar] = (visasPar[c.visePar] || 0) + 1; }
+  });
+  var conges = readConges_(), vac = vacanceOf_(date, readVacances_());
+  var parProf = {}, manquants = [], prevus = 0, faits = 0, cahiers = 0, passes = 0;
+  if (!vac) readEdt_().filter(function (e) { return e.jour === jour; }).forEach(function (e) {
+    var k = e.seance + '|' + e.classe, fin = Number(e.seance.slice(6, 8)) * 60 + Number(e.seance.slice(9, 11));
+    var cg = congeOf_(e.prof, date, conges), done = !!appels[k], passe = fin <= nowMin;
+    var pp = parProf[e.prof] = parProf[e.prof] || { prof: e.prof, matiere: mat[normName_(e.prof)] || '', prevus: 0, faits: 0, cahier: 0, manquants: 0, conge: cg ? (cg.remplacant ? 'Remplacé par ' + cg.remplacant : cg.motif || 'Absent') : '' };
+    prevus++; pp.prevus++;
+    if (passe) passes++;
+    if (done) { faits++; pp.faits++; }
+    if (cahier[k]) { cahiers++; pp.cahier++; }
+    if (!done && passe) {
+      pp.manquants++;
+      manquants.push({ seance: e.seance, classe: e.classe, prof: e.prof, salle: e.salle, matiere: pp.matiere,
+                       conge: cg ? { motif: cg.motif, remplacant: cg.remplacant } : null });
+    }
+  });
+  manquants.sort(function (a, b) { return a.seance.localeCompare(b.seance) || a.classe.localeCompare(b.classe); });
+  var listProfs = Object.keys(parProf).map(function (k) { return parProf[k]; })
+    .sort(function (a, b) { return (b.manquants - a.manquants) || a.prof.localeCompare(b.prof); });
+
+  // 2. Surveillance : entrées, billets, convocations, rapports
+  var entrees = readEntrees_().filter(function (e) { return e.date === date; });
+  var billets = readBillets_().filter(function (b) { return b.date === date; });
+  var convs = readConvocations_();
+  var rapports = readRapports_();
+  var countBy = function (list, f) { var o = {}; list.forEach(function (x) { var k = f(x) || '—'; o[k] = (o[k] || 0) + 1; }); return o; };
+  var surv = {
+    entrees: entrees.length, billets: billets.length,
+    billetsNonRecus: billets.filter(function (b) { return !b.recuPar; }).length,
+    convocations: convs.filter(function (c) { return String(c.creee).slice(0, 10) === date; }).length,
+    convocAEnvoyer: convs.filter(function (c) { return c.statut === 'À envoyer'; }).length,
+    rapportsJour: rapports.filter(function (r) { return r.date === date; }).length,
+    rapportsATraiter: rapports.filter(function (r) { return r.statut === 'Nouveau' && r.type !== 'Positif'; }).length,
+    absents: absents, retards: retards,
+    parPersonne: countBy(entrees.concat(billets), function (x) { return x.par; }),
+    equipe: people('surveillant')
+  };
+
+  // 3. Censeur : visas du cahier, messages, professeurs absents
+  var avis = readAvis_(), lus = {};
+  readAvisLus_().forEach(function (x) { (lus[x.id] = lus[x.id] || {})[normName_(x.prof)] = true; });
+  var censeurs = people('censeur');
+  var isCens = function (name) { return roleOf[normName_(name)] === 'censeur'; };
+  var cens = {
+    visas: visasJour, visasPar: visasPar,
+    messages: avis.filter(function (a) { return a.date === date && isCens(a.par); }).length,
+    rappels: avis.filter(function (a) { return a.date === date && a.type === 'Rappel cahier'; }).length,
+    absents: conges.filter(function (c) { return c.du <= date && date <= c.au; })
+      .map(function (c) { return { prof: c.prof, motif: c.motif, remplacant: c.remplacant, au: c.au }; }),
+    equipe: censeurs
+  };
+
+  // 4. Direction : avis en cours et lecture par les professeurs
+  var profsNames = people('prof');
+  var actifs = avis.filter(function (a) { return a.date <= date && (!a.jusqua || a.jusqua >= date); }).map(function (a) {
+    var cible = a.pour === 'Professeurs' || a.pour === 'Tous' ? profsNames :
+      a.pour.indexOf('Prof:') === 0 ? [a.pour.slice(5)] : [];
+    var nonLus = cible.filter(function (n) { return !(lus[a.id] || {})[normName_(n)]; });
+    return { type: a.type, message: a.message.slice(0, 120), par: a.par, date: a.date, cible: cible.length, lus: cible.length - nonLus.length, nonLus: nonLus.slice(0, 30) };
+  });
+
+  return {
+    ok: true, date: date, jour: jour, vacance: vac,
+    profs: { prevus: prevus, passes: passes, faits: faits, cahiers: cahiers, manquants: manquants, liste: listProfs },
+    surveillance: surv, censeur: cens,
+    direction: { avisJour: avis.filter(function (a) { return a.date === date; }).length, actifs: actifs }
   };
 }
 

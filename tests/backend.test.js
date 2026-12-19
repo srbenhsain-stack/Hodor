@@ -669,6 +669,33 @@ test('avis : types, message personnel, accusés de lecture ; suivi de l\'équipe
   assert.match(call(g, { action: 'equipe', code: 'prof5678', from: '2026-09-01', to: today }).error, /direction/);
 });
 
+test('contrôle du jour : tâches des professeurs, de la surveillance, du censeur et de la direction', () => {
+  const g = createGas();
+  seed(g);
+  const D = '2026-12-14'; // lundi passé : tous les cours sont terminés
+  g.ss.getSheetByName('Professeurs').data.push(['surv222', 'Mme Surv', '', '*', 'Surveillant général', 'Oui']);
+  call(g, { action: 'saveEdt', code: 'admin999', jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-3', prof: 'Mme Essai', salle: 'Salle 7' });
+  call(g, { action: 'saveEdt', code: 'admin999', jour: 'Lundi', seance: '09:00-10:00', classe: '2BACL-1', prof: 'M. Test' });
+  call(g, { action: 'saveEdt', code: 'admin999', jour: 'Lundi', seance: '10:00-11:00', classe: '2BACL-2', prof: 'M. Test' });
+  call(g, { action: 'submit', code: 'prof5678', id: 'id-ct-0000001', date: D, seance: '08:00-09:00', classe: '2BACL-3',
+    records: [{ n: 1, statut: 'Absent' }], cahier: 'Leçon 3' });
+  call(g, { action: 'saveConge', code: 'admin999', prof: 'M. Test', du: D, au: D, motif: 'Formation', remplacant: 'Mme Essai' });
+  assert.ok(call(g, { action: 'retardEntree', code: 'surv222', classe: '2BACL-1', n: 2, date: D, heure: '08:10' }).ok);
+  const av = call(g, { action: 'saveAvis', code: 'admin999', message: 'Note interne : réunion', pour: 'Professeurs', type: 'Note interne', date: D });
+  assert.ok(av.ok);
+  const r = call(g, { action: 'controle', code: 'admin999', date: D });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepStrictEqual([r.profs.prevus, r.profs.faits, r.profs.cahiers, r.profs.manquants.length], [3, 1, 1, 2]);
+  assert.strictEqual(r.profs.manquants[0].conge.remplacant, 'Mme Essai');
+  assert.strictEqual(r.profs.liste[0].prof, 'M. Test');
+  assert.deepStrictEqual([r.surveillance.entrees, r.surveillance.absents], [1, 1]);
+  assert.strictEqual(r.censeur.absents[0].prof, 'M. Test');
+  const a = r.direction.actifs.filter(x => x.type === 'Note interne')[0];
+  assert.ok(a.cible >= 2 && a.lus === 0 && a.nonLus.indexOf('Mme Essai') >= 0);
+  assert.match(call(g, { action: 'controle', code: 'surv222', date: D }).error, /direction/);
+  assert.match(call(g, { action: 'controle', code: 'prof1234', date: D }).error, /direction/);
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);

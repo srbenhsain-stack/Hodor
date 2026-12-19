@@ -212,10 +212,16 @@
     <!-- Direction / administration (rôle admin) -->
     <section id="screenDirection" class="screen hidden">
       <h2 class="screen-title" id="dirTitle">Direction</h2>
+      <div class="el-search" id="elSearchBox">
+        <input id="elSearch" type="search" autocomplete="off" enterkeyhint="search"
+          placeholder="🔎 Rechercher un élève : nom, Code Massar ou classe" aria-label="Rechercher un élève">
+        <ul id="elResults" class="el-results hidden"></ul>
+      </div>
       <div class="dir-nav-wrap">
       <button type="button" class="nav-arrow prev off" id="navPrev" aria-label="Rubriques précédentes">‹</button>
       <nav class="seg dir-nav" id="dirNav" role="tablist" aria-label="Rubriques">
         <button type="button" class="seg-btn active" data-dir="Jour" style="--c:var(--t-blue)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/></svg></span><span class="dn-l">Aujourd'hui</span></button>
+        <button type="button" class="seg-btn" data-dir="Controle" data-roles="directeur" style="--c:var(--t-red)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="dn-l">Contrôle</span></button>
         <button type="button" class="seg-btn" data-dir="Bilan" data-roles="directeur" style="--c:var(--t-violet)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="13" width="3.5" height="7" rx="1"/><rect x="10.25" y="9" width="3.5" height="11" rx="1"/><rect x="15.5" y="4" width="3.5" height="16" rx="1"/></svg></span><span class="dn-l">Bilan</span></button>
         <button type="button" class="seg-btn" data-dir="Entree" data-roles="directeur surveillant" style="--c:var(--t-orange)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></span><span class="dn-l">Billets</span></button>
         <button type="button" class="seg-btn" data-dir="Parents" data-roles="directeur surveillant" style="--c:var(--t-teal)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><span class="dn-l">Parents</span></button>
@@ -476,6 +482,18 @@
           <button id="archBtn" type="button" class="btn-danger btn-fill">Archiver</button>
           <div id="archOut"></div>
         </div>
+      </div>
+
+      <div id="dirControle" class="dir-pane hidden">
+        <div class="card ct-top">
+          <h3>🛡 Contrôle du jour · مراقبة المهام اليومية</h3>
+          <p class="muted small">Ce que chaque service a fait aujourd'hui : professeurs, surveillance, censeur, direction.</p>
+          <div class="selectors">
+            <label class="field"><span>Date</span><input id="ctDate" type="date"></label>
+            <div class="field"><span>&nbsp;</span><button id="ctBtn" type="button" class="btn-primary btn-fill">Actualiser</button></div>
+          </div>
+        </div>
+        <div id="ctOut"></div>
       </div>
 
       <div id="dirEquipe" class="dir-pane hidden">

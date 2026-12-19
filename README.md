@@ -178,7 +178,7 @@ tests/                         Pruebas con datos simulados (no se usan en produc
 Requieren Node.js 18+ y Playwright:
 
 ```bash
-node tests/backend.test.js   # 46 pruebas de Code.gs con una Google Sheet simulada
+node tests/backend.test.js   # 47 pruebas de Code.gs con una Google Sheet simulada
 node tests/e2e.test.js       # 20 etapas de extremo a extremo en un Galaxy S9+ emulado
 node tests/import-notes.test.js  # importar listas/horario, archivar, notas CC1/CC2
 node tests/journee.test.js   # accueil «Ma journée» del profesor (hora fijada)
@@ -320,3 +320,19 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Los avisos aparecen resumidos («1 avis non lu · dont 1 officiel — Voir ›») para no tapar la clase; en las demás pestañas, completos.
 - Sin horario importado, o en vacaciones / domingo, la tarjeta lo indica y el botón abre el appel normal.
 - Solo cambia la app (no hay que tocar Apps Script).
+
+## Buscar un alumno y Contrôle du jour del director (v1.22)
+
+- **Buscar un alumno** (director, censeur, surveillance): arriba del espacio Direction / Surveillance,
+  escriba el **nombre**, el **Code Massar** o la **clase** (p. ej. «2BACL-1» lista toda la clase).
+  Un toque abre su **ficha completa** del año: absences por día y por materia (con justificación),
+  rapports de comportement, retrasos en la puerta, convocations, Excel e impresión de la ficha.
+- Tuile **Contrôle** (solo el director): las tareas del día de cada servicio, para cualquier fecha:
+  - **Professeurs**: appels faits / prévus, cahiers remplis, **appels non faits** de los cursos ya terminados
+    (con congé y remplaçant), detalle por profesor; botón **✉ Envoyer un rappel** (mensaje personal a cada uno).
+  - **Surveillance**: retrasos en la puerta, billets (y no recibidos), convocations del día y por enviar,
+    **rapports à traiter**, quién los ha registrado.
+  - **Censeur**: cahiers visés en el día, mensajes y rappels enviados, profesores ausentes y su remplaçant.
+  - **Avis et notes**: avisos en curso y **quién no los ha leído**.
+- **Hay que actualizar `Code.gs`** en Apps Script (nueva acción `controle`) y volver a implementar
+  (*Implementar → Gestionar implementaciones → Editar → Nueva versión*).
