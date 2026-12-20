@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.23.3';
+  var VERSION = '1.23.4';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -4488,11 +4488,12 @@
     $('changeCodeBtn').addEventListener('click', function () { showCodeScreen(false); });
     $('codeForm').addEventListener('submit', onCodeSubmit);
     $('codeCancel').addEventListener('click', function () { showScreen('Compte'); });
+    var EYE_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
     document.querySelectorAll('.pw-eye').forEach(function (b) {
       b.addEventListener('click', function () {
         var inp = $(b.getAttribute('data-pw')), show = inp.type === 'password';
         inp.type = show ? 'text' : 'password';
-        b.textContent = show ? '🙈' : '👁';
+        b.innerHTML = show ? EYE_OFF : EYE_ON;
         b.setAttribute('aria-pressed', String(show));
         b.setAttribute('aria-label', show ? 'Masquer le code' : 'Afficher le code');
         inp.focus();
