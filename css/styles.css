@@ -825,3 +825,10 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .dep-doc table td, .dep-doc table th { font-size: 11pt; padding: 2.5mm 2mm; }
 .dep-sig { display: flex; justify-content: space-between; gap: 6mm; margin-top: 14mm; text-align: center; font-size: 10pt; }
 .dep-sig div { flex: 1; border-top: .3mm solid #000; padding-top: 2mm; min-height: 25mm; }
+
+/* Afficher / masquer le code à la connexion */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { width: 100%; padding-right: 56px; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 48px; height: 44px;
+  border: 0; background: none; font-size: 22px; cursor: pointer; border-radius: 10px; }
+.pw-eye:active { background: var(--primary-light); }

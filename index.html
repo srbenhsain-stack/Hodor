@@ -56,8 +56,11 @@
         <form id="loginForm" autocomplete="on">
           <label class="field">
             <span>Code professeur</span>
-            <input id="codeInput" name="password" type="password" autocomplete="current-password"
-                   autocapitalize="off" spellcheck="false" required minlength="4">
+            <span class="pw-wrap">
+              <input id="codeInput" name="password" type="password" autocomplete="current-password"
+                     autocapitalize="off" spellcheck="false" required minlength="4">
+              <button type="button" class="pw-eye" data-pw="codeInput" aria-label="Afficher le code" aria-pressed="false">👁</button>
+            </span>
           </label>
           <button id="loginBtn" type="submit" class="btn-primary btn-big">Entrer</button>
         </form>

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.23.2';
+  var VERSION = '1.23.3';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -4488,6 +4488,16 @@
     $('changeCodeBtn').addEventListener('click', function () { showCodeScreen(false); });
     $('codeForm').addEventListener('submit', onCodeSubmit);
     $('codeCancel').addEventListener('click', function () { showScreen('Compte'); });
+    document.querySelectorAll('.pw-eye').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var inp = $(b.getAttribute('data-pw')), show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        b.textContent = show ? '🙈' : '👁';
+        b.setAttribute('aria-pressed', String(show));
+        b.setAttribute('aria-label', show ? 'Masquer le code' : 'Afficher le code');
+        inp.focus();
+      });
+    });
     $('showCode').addEventListener('change', function () {
       var t = $('showCode').checked ? 'text' : 'password';
       $('newCode1').type = t; $('newCode2').type = t;
