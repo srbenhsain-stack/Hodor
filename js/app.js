@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.23.1';
+  var VERSION = '1.23.2';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -114,7 +114,10 @@
     var body = Object.assign({ action: action, code: state.code }, payload || {});
     return Q.post(API_URL, body).then(function (res) {
       if (!res || !res.ok) {
-        var err = new Error((res && res.error) || 'Erreur du serveur');
+        var msg = (res && res.error) || 'Erreur du serveur';
+        // Code.gs plus ancien que l'application : fonction absente côté serveur
+        if (msg === 'Action inconnue.') msg = 'Apps Script n\'est pas à jour : copiez le nouveau Code.gs puis Implémenter → Gérer les implémentations → Modifier → Nouvelle version.';
+        var err = new Error(msg);
         if (res && res.auth === false) err.auth = true;
         throw err;
       }
@@ -4018,7 +4021,7 @@
         }).join('') + '</ul>' : '<p class="muted small">Aucun avis en cours.</p>') + '</div>';
       box.innerHTML = head + profs + surv + cens + dir;
     }).catch(function (err) {
-      if (/Action inconnue/.test(err.message || '')) {
+      if (/Action inconnue|pas à jour/.test(err.message || '')) {
         box.innerHTML = '<div class="notice avis red"><div><b>Apps Script n\'est pas à jour.</b> Copiez le nouveau Code.gs dans Apps Script, ' +
           'puis Implémenter → Gérer les implémentations → Modifier → Nouvelle version.</div></div>';
         return;
