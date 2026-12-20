@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.26.0';
+  var VERSION = '1.27.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -2474,7 +2474,9 @@
     if (!v) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     box.innerHTML = (v.vise ? '✅ <b>Visé · مؤشَّر عليه</b>' + (v.par ? ' par ' + esc(v.par) : '') +
         (v.le ? ' <span class="muted small">(' + fmtDate(v.le.slice(0, 10)) + ')</span>' : '') : '⏳ Pas encore visé') +
-      (v.remarque ? '<div class="small">💬 ' + esc(v.remarque) + '</div>' : '');
+      (v.etat === 'Incomplet' ? '<div class="cah-inc-t">✎ <b>Incomplet · غير مكتمل</b> : à compléter</div>' :
+        v.etat === 'Complet' ? '<div class="small">✔ Complet · مكتمل</div>' : '') +
+      (v.remarque ? '<div class="small">💬 ' + (v.etat === 'Incomplet' ? '<b>À ajouter :</b> ' : '') + esc(v.remarque) + '</div>' : '');
     box.classList.remove('hidden');
   }
 
@@ -2496,45 +2498,67 @@
     if (!res) return;
     var entries = res.entries || [], missing = res.missing || [];
     var aviser = entries.filter(function (c) { return !c.vise; });
-    var nb = { tous: entries.length, aviser: aviser.length, vises: entries.length - aviser.length, vides: missing.length };
+    var incompl = entries.filter(function (c) { return c.etat === 'Incomplet'; });
+    var nb = { tous: entries.length, aviser: aviser.length, vises: entries.length - aviser.length, incomplets: incompl.length, vides: missing.length };
+    var LBL = { tous: 'Tout', aviser: 'À viser', vises: 'Visés', incomplets: 'Incomplets', vides: 'Non remplis' };
     Array.prototype.forEach.call($('cahFilter').children, function (b) {
       var f = b.getAttribute('data-f');
       b.classList.toggle('sel', f === cah.filter);
-      b.textContent = { tous: 'Tout', aviser: 'À viser', vises: 'Visés', vides: 'Non remplis' }[f] + ' (' + nb[f] + ')';
+      b.textContent = LBL[f] + ' (' + nb[f] + ')';
     });
     var rate = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
     var cls = function (r) { return r >= 90 ? 'good' : r >= 60 ? 'warn' : 'bad'; };
-    var head = function (c) {
-      return '<div class="muted small">' + esc(jourOf(c.date) || '') + ' ' + fmtDate(c.date) + ' · ' + esc(c.seance) +
-        ' · <b>' + esc(c.classe) + '</b> · ' + esc(c.prof) + (c.matiere ? ' (' + esc(c.matiere) + ')' : '') + '</div>';
+    var grid = function (c) {
+      var j = jourOf(c.date) || '';
+      return '<div class="cah-grid">' +
+        '<div><small>Professeur</small><b>' + esc(c.prof || '—') + '</b></div>' +
+        '<div><small>Matière</small><b>' + esc(c.matiere || '—') + '</b></div>' +
+        '<div><small>Classe</small><b>' + esc(c.classe) + '</b></div>' +
+        '<div><small>Séance</small><b>' + esc(j.slice(0, 3)) + (j ? '. ' : '') + fmtDate(c.date) + ' · ' + esc(c.seance.slice(0, 5)) + '</b></div></div>';
     };
     var html = '<h3>Suivi par professeur</h3>' +
-      (res.profs.length ? '<div class="table-wrap"><table class="table"><thead><tr><th>Professeur</th><th class="num">Appels</th>' +
-        '<th class="num">Remplis</th><th class="num">Visés</th></tr></thead><tbody>' + res.profs.map(function (p) {
+      (res.profs.length ? '<div class="table-wrap"><table class="table cah-tab"><thead><tr><th>Professeur</th><th>Matière</th><th class="num">Appels</th>' +
+        '<th class="num">Remplis</th><th class="num">Visés</th><th class="num">Complets</th><th class="num">Incomplets</th></tr></thead><tbody>' + res.profs.map(function (p) {
           var r = rate(p.remplis, p.appels);
-          return '<tr><td>' + esc(p.name) + '</td><td class="num">' + p.appels + '</td><td class="num"><span class="rate ' + cls(r) + '">' +
-            p.remplis + ' · ' + r + ' %</span></td><td class="num">' + (p.vises || 0) + '/' + p.remplis + '</td></tr>';
+          return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(p.matiere || '—') + '</td><td class="num">' + p.appels +
+            '</td><td class="num"><span class="rate ' + cls(r) + '">' + p.remplis + ' · ' + r + ' %</span></td><td class="num">' + (p.vises || 0) + '/' + p.remplis +
+            '</td><td class="num">' + (p.complets || 0) + '</td><td class="num' + (p.incomplets ? ' bad-t' : '') + '">' + (p.incomplets || 0) + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<p class="muted">Aucun appel sur cette période.</p>');
 
     if (cah.filter === 'vides') {
       html += '<h3>Séances sans cahier de textes</h3>' + (missing.length ? missing.map(function (c) {
-        return '<div class="cah-item vide">' + head(c) + '<div>❌ Rien d\'écrit · <span dir="rtl">لم يُملأ</span></div></div>';
+        return '<div class="cah-card vide">' + grid(c) + '<div class="cah-st no">❌ Non rempli · <span dir="rtl">لم يُملأ</span></div></div>';
       }).join('') : '<p class="muted">Toutes les séances sont remplies. 👍</p>');
     } else {
-      var list = cah.filter === 'aviser' ? aviser : cah.filter === 'vises' ? entries.filter(function (c) { return c.vise; }) : entries;
+      var list = cah.filter === 'aviser' ? aviser : cah.filter === 'vises' ? entries.filter(function (c) { return c.vise; }) :
+        cah.filter === 'incomplets' ? incompl : entries;
       html += '<div class="list-head"><h3>Contenu des séances</h3>' + (aviser.length && cah.filter !== 'vises'
         ? '<button type="button" class="btn-small" data-cah="all">✔ Viser tout (' + aviser.length + ')</button>' : '') + '</div>' +
-        (list.length ? list.map(function (c, i) {
+        (list.length ? list.map(function (c) {
           var k = esc(cahKey(c));
-          return '<div class="cah-item' + (c.vise ? ' vise' : '') + '">' + head(c) + '<div>' + esc(c.contenu) + '</div>' +
-            (c.remarque ? '<div class="small cah-rem">💬 ' + esc(c.remarque) + '</div>' : '') +
-            '<div class="cah-actions"><button type="button" class="cah-visa-btn' + (c.vise ? ' on' : '') + '" data-cah="visa" data-k="' + k + '">' +
-            (c.vise ? '☑ Visé · مؤشَّر عليه' : '☐ Non visé · غير مؤشَّر') + '</button>' +
-            '<button type="button" class="btn-link small" data-cah="rem" data-k="' + k + '">💬 Remarque</button>' +
-            (c.vise && c.visePar ? '<span class="muted small">' + esc(c.visePar) + '</span>' : '') + '</div></div>';
-        }).join('') : '<p class="muted">' + (cah.filter === 'aviser' ? 'Tout est visé. 👍' : 'Rien d\'écrit sur cette période.') + '</p>');
+          var le = c.viseLe ? fmtDate(String(c.viseLe).slice(0, 10)) : '';
+          return '<div class="cah-card' + (c.vise ? ' vise' : '') + (c.etat === 'Incomplet' ? ' inc' : c.etat === 'Complet' ? ' comp' : '') + '">' + grid(c) +
+            '<div class="cah-txt"><small>Contenu de la séance · مضمون الحصة</small>' + esc(c.contenu) + '</div>' +
+            '<div class="cah-row">' +
+              '<button type="button" class="cah-box visa' + (c.vise ? ' on' : '') + '" data-cah="visa" data-k="' + k + '">' +
+                (c.vise ? '<span class="cb">☑</span><span><b>Visé</b> le ' + le + (c.visePar ? '<small>' + esc(c.visePar) + '</small>' : '') + '</span>'
+                        : '<span class="cb">☐</span><span><b>Non visé</b><small>غير مؤشَّر</small></span>') + '</button>' +
+              '<button type="button" class="cah-box comp' + (c.etat === 'Complet' ? ' on' : '') + '" data-cah="etat" data-e="Complet" data-k="' + k + '">' +
+                '<span class="cb">' + (c.etat === 'Complet' ? '☑' : '☐') + '</span><span><b>Complet</b><small>مكتمل</small></span></button>' +
+              '<button type="button" class="cah-box inc' + (c.etat === 'Incomplet' ? ' on' : '') + '" data-cah="etat" data-e="Incomplet" data-k="' + k + '">' +
+                '<span class="cb">' + (c.etat === 'Incomplet' ? '☑' : '☐') + '</span><span><b>Incomplet</b><small>à compléter · غير مكتمل</small></span></button>' +
+            '</div>' +
+            (c.remarque ? '<div class="small cah-rem">💬 ' + (c.etat === 'Incomplet' ? '<b>À ajouter :</b> ' : '') + esc(c.remarque) + '</div>' : '') +
+            '<button type="button" class="btn-link small" data-cah="rem" data-k="' + k + '">💬 ' + (c.remarque ? 'Modifier la remarque' : 'Ajouter une remarque') + '</button>' +
+            '</div>';
+        }).join('') : '<p class="muted">' + (cah.filter === 'aviser' ? 'Tout est visé. 👍' : cah.filter === 'incomplets' ? 'Aucun cahier incomplet. 👍' : 'Rien d\'écrit sur cette période.') + '</p>');
     }
     box.innerHTML = html;
+  }
+
+  function nowStamp() {
+    var d = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; };
+    return today() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
   }
 
   function onCahClick(e) {
@@ -2552,7 +2576,15 @@
       if (!c) return;
       items = [c];
       if (act === 'visa') body = { vise: !c.vise };
-      else {
+      else if (act === 'etat') {
+        var et = b.getAttribute('data-e');
+        body = { vise: c.vise, etat: c.etat === et ? '' : et };
+        if (body.etat === 'Incomplet') {
+          var add = prompt('Que doit ajouter le professeur ? (facultatif)', c.remarque || '');
+          if (add == null) return;
+          body.remarque = add.trim();
+        }
+      } else {
         var r = prompt('Remarque pour le professeur (vide = effacer) :', c.remarque || '');
         if (r == null) return;
         body = { vise: c.vise, remarque: r.trim() };
@@ -2561,16 +2593,22 @@
     b.disabled = true;
     body.items = items.map(function (c) { return { date: c.date, seance: c.seance, classe: c.classe }; });
     api('viserCahier', body).then(function () {
+      var me = (state.profile && state.profile.name) || '';
       items.forEach(function (c) {
+        if (body.vise && !c.vise) { c.visePar = me; c.viseLe = nowStamp(); }
+        if (!body.vise) { c.visePar = ''; c.viseLe = ''; }
         c.vise = body.vise;
-        c.visePar = body.vise ? (state.profile && state.profile.name) || '' : '';
         if (body.remarque != null) c.remarque = body.remarque;
+        if (body.etat != null) c.etat = body.etat;
       });
       cah.res.profs.forEach(function (p) {
-        p.vises = entries.filter(function (c) { return c.prof === p.name && c.vise; }).length;
+        var mine = entries.filter(function (c) { return c.prof === p.name; });
+        p.vises = mine.filter(function (c) { return c.vise; }).length;
+        p.complets = mine.filter(function (c) { return c.etat === 'Complet'; }).length;
+        p.incomplets = mine.filter(function (c) { return c.etat === 'Incomplet'; }).length;
       });
       renderCahier();
-      toast(body.vise ? '✅ Visé' : 'Visa retiré');
+      toast(act === 'etat' ? (body.etat ? '✔ ' + body.etat : 'État retiré') : act === 'rem' ? 'Remarque enregistrée' : body.vise ? '✅ Visé' : 'Visa retiré');
     }).catch(function (err) { b.disabled = false; alert(err.message || err); });
   }
 

@@ -383,3 +383,11 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
   vuelta a la escuela, consejo de disciplina), *Personnel* (salud, trabajo del alumno, violencia o acoso, conflicto), *Autre*.
 - Un cuadro « Pourquoi les élèves partent / arrivent » cuenta los motivos. La hoja de salida impresa muestra el motivo en francés y en árabe.
 - Solo cambia la aplicación: no hace falta tocar Apps Script.
+
+## Cuaderno de textos más claro para el censeur (v1.27)
+
+- Cada sesión es una tarjeta con casillas: **Professeur**, **Matière**, **Classe**, **Séance**, y el contenido.
+- Debajo, tres casillas para marcar: **Visé le (fecha)** / **Non visé**, **Complet** e **Incomplet · à compléter**
+  (con « À ajouter : … » para decir al profesor qué falta). El profesor lo ve en su pantalla de pase de lista.
+- Nuevo filtro « Incomplets » y columnas Matière, Complets, Incomplets en el seguimiento por profesor.
+- Nueva columna « État » en la hoja Cahier de textes. Requiere copiar el nuevo `Code.gs` (nueva versión).

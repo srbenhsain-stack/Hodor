@@ -43,7 +43,8 @@ var HEAD_MOTIFS = ['Motif'];
 var HEAD_COMPORT = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Gravité', 'Description',
                     'Mesure prise', 'Auteur', 'Statut', 'Suivi', 'Enregistré le'];
 var HEAD_CAHIER = ['Date', 'Séance', 'Classe', 'Professeur', 'Matière', 'Contenu', 'Enregistré le',
-                   'Visa', 'Visé par', 'Visé le', 'Remarque du censeur'];
+                   'Visa', 'Visé par', 'Visé le', 'Remarque du censeur', 'État'];
+var ETATS_CAHIER = ['Complet', 'Incomplet'];
 var VISE = 'Visé · مؤشَّر عليه', NON_VISE = 'Non visé · غير مؤشَّر عليه';
 function isVise_(v) { return String(v).indexOf('Visé') === 0; }
 var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Détail',
@@ -1829,11 +1830,11 @@ function saveCahier_(ss, date, seance, classe, prof, contenu, now) {
   for (var i = rows.length - 1; i >= 0; i--) {
     if (cellDate_(rows[i][0]) === date && String(rows[i][1]) === seance && String(rows[i][2]) === classe) {
       // Le visa reste si le texte n'a pas changé ; un texte modifié doit être revisé.
-      if (String(rows[i][5]) === contenu) keep = rows[i].slice(7, 11);
+      if (String(rows[i][5]) === contenu) keep = rows[i].slice(7, 12);
       sh.deleteRows(i + 2, 1);
     }
   }
-  if (contenu) appendT_(sh, [date, seance, classe, prof.name, prof.matiere, contenu, now].concat(keep || ['', '', '', '']));
+  if (contenu) appendT_(sh, [date, seance, classe, prof.name, prof.matiere, contenu, now].concat(keep || ['', '', '', '', '']));
 }
 
 function readCahier_() {
@@ -1842,7 +1843,7 @@ function readCahier_() {
   return dataRows_(sh, HEAD_CAHIER.length).map(function (r) {
     return { date: cellDate_(r[0]), seance: String(r[1]), classe: String(r[2]), prof: String(r[3]),
              matiere: String(r[4]), contenu: String(r[5]), vise: isVise_(r[7]),
-             visePar: String(r[8]), viseLe: String(r[9]), remarque: String(r[10]) };
+             visePar: String(r[8]), viseLe: String(r[9]), remarque: String(r[10]), etat: String(r[11] == null ? '' : r[11]) };
   });
 }
 
@@ -1854,7 +1855,7 @@ function cahierOf_(date, seance, classe) {
 /** Visa vu par le professeur dans l'écran d'appel. */
 function cahierVisaOf_(date, seance, classe) {
   var e = readCahier_().filter(function (c) { return c.date === date && c.seance === seance && c.classe === classe; })[0];
-  return e && (e.vise || e.remarque) ? { vise: e.vise, par: e.visePar, le: e.viseLe, remarque: e.remarque } : null;
+  return e && (e.vise || e.remarque || e.etat) ? { vise: e.vise, par: e.visePar, le: e.viseLe, remarque: e.remarque, etat: e.etat } : null;
 }
 
 /** Censeur / directeur : vise (ou retire le visa) d'une ou plusieurs séances. */
@@ -1864,18 +1865,24 @@ function viserCahier_(prof, req) {
   if (!items.length || items.length > 300) throw new Error('Rien à viser.');
   var vise = req.vise !== false;
   var remarque = req.remarque == null ? null : txt_(req.remarque, 200);
+  var etat = req.etat == null ? null : String(req.etat);
+  if (etat !== null && etat !== '' && ETATS_CAHIER.indexOf(etat) < 0) throw new Error('État invalide.');
   var want = {};
   items.forEach(function (it) { want[checkDate_(it.date) + '|' + String(it.seance) + '|' + String(it.classe)] = true; });
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var sh = sheetT_(SHEET_CAHIER, HEAD_CAHIER);
+    ensureHeaders_(sh, HEAD_CAHIER);
     var rows = dataRows_(sh, HEAD_CAHIER.length), n = 0, now = nowStr_();
     rows.forEach(function (r, i) {
       if (!want[cellDate_(r[0]) + '|' + String(r[1]) + '|' + String(r[2])]) return;
       var rem = remarque == null ? String(r[10]) : remarque;
-      sh.getRange(i + 2, 8, 1, 4).setNumberFormat('@')
-        .setValues([vise ? [VISE, prof.name, now, rem] : [NON_VISE, '', '', rem]]);
+      var et = etat == null ? String(r[11] == null ? '' : r[11]) : etat;
+      // visa déjà posé : on garde son auteur et sa date
+      var keepVisa = vise && isVise_(r[7]) && String(r[9]);
+      sh.getRange(i + 2, 8, 1, 5).setNumberFormat('@')
+        .setValues([vise ? [VISE, keepVisa ? String(r[8]) : prof.name, keepVisa ? String(r[9]) : now, rem, et] : [NON_VISE, '', '', rem, et]]);
       n++;
     });
     if (!n) throw new Error('Séance introuvable dans le cahier de textes.');
@@ -1941,9 +1948,15 @@ function cahier_(prof, req) {
     var k = r.date + '|' + r.seance + '|' + r.classe;
     if (seen[k]) return;
     seen[k] = true;
-    var p = per[r.prof] = per[r.prof] || { name: r.prof, appels: 0, remplis: 0, vises: 0 };
+    var p = per[r.prof] = per[r.prof] || { name: r.prof, matiere: '', appels: 0, remplis: 0, vises: 0, complets: 0, incomplets: 0 };
+    if (!p.matiere && r.matiere) p.matiere = r.matiere;
     p.appels++;
-    if (rempli[k]) { p.remplis++; if (rempli[k].vise) p.vises++; }
+    if (rempli[k]) {
+      p.remplis++;
+      if (rempli[k].vise) p.vises++;
+      if (rempli[k].etat === 'Complet') p.complets++;
+      if (rempli[k].etat === 'Incomplet') p.incomplets++;
+    }
     else missing.push({ date: r.date, seance: r.seance, classe: r.classe, prof: r.prof, matiere: r.matiere });
   });
   var profs = Object.keys(per).map(function (k) { return per[k]; })

@@ -327,8 +327,8 @@ const APPELS = [
   await page.click('.seg-btn[data-dir="Cahier"]');
   await page.waitForSelector('#cahOut table');
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.click('.cah-visa-btn');
-  await page.waitForSelector('.cah-visa-btn.on');
+  await page.click('.cah-box.visa');
+  await page.waitForSelector('.cah-box.visa.on');
   await shot('19-censeur-cahier', true);
   await page.click('#cahFilter [data-f="vides"]');
   await shot('19a-censeur-non-remplis', true);

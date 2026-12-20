@@ -778,6 +778,27 @@ test('professeur muté / nouveau : cours repris par un remplaçant ou en poste v
   assert.match(call(g, { action: 'departProf', code: 'admin999', row: P().profs.filter(x => x.self)[0].row, origName: 'Direction', type: 'Autre' }).error, /propre|professeurs/);
 });
 
+test('cahier de textes : visa daté, complet / incomplet, vu par le professeur', () => {
+  const g = createGas();
+  seed(g);
+  const D = '2026-12-14';
+  call(g, { action: 'submit', code: 'prof1234', id: 'id-ce-0000001', date: D, seance: '08:00-09:00', classe: '2BACL-1', records: [], cahier: 'Leçon 1' });
+  const it = [{ date: D, seance: '08:00-09:00', classe: '2BACL-1' }];
+  assert.match(call(g, { action: 'viserCahier', code: 'admin999', items: it, etat: 'Bof' }).error, /invalide/);
+  assert.ok(call(g, { action: 'viserCahier', code: 'admin999', items: it, vise: false, etat: 'Incomplet', remarque: 'Ajouter les exercices' }).ok);
+  let c = call(g, { action: 'cahier', code: 'admin999', from: D, to: D });
+  assert.deepStrictEqual([c.entries[0].etat, c.entries[0].vise, c.profs[0].incomplets, c.profs[0].matiere], ['Incomplet', false, 1, 'Français']);
+  const v = call(g, { action: 'session', code: 'prof1234', date: D, seance: '08:00-09:00', classe: '2BACL-1' });
+  assert.strictEqual(v.cahierVisa.etat, 'Incomplet', JSON.stringify(v).slice(0, 200));
+  assert.ok(call(g, { action: 'viserCahier', code: 'admin999', items: it, vise: true, etat: 'Complet' }).ok);
+  c = call(g, { action: 'cahier', code: 'admin999', from: D, to: D }).entries[0];
+  assert.deepStrictEqual([c.vise, c.etat, c.remarque], [true, 'Complet', 'Ajouter les exercices']);
+  assert.ok(/^\d{4}-\d{2}-\d{2}/.test(c.viseLe));
+  const le = c.viseLe;
+  assert.ok(call(g, { action: 'viserCahier', code: 'admin999', items: it, vise: true, remarque: 'ok' }).ok);
+  assert.strictEqual(call(g, { action: 'cahier', code: 'admin999', from: D, to: D }).entries[0].viseLe, le, 'la date du visa ne change pas');
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);
