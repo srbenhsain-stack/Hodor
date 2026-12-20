@@ -731,6 +731,53 @@ test('inscription d\'un élève et autorisation de départ : réservées au dire
   assert.ok(st.some(s => s.n === 2), 'annulation : remis dans la liste');
 });
 
+test('professeur muté / nouveau : cours repris par un remplaçant ou en poste vacant, arrivée', () => {
+  const g = createGas();
+  seed(g);
+  g.ss.getSheetByName('Professeurs').data.push(['cens111', 'M. Censeur', '', '*', 'Censeur', 'Oui']);
+  call(g, { action: 'saveEdt', code: 'admin999', jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-3', prof: 'Mme Essai', salle: 'Salle 7' });
+  call(g, { action: 'saveEdt', code: 'admin999', jour: 'Mardi', seance: '09:00-10:00', classe: '2BACL-1', prof: 'Mme Essai' });
+  const P = () => call(g, { action: 'profs', code: 'admin999' });
+  const essai = P().profs.filter(x => x.name === 'Mme Essai')[0];
+  assert.strictEqual(essai.cours, 2);
+  assert.match(call(g, { action: 'departProf', code: 'prof1234', row: essai.row, origName: essai.name, type: 'Mutation' }).error, /direction/);
+  assert.match(call(g, { action: 'departProf', code: 'admin999', row: essai.row, origName: essai.name, type: 'X' }).error, /invalide/);
+  // mutation sans remplaçant : poste vacant
+  const r = call(g, { action: 'departProf', code: 'cens111', row: essai.row, origName: essai.name, type: 'Mutation', date: '2026-12-15', etab: 'Lycée Z' });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepStrictEqual([r.cours, r.vacant], [2, 'Poste vacant · Mme Essai']);
+  assert.strictEqual(call(g, { action: 'login', code: 'prof5678' }).ok, false, 'son code ne fonctionne plus');
+  let l = P();
+  assert.ok(!l.profs.some(x => x.name === 'Mme Essai'));
+  assert.deepStrictEqual(l.vacants, [{ name: 'Poste vacant · Mme Essai', cours: 2 }]);
+  assert.deepStrictEqual([l.mouvements[0].type, l.mouvements[0].etab, l.mouvements[0].remplacant], ['Mutation', 'Lycée Z', '']);
+  // l'horaire d'un poste vacant reste modifiable
+  const ed = call(g, { action: 'edt', code: 'admin999' });
+  const vrow = (ed.edt || []).filter(e => e.jour === 'Mardi')[0];
+  assert.ok(vrow && /^Poste vacant/.test(vrow.prof), JSON.stringify(ed).slice(0, 300));
+  const sv = (call(g, { action: 'saveEdt', code: 'admin999', row: vrow.row, origKey: [vrow.jour, vrow.seance, vrow.classe, vrow.prof].join('|'),
+    jour: 'Mardi', seance: '10:00-11:00', classe: '2BACL-1', prof: vrow.prof, salle: 'Salle 2' }));
+  assert.ok(sv.ok, JSON.stringify(sv));
+  // nouveau professeur qui reprend le poste vacant
+  assert.match(call(g, { action: 'saveProf', code: 'admin999', name: 'm. test', role: 'prof', profCode: 'nouveau@27' }).error, /existe déjà/);
+  const n = call(g, { action: 'saveProf', code: 'admin999', name: 'Mme Nouvelle', matiere: 'Arabe', role: 'prof', classes: ['2BACL-3'],
+    profCode: 'nouvelle@27', etab: 'Lycée Z', date: '2026-12-16', reprend: 'Poste vacant · Mme Essai' });
+  assert.ok(n.ok, JSON.stringify(n));
+  assert.strictEqual(n.repris, 2);
+  const lg = call(g, { action: 'login', code: 'nouvelle@27' });
+  assert.deepStrictEqual(lg.classes.map(c => c.name).sort(), ['2BACL-1', '2BACL-3']);
+  l = P();
+  assert.deepStrictEqual(l.vacants, []);
+  assert.deepStrictEqual([l.mouvements[0].type, l.mouvements[0].prof, l.mouvements[0].remplacant], ['Arrivée', 'Mme Nouvelle', 'Mme Essai']);
+  // mutation avec remplaçant : les cours passent directement
+  const nv = l.profs.filter(x => x.name === 'Mme Nouvelle')[0];
+  const r2 = call(g, { action: 'departProf', code: 'admin999', row: nv.row, origName: nv.name, type: 'Retraite', remplacant: 'M. Test' });
+  assert.ok(r2.ok && r2.cours === 2 && r2.vacant === '', JSON.stringify(r2));
+  const t = call(g, { action: 'login', code: 'prof1234' }).classes.map(c => c.name).sort();
+  assert.deepStrictEqual(t, ['2BACL-1', '2BACL-2', '2BACL-3']);
+  assert.match(call(g, { action: 'departProf', code: 'admin999', row: P().profs.filter(x => x.self)[0].row, origName: 'Direction', type: 'Autre' }).error, /propre|professeurs/);
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);

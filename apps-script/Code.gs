@@ -30,6 +30,11 @@ var SHEET_MOUV = 'Mouvements élèves';
 var HEAD_MOUV = ['ID', 'Date', 'Type', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif / détail', 'Établissement',
                  'Demandé par', 'Statut', 'Décidé le', 'Saisi par', 'Décidé par'];
 var TYPES_DEPART = ['Abandon', 'Transfert', 'Autre'];
+var SHEET_MVPROF = 'Mouvements profs';
+var HEAD_MVPROF = ['ID', 'Date', 'Type', 'Professeur', 'Matière', 'Classes', 'Établissement', 'Cours repris par', 'Saisi par', 'Enregistré le'];
+var TYPES_DEPART_PROF = ['Mutation', 'Retraite', 'Démission', 'Autre'];
+var VACANT = 'Poste vacant · ';
+function isVacant_(name) { return String(name || '').indexOf(VACANT) === 0; }
 
 var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
 var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
@@ -166,6 +171,7 @@ function doPost(e) {
       case 'inscrire':     return json_(inscrire_(prof, req));
       case 'demandeDepart': return json_(demandeDepart_(prof, req));
       case 'deciderDepart': return json_(deciderDepart_(prof, req));
+      case 'departProf':   return json_(departProf_(prof, req));
       default:        return json_({ ok: false, error: 'Action inconnue.' });
     }
   } catch (err) {
@@ -477,9 +483,14 @@ function listProfs_(prof) {
   var profs = t.profs.filter(function (p) { return p.codeKey || p.rawName; }).map(function (p) {
     return { row: p.row, name: p.name, matiere: p.matiere, classes: p.classes, role: p.role,
              edtClasses: edtClassesOf_(p.rawName || p.name, edt).filter(function (c) { return p.classes.indexOf(c) < 0; }),
-             personal: p.personal, self: p.row === prof.row };
+             personal: p.personal, self: p.row === prof.row,
+             cours: edt.filter(function (e) { return normName_(e.prof) === normName_(p.rawName || p.name); }).length };
   });
-  return { ok: true, profs: profs, classes: readStudents_().order };
+  var vac = {};
+  edt.forEach(function (e) { if (isVacant_(e.prof)) vac[e.prof] = (vac[e.prof] || 0) + 1; });
+  return { ok: true, profs: profs, classes: readStudents_().order,
+           vacants: Object.keys(vac).map(function (k) { return { name: k, cours: vac[k] }; }),
+           mouvements: readMvProfs_().slice(-40).reverse() };
 }
 
 /** Ajoute (sans row) ou modifie un professeur. profCode fourni = nouveau code provisoire. */
@@ -512,7 +523,9 @@ function saveProf_(prof, req) {
     } else {
       if (!code) throw new Error('Indiquez un code provisoire.');
       assertCodeFree_(t, code, -1);
+      if (t.profs.some(function (x) { return normName_(x.rawName) === normName_(name); })) throw new Error('Ce nom existe déjà : ' + name);
       row = t.sh.getLastRow() + 1;
+      var nouveau = true;
     }
     setProfCell_(t, row, 'name', name);
     setProfCell_(t, row, 'matiere', matiere);
@@ -522,7 +535,16 @@ function saveProf_(prof, req) {
       setProfCell_(t, row, 'code', code);
       setProfCell_(t, row, 'personal', ''); // code provisoire : à changer à la prochaine connexion
     }
-    return { ok: true, row: row };
+    var repris = 0;
+    if (req.reprend) {
+      if (!isVacant_(req.reprend) || role !== 'prof') throw new Error('Poste vacant introuvable.');
+      repris = setEdtProf_(req.reprend, name);
+    }
+    if (nouveau && role === 'prof') {
+      appendT_(sheetT_(SHEET_MVPROF, HEAD_MVPROF), [Utilities.getUuid(), req.date ? checkDate_(req.date) : today_(), 'Arrivée', name, matiere,
+        classes.join(', '), txt_(req.etab, 120), repris ? String(req.reprend).slice(VACANT.length) : '', prof.name, nowStr_()]);
+    }
+    return { ok: true, row: row, repris: repris };
   } finally {
     lock.releaseLock();
   }
@@ -790,7 +812,7 @@ function saveEdt_(prof, req) {
   var known = profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.some(function (p) {
     return normName_(p.rawName) === normName_(name);
   });
-  if (!known) throw new Error('Professeur inconnu : ' + name);
+  if (!known && !isVacant_(name)) throw new Error('Professeur inconnu : ' + name);
   var salle = String(req.salle || '').trim().slice(0, 40);
 
   var lock = LockService.getScriptLock();
@@ -2435,6 +2457,70 @@ function deciderDepart_(prof, req) {
     sh.getRange(m.row, 11, 1, 2).setNumberFormat('@').setValues([[statut, nowStr_()]]);
     sh.getRange(m.row, 14).setNumberFormat('@').setValues([[prof.name]]);
     return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Arrivées et départs des professeurs                                */
+/* ------------------------------------------------------------------ */
+
+function readMvProfs_() {
+  var sh = ss_() && ss_().getSheetByName(SHEET_MVPROF);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_MVPROF.length).map(function (r) {
+    return { id: String(r[0]), date: cellDate_(r[1]), type: String(r[2]), prof: String(r[3]), matiere: String(r[4]),
+             classes: String(r[5]), etab: String(r[6]), remplacant: String(r[7]), par: String(r[8]) };
+  }).filter(function (m) { return m.id; });
+}
+
+/** Remplace le professeur « from » par « to » dans l'emploi du temps ; renvoie le nombre de cours. */
+function setEdtProf_(from, to) {
+  var sh = ss_().getSheetByName(SHEET_EDT);
+  if (!sh) return 0;
+  var n = 0;
+  readEdt_().forEach(function (e) {
+    if (normName_(e.prof) !== normName_(from)) return;
+    sh.getRange(e.row, 4).setNumberFormat('@').setValues([[to]]);
+    n++;
+  });
+  return n;
+}
+
+/**
+ * Directeur / censeur : un professeur quitte l'établissement (mutation, retraite…).
+ * Son code ne fonctionne plus ; ses cours passent au remplaçant, ou deviennent « Poste vacant · Nom »
+ * (à reprendre par le nouveau professeur). Les absences et le cahier de textes déjà saisis sont conservés.
+ */
+function departProf_(prof, req) {
+  requireRole_(prof, GESTION_PROFS);
+  var type = String(req.type || '');
+  if (TYPES_DEPART_PROF.indexOf(type) < 0) throw new Error('Type de départ invalide.');
+  var date = req.date ? checkDate_(req.date) : today_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var t = profsTableForWrite_();
+    var row = Number(req.row) || 0;
+    checkTarget_(t, row, req.origName);
+    if (row === prof.row) throw new Error('Vous ne pouvez pas enregistrer votre propre départ.');
+    var cible = t.profs.filter(function (p) { return p.row === row; })[0];
+    if (cible.role !== 'prof') throw new Error('Réservé aux professeurs.');
+    var to = String(req.remplacant || '').trim(), dest = null;
+    if (to) {
+      dest = t.profs.filter(function (p) { return normName_(p.rawName) === normName_(to); })[0];
+      if (!dest || dest.role !== 'prof' || dest.row === row) throw new Error('Remplaçant invalide.');
+      // ses classes « cochées » passent aussi au remplaçant
+      var merged = dest.classes.slice();
+      cible.classes.forEach(function (c) { if (c !== '*' && merged.indexOf(c) < 0) merged.push(c); });
+      setProfCell_(t, dest.row, 'classes', merged.join(', '));
+    }
+    var n = setEdtProf_(cible.rawName, dest ? dest.rawName : VACANT + cible.rawName);
+    appendT_(sheetT_(SHEET_MVPROF, HEAD_MVPROF), [Utilities.getUuid(), date, type, cible.rawName, cible.matiere,
+      cible.classes.join(', '), txt_(req.etab, 120), dest ? dest.rawName : '', prof.name, nowStr_()]);
+    t.sh.deleteRows(row, 1);
+    return { ok: true, cours: n, vacant: dest ? '' : VACANT + cible.rawName };
   } finally {
     lock.releaseLock();
   }

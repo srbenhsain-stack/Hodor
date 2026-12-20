@@ -284,7 +284,8 @@
         </div>
         <div class="card grid-card">
           <h3>🗓 Emploi du temps · جدول الحصص</h3>
-          <p class="muted small">La semaine en grille, avec les salles : par classe, par professeur ou par salle.</p>
+          <p class="muted small">La semaine en grille, avec les salles : par classe, par professeur ou par salle.
+            <b>Touchez une case</b> pour changer un cours ou en ajouter un.</p>
           <div class="seg seg3" id="grMode" role="tablist">
             <button type="button" class="seg-btn active" data-gr="classe">Classe</button>
             <button type="button" class="seg-btn" data-gr="prof">Professeur</button>
@@ -571,7 +572,14 @@
         <p class="muted small">Ajoutez un professeur avec un code provisoire : il devra le changer à sa première connexion.
           En cas d'oubli, donnez-lui un nouveau code provisoire.</p>
         <button id="addProfBtn" type="button" class="btn-primary btn-block">+ Ajouter un professeur</button>
+        <div id="vacProfList"></div>
         <div id="profList" class="prof-list"></div>
+      </div>
+      <div class="card">
+        <h3>🔁 Arrivées et départs des professeurs</h3>
+        <p class="muted small">Nouveau professeur : « + Ajouter un professeur ». Mutation ou départ : « Modifier » puis « Mutation / départ ».
+          Ses cours passent à un remplaçant ou restent en « poste vacant » jusqu'à l'arrivée du nouveau professeur.</p>
+        <div id="mvProfList"></div>
       </div>
       </div>
     </section>
@@ -716,12 +724,41 @@
           <button id="pmSuggest" type="button" class="btn-outline">Proposer</button>
         </div>
         <small id="pmCodeHelp" class="muted"></small></label>
+      <div id="pmNewWrap" class="hidden">
+        <label class="field"><span>Venant de (établissement, facultatif)</span>
+          <input id="pmEtab" type="text" placeholder="Ex. : Lycée Ibn Khaldoun"></label>
+        <label class="field"><span>Date d'arrivée</span><input id="pmDate" type="date"></label>
+        <label class="field" id="pmReprendWrap"><span>Reprend les cours de (poste vacant)</span>
+          <select id="pmReprend"></select></label>
+      </div>
       <p id="pmError" class="error" role="alert"></p>
       <div class="modal-actions">
         <button id="pmSave" type="submit" class="btn-primary">Enregistrer</button>
         <button id="pmCancel" type="button" class="btn-outline">Annuler</button>
       </div>
+      <button id="pmDepart" type="button" class="btn-outline btn-block hidden">🚪 Mutation / départ de l'établissement</button>
       <button id="pmDelete" type="button" class="btn-danger btn-block hidden">Supprimer ce professeur</button>
+    </form>
+  </div>
+
+  <!-- Départ d'un professeur (mutation, retraite…) -->
+  <div id="departModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="dpTitle">
+    <form id="departForm" class="modal-box" autocomplete="off">
+      <h3 id="dpTitle">Départ du professeur</h3>
+      <p id="dpInfo" class="muted small"></p>
+      <label class="field"><span>Motif</span>
+        <select id="dpType"><option value="Mutation">Mutation (transfert)</option><option value="Retraite">Retraite</option>
+          <option value="Démission">Démission</option><option value="Autre">Autre</option></select></label>
+      <label class="field"><span>Date de départ</span><input id="dpDate" type="date"></label>
+      <label class="field" id="dpEtabWrap"><span>Muté vers (établissement)</span>
+        <input id="dpEtab" type="text" placeholder="Ex. : Lycée Moulay Ismail"></label>
+      <label class="field"><span>Ses cours passent à</span><select id="dpRemp"></select>
+        <small class="muted">« Poste vacant » : les cours restent dans l'emploi du temps ; le nouveau professeur les reprendra à son arrivée.</small></label>
+      <p id="dpError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <button id="dpSave" type="submit" class="btn-danger">Enregistrer le départ</button>
+        <button id="dpCancel" type="button" class="btn-outline">Annuler</button>
+      </div>
     </form>
   </div>
 

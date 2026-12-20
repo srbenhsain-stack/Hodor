@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.24.0';
+  var VERSION = '1.25.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3666,6 +3666,19 @@
         (p.personal ? '<span class="tag ok">Code personnel</span>' : '<span class="tag temp">Code provisoire</span>') +
         '</div><button type="button" class="btn-outline btn-small-x" data-prof="' + p.row + '">Modifier</button></div>';
     }).join('') || '<p class="muted">Aucun professeur.</p>';
+    var vac = state.profsData.vacants || [];
+    $('vacProfList').innerHTML = vac.length ? '<div class="vacp-box"><b>⚠ Postes vacants</b>' + vac.map(function (v) {
+      return '<span>' + esc(v.name.replace(/^Poste vacant · /, '')) + ' · ' + v.cours + ' h/semaine sans professeur</span>';
+    }).join('') + '<small>Ajoutez le nouveau professeur et choisissez « Reprend les cours de ».</small></div>' : '';
+    var mv = state.profsData.mouvements || [];
+    $('mvProfList').innerHTML = mv.length ? mv.map(function (m) {
+      var arr = m.type === 'Arrivée';
+      return '<div class="mvp ' + (arr ? 'in' : 'out') + '"><span class="mvp-ic">' + (arr ? '➜' : '⇠') + '</span><div><b>' + esc(m.prof) + '</b>' +
+        '<span class="muted small">' + esc(m.type) + ' · ' + fmtDate(m.date) + (m.matiere ? ' · ' + esc(m.matiere) : '') +
+        (m.etab ? (arr ? ' · venant de ' : ' · vers ') + esc(m.etab) : '') + '</span>' +
+        (m.remplacant ? '<span class="small">' + (arr ? 'Reprend les cours de ' : 'Cours repris par ') + esc(m.remplacant) + '</span>' :
+          (!arr ? '<span class="small warn-text">Cours en poste vacant</span>' : '')) + '</div></div>';
+    }).join('') : '<p class="muted small">Aucun mouvement enregistré.</p>';
   }
 
   function openProfModal(p) {
@@ -3705,6 +3718,15 @@
     $('pmCodeHelp').textContent = p ? 'Laissez vide pour ne pas changer son code.' :
       'À communiquer au professeur. Il devra le changer à sa première connexion.';
     $('pmDelete').classList.toggle('hidden', !p || p.self);
+    $('pmDepart').classList.toggle('hidden', !p || p.self || p.role !== 'prof');
+    $('pmNewWrap').classList.toggle('hidden', !!p);
+    $('pmEtab').value = ''; $('pmDate').value = today();
+    var vac = (state.profsData && state.profsData.vacants) || [];
+    $('pmReprend').innerHTML = '<option value="">— Aucun (nouveau poste) —</option>' + vac.map(function (v) {
+      return '<option value="' + esc(v.name) + '">' + esc(v.name.replace(/^Poste vacant · /, '')) + ' (' + v.cours + ' h)</option>';
+    }).join('');
+    if (!p && vac.length === 1) $('pmReprend').value = vac[0].name;
+    $('pmReprendWrap').classList.toggle('hidden', !vac.length);
     $('pmError').textContent = '';
     $('profModal').classList.remove('hidden');
   }
@@ -3729,15 +3751,59 @@
     };
     if (code) body.profCode = code;
     if (p) { body.row = p.row; body.origName = p.name; }
+    else if (role === 'prof') { body.etab = $('pmEtab').value.trim(); body.date = $('pmDate').value; body.reprend = $('pmReprend').value; }
     $('pmSave').disabled = true;
-    api('saveProf', body).then(function () {
+    api('saveProf', body).then(function (res) {
       closeProfModal();
-      toast(code ? 'Enregistré ✓ Code provisoire : ' + code : 'Enregistré ✓', 'ok', code ? 6000 : 2500);
+      if (res && res.repris) state.edtData = null;
+      toast((code ? 'Enregistré ✓ Code provisoire : ' + code : 'Enregistré ✓') + (res && res.repris ? ' · ' + res.repris + ' cours repris' : ''), 'ok', code ? 6000 : 2500);
       loadProfs();
       if (p && p.self) refreshProfile(false);
     }).catch(function (err) {
       $('pmError').textContent = err.network ? 'Pas de connexion.' : err.message;
     }).finally(function () { $('pmSave').disabled = false; });
+  }
+
+  function openDepart() {
+    var p = state.editProf;
+    if (!p) return;
+    var all = (state.profsData && state.profsData.profs) || [];
+    var others = all.filter(function (x) { return x.role === 'prof' && x.row !== p.row; }).sort(function (a, b) {
+      return ((b.matiere === p.matiere) - (a.matiere === p.matiere)) || a.name.localeCompare(b.name, 'fr');
+    });
+    $('dpTitle').textContent = 'Départ : ' + p.name;
+    $('dpInfo').innerHTML = esc(p.matiere || '') + (p.cours ? ' · <b>' + p.cours + ' cours</b> par semaine dans l\'emploi du temps' : '') +
+      '. Son code ne fonctionnera plus ; ses absences et son cahier de textes restent archivés.';
+    $('dpType').value = 'Mutation';
+    $('dpDate').value = today();
+    $('dpEtab').value = '';
+    $('dpEtabWrap').classList.remove('hidden');
+    $('dpRemp').innerHTML = '<option value="">— Poste vacant (nouveau professeur à venir) —</option>' + others.map(function (x) {
+      return '<option value="' + esc(x.name) + '">' + esc(x.name) + (x.matiere ? ' — ' + esc(x.matiere) : '') + '</option>';
+    }).join('');
+    $('dpError').textContent = '';
+    $('profModal').classList.add('hidden');
+    $('departModal').classList.remove('hidden');
+  }
+
+  function onDepartSave(ev) {
+    ev.preventDefault();
+    var p = state.editProf;
+    if (!p) return;
+    var remp = $('dpRemp').value;
+    if (!confirm(p.name + ' quitte l\'établissement (' + $('dpType').value + ').\n' +
+      (remp ? 'Ses cours passent à ' + remp + '.' : 'Ses cours restent en poste vacant.') + '\nConfirmer ?')) return;
+    $('dpSave').disabled = true;
+    api('departProf', { row: p.row, origName: p.name, type: $('dpType').value, date: $('dpDate').value,
+                        etab: $('dpEtab').value.trim(), remplacant: remp }).then(function (res) {
+      $('departModal').classList.add('hidden');
+      state.editProf = null;
+      state.edtData = null;
+      toast('Départ enregistré ✓' + (res.cours ? ' · ' + res.cours + ' cours ' + (remp ? 'transférés' : 'en poste vacant') : ''), 'ok', 4000);
+      loadProfs();
+    }).catch(function (err) {
+      $('dpError').textContent = err.network ? 'Pas de connexion.' : err.message;
+    }).finally(function () { $('dpSave').disabled = false; });
   }
 
   function onProfDelete() {
@@ -4333,7 +4399,9 @@
       return list.map(function (e) {
         var main = mode === 'classe' ? (e.matiere || e.prof) : e.classe;
         var sub = mode === 'classe' ? [e.matiere ? e.prof : '', e.salle] : mode === 'prof' ? [e.salle] : [e.prof, e.matiere];
-        return '<div class="gr-c" style="background:' + grColor(mode === 'classe' ? (e.matiere || e.prof) : e.classe) + '"><b>' + esc(main) + '</b>' +
+        var vac = /^Poste vacant · /.test(e.prof);
+        return '<div class="gr-c' + (vac ? ' gr-vac' : '') + '"' + (print ? '' : ' data-edt="' + e.row + '"') +
+          ' style="background:' + (vac ? '#fee2e2' : grColor(mode === 'classe' ? (e.matiere || e.prof) : e.classe)) + '"><b>' + esc(main) + '</b>' +
           sub.filter(Boolean).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>';
       }).join('');
     };
@@ -4347,7 +4415,7 @@
         var pause = i > 0 && SEANCES[i - 1].slice(6) !== se.slice(0, 5);
         return (pause ? '<tr class="gr-pause"><td colspan="' + (JOURS.length + 1) + '"></td></tr>' : '') +
           '<tr><th class="gr-h">' + se.slice(0, 5) + '<small>' + se.slice(6) + '</small></th>' + JOURS.map(function (j) {
-            return '<td>' + cell(at[j + '|' + se] || []) + '</td>';
+            return '<td' + (print ? '' : ' data-cell="' + esc(j + '|' + se) + '"') + '>' + cell(at[j + '|' + se] || []) + '</td>';
           }).join('') + '</tr>';
       }).join('') + '</tbody></table>' +
       '<p class="gr-foot">' + heures + ' heure' + (heures > 1 ? 's' : '') + ' par semaine</p></div>';
@@ -4416,9 +4484,27 @@
     }).join('') || '<p class="muted center">Aucun cours. Ajoutez le premier avec « + Ajouter un cours ».</p>';
   }
 
-  function openEdtModal(e) {
+  function onGridClick(ev) {
+    var d = state.edtData;
+    if (!d || !ev.target.closest) return;
+    var c = ev.target.closest('[data-edt]');
+    if (c) {
+      var row = Number(c.getAttribute('data-edt'));
+      openEdtModal(d.edt.filter(function (e) { return e.row === row; })[0] || null);
+      return;
+    }
+    var td = ev.target.closest('[data-cell]');
+    if (!td) return;
+    var k = td.getAttribute('data-cell').split('|'), mode = state.grMode || 'classe', v = $('grSel').value;
+    var pre = { jour: k[0], seance: k[1] };
+    pre[mode] = v;
+    openEdtModal(null, pre);
+  }
+
+  function openEdtModal(e, pre) {
     var d = state.edtData;
     if (!d) return;
+    pre = pre || {};
     state.editEdt = e;
     var opt = function (v, label) { return '<option value="' + esc(v) + '">' + esc(label || v) + '</option>'; };
     $('emJour').innerHTML = JOURS.map(function (j) { return opt(j); }).join('');
@@ -4429,12 +4515,15 @@
     $('emProf').innerHTML = d.profs.filter(function (p) { return p.role === 'prof'; }).map(function (p) {
       return opt(p.name, p.name + (p.matiere ? ' — ' + p.matiere : ''));
     }).join('');
+    var vacs = {};
+    d.edt.forEach(function (x) { if (/^Poste vacant · /.test(x.prof)) vacs[x.prof] = true; });
+    $('emProf').innerHTML += Object.keys(vacs).map(function (v) { return opt(v, '⚠ ' + v); }).join('');
     var fc = $('edtFilterClasse').value, fp = $('edtFilterProf').value;
-    $('emJour').value = e ? e.jour : (jourOf(today()) || 'Lundi');
-    $('emSeance').value = e ? e.seance : SEANCES[0];
-    $('emClasse').value = e ? e.classe : (fc || d.classes[0] || '');
-    if (e || fp) $('emProf').value = e ? e.prof : fp;
-    $('emSalle').value = e ? (e.salle || '') : '';
+    $('emJour').value = e ? e.jour : (pre.jour || jourOf(today()) || 'Lundi');
+    $('emSeance').value = e ? e.seance : (pre.seance || SEANCES[0]);
+    $('emClasse').value = e ? e.classe : (pre.classe || fc || d.classes[0] || '');
+    if (e || pre.prof || fp) $('emProf').value = e ? e.prof : (pre.prof || fp);
+    $('emSalle').value = e ? (e.salle || '') : (pre.salle || '');
     var salles = {};
     d.edt.forEach(function (x) { if (x.salle) salles[x.salle] = true; });
     $('sallesList').innerHTML = Object.keys(salles).sort().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
@@ -4615,6 +4704,11 @@
       fillGrid();
     });
     $('grSel').addEventListener('change', renderGrid);
+    $('grOut').addEventListener('click', onGridClick);
+    $('pmDepart').addEventListener('click', openDepart);
+    $('departForm').addEventListener('submit', onDepartSave);
+    $('dpCancel').addEventListener('click', function () { $('departModal').classList.add('hidden'); state.editProf = null; });
+    $('dpType').addEventListener('change', function () { $('dpEtabWrap').classList.toggle('hidden', $('dpType').value !== 'Mutation'); });
     $('grPrint').addEventListener('click', function () { printGrid(false); });
     $('grPrintAll').addEventListener('click', function () { printGrid(true); });
     $('ouJour').addEventListener('change', renderOu);

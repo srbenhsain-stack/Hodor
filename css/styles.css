@@ -862,3 +862,18 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .grp .gr-c { border-radius: 0; font-size: 9pt; min-height: 15mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .grp .gr-c b { font-size: 9.5pt; }
 .grp .gr-pause td { height: 2mm; border: 0; }
+
+/* v1.25 — arrivées / départs des professeurs, grille modifiable */
+.vacp-box { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 10px 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 4px; color: #991b1b; }
+.vacp-box small { color: #7f1d1d; }
+.mvp { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line, #e5e7eb); }
+.mvp:last-child { border-bottom: 0; }
+.mvp > div { display: flex; flex-direction: column; gap: 2px; }
+.mvp-ic { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+.mvp.in .mvp-ic { background: #dcfce7; color: #166534; }
+.mvp.out .mvp-ic { background: #fee2e2; color: #991b1b; }
+#grOut td[data-cell] { cursor: pointer; }
+#grOut td[data-cell]:empty:hover { background: #eef2ff; }
+#grOut .gr-c[data-edt] { cursor: pointer; }
+.gr-c.gr-vac { outline: 1px dashed #dc2626; }
+#pmDepart { margin-top: 8px; }

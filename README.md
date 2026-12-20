@@ -184,6 +184,7 @@ node tests/import-notes.test.js  # importar listas/horario, archivar, notas CC1/
 node tests/journee.test.js   # accueil «Ma journée» del profesor (hora fijada)
 node tests/eleves.test.js    # inscripción y baja de un alumno
 node tests/edt-grille.test.js  # horario en cuadrícula (clase, profesor, aula) e impresión
+node tests/profs-mouv.test.js   # cambiar el horario desde la cuadrícula, profesor trasladado / nuevo
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```
@@ -358,3 +359,16 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
   **por clase, por profesor o por aula**, generada automáticamente a partir del horario importado (o añadido a mano).
 - **🖨 Imprimer** (A4 apaisado) o **🖨 Tout imprimer** (una página por clase, profesor o aula).
 - En la pantalla de entrada, el botón del ojo (ojo / ojo tachado) muestra u oculta el código.
+
+## Cambiar el horario · profesor trasladado o nuevo (v1.25)
+
+- **Cambiar el horario**: Direction → *Emploi du temps* → en la cuadrícula, **toca un curso** para cambiar día, hora,
+  aula o profesor, o **toca una casilla vacía** para añadir un curso (día, hora y clase ya rellenados).
+- **Profesor trasladado (mutation), jubilado…**: *Professeurs* → *Modifier* → **🚪 Mutation / départ**. Se elige el motivo,
+  la fecha, el instituto de destino y a quién pasan sus cursos: otro profesor, o **« Poste vacant »**.
+  Su código deja de funcionar; sus ausencias y su cuaderno de textos se conservan.
+- **Profesor nuevo**: *+ Ajouter un professeur* → « Venant de » y **« Reprend les cours de »** (puesto vacante):
+  recibe directamente todo el horario del profesor que se fue.
+- Los puestos vacantes salen en rojo en la cuadrícula y en *Professeurs*. Todo queda registrado en la hoja
+  **« Mouvements profs »** y en la lista « Arrivées et départs des professeurs ».
+- Requiere copiar el nuevo `Code.gs` (nueva versión de la implementación).
