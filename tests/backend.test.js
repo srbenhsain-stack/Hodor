@@ -853,6 +853,40 @@ test('contacts des parents : surveillance et directeur seulement, import collé,
   assert.strictEqual(call(g, { action: 'convocations', code: 'surv222' }).convocations[0].contact.parent, 'Père exemple');
 });
 
+test('certificat médical : dépôt par le professeur (Drive), validation par la direction → absence au calendrier', () => {
+  const g = createGas();
+  seed(g);
+  g.ss.getSheetByName('Professeurs').data.push(['cens111', 'M. Censeur', '', '*', 'Censeur', 'Oui']);
+  const data = Buffer.from('%PDF-1.4 exemple').toString('base64');
+  assert.match(call(g, { action: 'deposerCertificat', code: 'prof5678', du: '2026-12-21', au: '2026-12-23', fichier: { type: 'text/html', data } }).error, /Format/);
+  assert.match(call(g, { action: 'deposerCertificat', code: 'prof5678', du: '2026-12-23', au: '2026-12-21', fichier: { type: 'application/pdf', data } }).error, /fin/);
+  const d = call(g, { action: 'deposerCertificat', code: 'prof5678', du: '2026-12-21', au: '2026-12-23', motif: 'Certificat médical',
+    fichier: { type: 'application/pdf', name: 'x.pdf', data } });
+  assert.ok(d.ok, JSON.stringify(d));
+  // le professeur voit le sien (sans lien Drive), pas ceux des autres
+  let mine = call(g, { action: 'certificats', code: 'prof5678' });
+  assert.deepStrictEqual([mine.certificats.length, mine.certificats[0].statut, mine.certificats[0].url], [1, 'Reçu', undefined]);
+  assert.strictEqual(call(g, { action: 'certificats', code: 'prof1234' }).certificats.length, 0);
+  assert.match(call(g, { action: 'certificatFichier', code: 'prof1234', id: d.id }).error, /direction/);
+  const all = call(g, { action: 'certificats', code: 'cens111' });
+  assert.deepStrictEqual([all.nouveaux, all.certificats[0].prof], [1, 'Mme Essai']);
+  assert.ok(/drive\.google\.com/.test(all.certificats[0].url));
+  const f = call(g, { action: 'certificatFichier', code: 'admin999', id: d.id });
+  assert.deepStrictEqual([f.type, Buffer.from(f.data, 'base64').toString()], ['application/pdf', '%PDF-1.4 exemple']);
+  assert.match(call(g, { action: 'traiterCertificat', code: 'prof5678', id: d.id, statut: 'Validé' }).error, /direction/);
+  const v = call(g, { action: 'traiterCertificat', code: 'admin999', id: d.id, statut: 'Validé', remplacant: 'M. Test' });
+  assert.ok(v.ok && v.conge, JSON.stringify(v));
+  const cg = call(g, { action: 'calendrier', code: 'admin999' });
+  const c = (cg.conges || []).filter(x => x.prof === 'Mme Essai')[0];
+  assert.ok(c && c.du === '2026-12-21' && c.au === '2026-12-23' && c.remplacant === 'M. Test', JSON.stringify(cg).slice(0, 300));
+  mine = call(g, { action: 'certificats', code: 'prof5678' });
+  assert.deepStrictEqual([mine.certificats[0].statut, mine.certificats[0].par], ['Validé', 'Direction']);
+  // second certificat sur la même période : validé sans doublon d'absence
+  const d2 = call(g, { action: 'deposerCertificat', code: 'prof5678', du: '2026-12-22', au: '2026-12-22', fichier: { type: 'image/jpeg', data } });
+  const v2 = call(g, { action: 'traiterCertificat', code: 'cens111', id: d2.id, statut: 'Validé' });
+  assert.ok(v2.ok && !v2.conge && /déjà/.test(v2.info));
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);

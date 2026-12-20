@@ -187,6 +187,7 @@ node tests/edt-grille.test.js  # horario en cuadrícula (clase, profesor, aula) 
 node tests/profs-mouv.test.js   # cambiar el horario desde la cuadrícula, profesor trasladado / nuevo
 node tests/rapport-censeur.test.js  # el censeur envía al director el estado del cuaderno de textes
 node tests/contacts.test.js       # contactos de los padres: alta, importación, llamar / WhatsApp
+node tests/certificat.test.js      # el profesor envía el certificado médico; la dirección lo ve y lo valida
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```
@@ -411,3 +412,10 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Botones **📞 llamar** y **WhatsApp** (mensaje ya escrito en árabe y francés). En cada convocatoria el mensaje lleva fecha, hora y motivo.
 - También en la ficha del alumno (búsqueda). El censeur y los profesores **no** ven los teléfonos.
 - Los números solo se guardan en la Google Sheet (hoja « Contacts parents »), nunca en el repositorio. Requiere el nuevo `Code.gs`.
+
+## Certificados médicos de los profesores (v1.30)
+
+- **Profesor** · Compte → « 🩺 Certificat médical · شهادة طبية »: elige las fechas y el tipo (certificado médico, baja, convocatoria…), hace una **foto** del certificado o elige un **PDF**, y pulsa Envoyer. La foto se comprime en el móvil. En « Mes dépôts » ve el estado: Reçu / Validé / Refusé (con el motivo).
+- **Director y censeur** · Aujourd'hui → recuadro « 🩺 Certificats des professeurs » con el número de nuevos: **Voir** (abre la foto o el PDF en la app), **✔ Valider** (añade la ausencia al calendario de ausencias de los profesores) o **Refuser** (pide el motivo).
+- Los archivos se guardan en la carpeta **privada** de Google Drive « Hodor · Certificats médicaux des professeurs » (se crea sola) y el registro en la hoja « Certificats profs ». **No compartas esa carpeta**: son datos de salud.
+- Al implementar esta versión, Apps Script pide **permiso de Google Drive**: Revisar permisos → tu cuenta → Configuración avanzada → Ir a … (no seguro) → Permitir.

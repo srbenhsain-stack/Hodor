@@ -958,3 +958,18 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .pc-imp textarea { width: 100%; font: inherit; font-size: 14px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px; margin: 6px 0; }
 .pc-imp code { font-size: 12px; background: #f1f5f9; padding: 1px 4px; border-radius: 4px; }
 .tel-btn, .wa-btn, #pcStat .warn-text { white-space: nowrap; }
+
+/* v1.30 — certificats médicaux */
+.cert-card { border-top: 5px solid #0ea5e9; }
+.cert-file { display: block; position: relative; border: 2px dashed #7dd3fc; background: #f0f9ff; border-radius: 12px; padding: 14px; text-align: center; font-weight: 700; color: #075985; cursor: pointer; margin: 8px 0; }
+.cert-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ce-prev { display: block; max-width: 100%; max-height: 220px; margin: 6px auto; border-radius: 8px; border: 1px solid #e2e8f0; }
+.ce-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 8px 0; border-bottom: 1px solid #e6ecf3; }
+.ce-item > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ce-item.dir.new b::before { content: '● '; color: #dc2626; }
+.cert-box { border-top-color: #0ea5e9; }
+.cm-img { display: block; max-width: 100%; border-radius: 8px; margin: 6px 0; }
+.cm-open { display: block; text-align: center; text-decoration: none; padding: 10px; }
+#certModal { z-index: 70; }
+.ce-item .mv-actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ce-item .mv-actions button { flex: 0 0 auto; padding: 8px 12px; min-height: 0; }

@@ -253,6 +253,7 @@
         </div>
         <div id="dashRap"></div>
         <div id="dashCens"></div>
+        <div id="dashCert"></div>
         <p id="dashInfo" class="muted"></p>
         <div id="dashVac" class="notice vac-hint hidden"></div>
         <div id="dashList" class="sess-list"></div>
@@ -696,6 +697,22 @@
         <button id="installBtn2" type="button" class="btn-primary btn-block hidden">Installer l'application</button>
         <button id="logoutBtn" type="button" class="btn-danger btn-block">Se déconnecter</button>
       </div>
+      <div id="certCard" class="card cert-card">
+        <h3>🩺 Certificat médical · شهادة طبية</h3>
+        <p class="muted small">Absent ? Prenez en photo votre certificat (ou choisissez un PDF) : il est envoyé directement à la direction.</p>
+        <div class="selectors">
+          <label class="field"><span>Du</span><input id="ceDu" type="date"></label>
+          <label class="field"><span>Au</span><input id="ceAu" type="date"></label>
+          <label class="field field-wide"><span>Type</span><select id="ceMotif"><option>Certificat médical</option><option>Congé de maladie</option>
+            <option>Convocation officielle</option><option>Autre justificatif</option></select></label>
+        </div>
+        <label class="cert-file"><input id="ceFile" type="file" accept="image/*,application/pdf">
+          <span id="ceFileLbl">📷 Prendre une photo ou choisir un fichier</span></label>
+        <div id="cePreview"></div>
+        <label class="field"><span>Message (facultatif)</span><input id="ceRem" type="text" maxlength="200"></label>
+        <button id="ceSend" type="button" class="btn-primary btn-block">Envoyer à la direction</button>
+        <div id="ceList"></div>
+      </div>
       <div id="myEdtCard" class="card hidden">
         <h3>Mon emploi du temps</h3>
         <div id="myEdt"></div>
@@ -785,6 +802,15 @@
       <button id="pmDepart" type="button" class="btn-outline btn-block hidden">🚪 Mutation / départ de l'établissement</button>
       <button id="pmDelete" type="button" class="btn-danger btn-block hidden">Supprimer ce professeur</button>
     </form>
+  </div>
+
+  <!-- Affichage d'un certificat -->
+  <div id="certModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+    <div class="modal-box">
+      <h3 id="cmTitle">Certificat</h3>
+      <div id="cmBody"></div>
+      <div class="modal-actions"><button id="cmClose" type="button" class="btn-outline btn-block">Fermer</button></div>
+    </div>
   </div>
 
   <!-- Contact des parents d'un élève (directeur, surveillance) -->

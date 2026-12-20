@@ -111,7 +111,29 @@ function createGas(opts) {
       MimeType: { JSON: 'application/json' },
       createTextOutput: (s) => ({ content: s, setMimeType() { return this; }, getContent() { return this.content; } })
     },
-    Utilities: { formatDate, sleep() {}, getUuid: () => require('crypto').randomUUID() },
+    Utilities: { formatDate, sleep() {}, getUuid: () => require('crypto').randomUUID(),
+      base64Decode: (b) => Array.from(Buffer.from(String(b), 'base64')).map(x => (x > 127 ? x - 256 : x)),
+      base64Encode: (bytes) => Buffer.from((bytes || []).map(x => (x < 0 ? x + 256 : x))).toString('base64'),
+      newBlob: (bytes, type, name) => ({ bytes, type, name, getBytes() { return this.bytes; }, getContentType() { return this.type; },
+        getName() { return this.name; }, setName(n) { this.name = n; return this; } }) },
+    DriveApp: (() => {
+      const files = {}, folders = {};
+      const mkFolder = (name) => {
+        const id = 'fold-' + Object.keys(folders).length;
+        const f = { id, name, getId: () => id, setDescription() { return f; },
+          createFile(blob) {
+            const fid = 'file-' + Object.keys(files).length;
+            const file = { id: fid, blob, name: blob.name, getId: () => fid, getUrl: () => 'https://drive.google.com/file/d/' + fid + '/view',
+              setName(n) { file.name = n; return file; }, getBlob: () => blob, getMimeType: () => blob.type, getName: () => file.name };
+            files[fid] = file;
+            return file;
+          } };
+        folders[id] = f;
+        return f;
+      };
+      return { createFolder: mkFolder, getFolderById: (id) => { if (!folders[id]) throw new Error('no folder'); return folders[id]; },
+        getFileById: (id) => { if (!files[id]) throw new Error('no file'); return files[id]; }, __files: files };
+    })(),
     console
   };
   vm.createContext(ctx);

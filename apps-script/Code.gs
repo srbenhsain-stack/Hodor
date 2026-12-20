@@ -32,6 +32,10 @@ var HEAD_MOUV = ['ID', 'Date', 'Type', 'Classe', 'N°', 'Nom et prénom', 'Code 
 var TYPES_DEPART = ['Abandon', 'Transfert', 'Autre'];
 var SHEET_MVPROF = 'Mouvements profs';
 var SHEET_RAPCENS = 'Rapports du censeur';
+var SHEET_CERTIF = 'Certificats profs';
+var HEAD_CERTIF = ['ID', 'Déposé le', 'Professeur', 'Du', 'Au', 'Motif', 'Fichier', 'ID fichier', 'Statut', 'Traité par', 'Traité le', 'Remarque'];
+var MOTIFS_CERTIF = ['Certificat médical', 'Congé de maladie', 'Convocation officielle', 'Autre justificatif'];
+var TYPES_CERTIF = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 var SHEET_CONTACTS = 'Contacts parents';
 var HEAD_CONTACTS = ['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Parent / tuteur', 'Lien', 'Téléphone 1', 'Téléphone 2',
                      'Adresse', 'Remarque', 'Modifié le', 'Par'];
@@ -181,6 +185,10 @@ function doPost(e) {
       case 'departProf':   return json_(departProf_(prof, req));
       case 'rapportCahier':  return json_(rapportCahier_(prof, req));
       case 'contacts':     return json_(contacts_(prof, req));
+      case 'deposerCertificat': return json_(deposerCertificat_(prof, req));
+      case 'certificats':  return json_(certificats_(prof, req));
+      case 'certificatFichier': return json_(certificatFichier_(prof, req));
+      case 'traiterCertificat': return json_(traiterCertificat_(prof, req));
       case 'saveContact':  return json_(saveContact_(prof, req));
       case 'importContacts': return json_(importContacts_(prof, req));
       case 'rapportsCenseur': return json_(rapportsCenseur_(prof, req));
@@ -1976,6 +1984,103 @@ function cahier_(prof, req) {
   entries.sort(function (a, b) { return (b.date + b.seance).localeCompare(a.date + a.seance) || a.classe.localeCompare(b.classe); });
   missing.sort(function (a, b) { return (b.date + b.seance).localeCompare(a.date + a.seance) || a.classe.localeCompare(b.classe); });
   return { ok: true, entries: entries, profs: profs, missing: missing };
+}
+
+/* ------------------------------------------------------------------ */
+/* Certificats médicaux des professeurs (photo ou PDF → Google Drive)  */
+/* ------------------------------------------------------------------ */
+
+/** Dossier Drive privé du propriétaire du script (créé une seule fois). */
+function certifFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('CERTIF_FOLDER_ID');
+  if (id) {
+    try { return DriveApp.getFolderById(id); } catch (e) { /* dossier supprimé : on le recrée */ }
+  }
+  var f = DriveApp.createFolder('Hodor · Certificats médicaux des professeurs');
+  f.setDescription('Justificatifs déposés depuis l\'application Hodor. Dossier privé : ne pas partager.');
+  props.setProperty('CERTIF_FOLDER_ID', f.getId());
+  return f;
+}
+
+function readCertifs_() {
+  var sh = ss_() && ss_().getSheetByName(SHEET_CERTIF);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_CERTIF.length).map(function (r, i) {
+    return { row: i + 2, id: String(r[0]), depose: String(r[1]), prof: String(r[2]), du: cellDate_(r[3]), au: cellDate_(r[4]),
+             motif: String(r[5]), url: String(r[6]), fileId: String(r[7]), statut: String(r[8]) || 'Reçu',
+             par: String(r[9]), le: String(r[10]), remarque: String(r[11]) };
+  }).filter(function (c) { return c.id; });
+}
+
+/** Un professeur (ou un membre de la direction) dépose un certificat : photo ou PDF. */
+function deposerCertificat_(prof, req) {
+  var p = checkPeriod_(req);
+  var motif = MOTIFS_CERTIF.indexOf(String(req.motif)) >= 0 ? String(req.motif) : 'Certificat médical';
+  var f = req.fichier || {};
+  var type = String(f.type || '');
+  if (TYPES_CERTIF.indexOf(type) < 0) throw new Error('Format non accepté : photo (JPG, PNG) ou PDF.');
+  var data = String(f.data || '');
+  if (!data || data.length > 8 * 1024 * 1024) throw new Error('Fichier vide ou trop lourd (maximum 6 Mo).');
+  var ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf' }[type];
+  var name = p.du + ' ' + prof.name + ' - ' + motif + ext;
+  var file = certifFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(data), type, name));
+  var id = Utilities.getUuid();
+  appendT_(sheetT_(SHEET_CERTIF, HEAD_CERTIF), [id, nowStr_(), prof.name, p.du, p.au, motif, file.getUrl(), file.getId(),
+    'Reçu', '', '', txt_(req.remarque, 200)]);
+  return { ok: true, id: id };
+}
+
+function certifView_(c, staff) {
+  var o = { id: c.id, depose: c.depose, prof: c.prof, du: c.du, au: c.au, motif: c.motif, statut: c.statut, par: c.par, le: c.le, remarque: c.remarque };
+  if (staff) o.url = c.url;
+  return o;
+}
+
+/** Direction : tous les certificats ; professeur : les siens. */
+function certificats_(prof) {
+  var staff = GESTION_PROFS.indexOf(prof.role) >= 0;
+  var list = readCertifs_().filter(function (c) { return staff || normName_(c.prof) === normName_(prof.name); })
+    .reverse().slice(0, 60).map(function (c) { return certifView_(c, staff); });
+  return { ok: true, certificats: list, nouveaux: list.filter(function (c) { return c.statut === 'Reçu'; }).length };
+}
+
+/** Contenu du fichier (pour l'afficher dans l'application sans compte Google). */
+function certificatFichier_(prof, req) {
+  var c = readCertifs_().filter(function (x) { return x.id === String(req.id || ''); })[0];
+  if (!c) throw new Error('Certificat introuvable.');
+  if (GESTION_PROFS.indexOf(prof.role) < 0 && normName_(c.prof) !== normName_(prof.name)) throw new Error('Réservé à la direction.');
+  var blob = DriveApp.getFileById(c.fileId).getBlob();
+  return { ok: true, type: blob.getContentType(), name: blob.getName(), data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+/** Directeur / censeur : valide (l'absence est ajoutée au calendrier) ou refuse un certificat. */
+function traiterCertificat_(prof, req) {
+  requireRole_(prof, GESTION_PROFS);
+  var statut = String(req.statut || '');
+  if (['Validé', 'Refusé'].indexOf(statut) < 0) throw new Error('Décision invalide.');
+  var c = readCertifs_().filter(function (x) { return x.id === String(req.id || ''); })[0];
+  if (!c) throw new Error('Certificat introuvable.');
+  var conge = false, info = '';
+  if (statut === 'Validé') {
+    try {
+      saveConge_(prof, { prof: c.prof, du: c.du, au: c.au, motif: c.motif, remplacant: req.remplacant || '' });
+      conge = true;
+    } catch (e) {
+      if (!/déjà déclaré absent/.test(e.message)) throw e;
+      info = e.message;
+    }
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var rem = req.remarque == null ? c.remarque : txt_(req.remarque, 200);
+    ss_().getSheetByName(SHEET_CERTIF).getRange(c.row, 9, 1, 4).setNumberFormat('@')
+      .setValues([[statut, prof.name, nowStr_(), rem]]);
+    return { ok: true, conge: conge, info: info };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /* ------------------------------------------------------------------ */

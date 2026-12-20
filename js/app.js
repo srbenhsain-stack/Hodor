@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.29.0';
+  var VERSION = '1.30.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1112,6 +1112,7 @@
     if (name === 'Rapports') openRapports();
     if (name === 'Notes') openNotes();
     if (name === 'Jour') renderJour();
+    if (name === 'Compte') openCertCard();
     window.scrollTo(0, 0);
   }
 
@@ -2627,6 +2628,152 @@
       .finally(function () { btn.disabled = false; });
   }
 
+  /* ---------- Certificats médicaux ---------- */
+
+  var CERT_CLS = { 'Reçu': 'mid', 'Validé': 'ok', 'Refusé': 'ko' };
+  function certPeriode(c) { return c.du === c.au ? 'le ' + fmtDate(c.du) : 'du ' + fmtDate(c.du) + ' au ' + fmtDate(c.au); }
+
+  function openCertCard() {
+    if (!$('ceDu').value) { $('ceDu').value = today(); $('ceAu').value = today(); }
+    loadMesCertifs();
+  }
+
+  function loadMesCertifs() {
+    if (!state.profile) return;
+    api('certificats').then(function (r) {
+      var mine = r.certificats.filter(function (c) { return c.prof === state.profile.name; });
+      $('ceList').innerHTML = mine.length ? '<h4>Mes dépôts</h4>' + mine.slice(0, 10).map(function (c) {
+        return '<div class="ce-item"><div><b>' + esc(c.motif) + '</b><span class="muted small">' + certPeriode(c) + ' · déposé le ' + esc(fmtStamp(c.depose)) + '</span>' +
+          (c.statut !== 'Reçu' && c.par ? '<span class="small">' + esc(c.statut) + ' par ' + esc(c.par) + (c.le ? ' le ' + esc(fmtStamp(c.le)) : '') + '</span>' : '') + '</div>' +
+          '<span class="ct-chip ' + (CERT_CLS[c.statut] || 'mid') + '">' + (c.statut === 'Reçu' ? 'Envoyé ✓' : esc(c.statut)) + '</span></div>';
+      }).join('') : '';
+    }).catch(function () { $('ceList').innerHTML = ''; });
+  }
+
+  /** Photo réduite (1600 px, JPEG) pour un envoi rapide ; PDF tel quel. */
+  function readCertFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (file.type === 'application/pdf') {
+        if (file.size > 6 * 1024 * 1024) { reject(new Error('PDF trop lourd (maximum 6 Mo).')); return; }
+        var fr = new FileReader();
+        fr.onload = function () { resolve({ type: 'application/pdf', name: file.name, data: String(fr.result).split(',')[1], preview: null }); };
+        fr.onerror = function () { reject(new Error('Lecture du fichier impossible.')); };
+        fr.readAsDataURL(file);
+        return;
+      }
+      if (!/^image\//.test(file.type)) { reject(new Error('Choisissez une photo ou un PDF.')); return; }
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        var cx = cv.getContext('2d');
+        cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        var du = cv.toDataURL('image/jpeg', 0.75);
+        resolve({ type: 'image/jpeg', name: (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg', data: du.split(',')[1], preview: du });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Image illisible.')); };
+      img.src = url;
+    });
+  }
+
+  function onCertFile() {
+    var f = $('ceFile').files[0];
+    state.certFile = null;
+    $('cePreview').innerHTML = '';
+    if (!f) { $('ceFileLbl').textContent = '📷 Prendre une photo ou choisir un fichier'; return; }
+    $('ceFileLbl').textContent = '⏳ Préparation…';
+    readCertFile(f).then(function (x) {
+      state.certFile = x;
+      $('ceFileLbl').textContent = '✓ ' + (x.type === 'application/pdf' ? f.name : 'Photo prête') + ' · changer';
+      $('cePreview').innerHTML = x.preview ? '<img class="ce-prev" alt="Aperçu du certificat" src="' + x.preview + '">' : '<p class="small">📄 ' + esc(f.name) + '</p>';
+    }).catch(function (err) {
+      $('ceFileLbl').textContent = '📷 Prendre une photo ou choisir un fichier';
+      toast(err.message, 'err', 4000);
+    });
+  }
+
+  function onCertSend() {
+    if (!state.certFile) { toast('Ajoutez la photo ou le PDF du certificat.', 'warn'); return; }
+    var du = $('ceDu').value, au = $('ceAu').value || du;
+    if (!du || au < du) { toast('Vérifiez les dates.', 'warn'); return; }
+    if (!navigator.onLine) { toast('Connexion Internet nécessaire pour envoyer le certificat.', 'warn', 4000); return; }
+    var btn = $('ceSend');
+    btn.disabled = true; btn.textContent = 'Envoi…';
+    var f = state.certFile;
+    api('deposerCertificat', { du: du, au: au, motif: $('ceMotif').value, remarque: $('ceRem').value.trim(),
+      fichier: { type: f.type, name: f.name, data: f.data } }).then(function () {
+      toast('Certificat envoyé à la direction ✓', 'ok', 4000);
+      state.certFile = null;
+      $('ceFile').value = ''; $('cePreview').innerHTML = ''; $('ceRem').value = '';
+      $('ceFileLbl').textContent = '📷 Prendre une photo ou choisir un fichier';
+      loadMesCertifs();
+    }).catch(function (err) {
+      toast(/Action inconnue|pas à jour/.test(err.message || '') ? 'La direction doit mettre à jour Apps Script.' : err.message, 'err', 5000);
+    }).finally(function () { btn.disabled = false; btn.textContent = 'Envoyer à la direction'; });
+  }
+
+  /** Directeur / censeur : certificats reçus, sur l'écran Aujourd'hui. */
+  function loadCertAlert() {
+    var box = $('dashCert');
+    if (!box) return;
+    if (role() !== 'directeur' && role() !== 'censeur') { box.innerHTML = ''; return; }
+    api('certificats').then(function (r) {
+      state.certifs = r.certificats;
+      var list = r.certificats.filter(function (c) { return c.statut === 'Reçu'; }).concat(
+        r.certificats.filter(function (c) { return c.statut !== 'Reçu'; }).slice(0, 3));
+      if (!list.length) { box.innerHTML = ''; return; }
+      box.innerHTML = '<div class="rc-box cert-box"><div class="rc-box-h"><b>🩺 Certificats des professeurs · الشواهد الطبية</b>' +
+        (r.nouveaux ? '<span class="ct-chip ko">' + r.nouveaux + ' à traiter</span>' : '') + '</div>' + list.map(function (c) {
+          return '<div class="ce-item dir' + (c.statut === 'Reçu' ? ' new' : '') + '"><div><b>' + esc(c.prof) + '</b><span class="small">' + esc(c.motif) + ' · ' + certPeriode(c) + '</span>' +
+            '<span class="muted small">Déposé le ' + esc(fmtStamp(c.depose)) + (c.statut !== 'Reçu' ? ' · ' + esc(c.statut) + ' par ' + esc(c.par) : '') + '</span>' +
+            (c.remarque ? '<span class="small">💬 ' + esc(c.remarque) + '</span>' : '') +
+            '<div class="mv-actions"><button type="button" class="btn-outline" data-cert="voir" data-id="' + esc(c.id) + '">👁 Voir</button>' +
+            (c.statut === 'Reçu' ? '<button type="button" class="btn-primary" data-cert="Validé" data-id="' + esc(c.id) + '">✔ Valider</button>' +
+              '<button type="button" class="btn-outline" data-cert="Refusé" data-id="' + esc(c.id) + '">Refuser</button>' : '') + '</div></div>' +
+            '<span class="ct-chip ' + (CERT_CLS[c.statut] || 'mid') + '">' + (c.statut === 'Reçu' ? 'Nouveau' : esc(c.statut)) + '</span></div>';
+        }).join('') + '</div>';
+    }).catch(function () { box.innerHTML = ''; });
+  }
+
+  function showCertif(id) {
+    $('cmTitle').textContent = 'Certificat';
+    $('cmBody').innerHTML = '<p class="muted">Chargement…</p>';
+    $('certModal').classList.remove('hidden');
+    var c = (state.certifs || []).filter(function (x) { return x.id === id; })[0];
+    if (c) $('cmTitle').textContent = c.prof + ' · ' + c.motif + ' · ' + certPeriode(c);
+    api('certificatFichier', { id: id }).then(function (f) {
+      var bin = atob(f.data), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      if (state.certUrl) URL.revokeObjectURL(state.certUrl);
+      state.certUrl = URL.createObjectURL(new Blob([arr], { type: f.type }));
+      $('cmBody').innerHTML = (/^image\//.test(f.type) ? '<img class="cm-img" alt="Certificat" src="' + state.certUrl + '">' :
+        '<p>📄 ' + esc(f.name) + '</p>') +
+        '<p><a class="btn-outline btn-block cm-open" href="' + state.certUrl + '" target="_blank" download="' + esc(f.name) + '">' +
+        (/pdf/.test(f.type) ? 'Ouvrir le PDF' : 'Télécharger') + '</a></p>' +
+        (c && c.url ? '<p class="small muted">Aussi dans votre Google Drive : dossier « Hodor · Certificats médicaux des professeurs ».</p>' : '');
+    }).catch(function (err) { $('cmBody').innerHTML = '<p class="error">' + esc(err.message) + '</p>'; });
+  }
+
+  function onCertAction(ev) {
+    var b = ev.target.closest && ev.target.closest('[data-cert]');
+    if (!b) return;
+    var act = b.getAttribute('data-cert'), id = b.getAttribute('data-id');
+    if (act === 'voir') { showCertif(id); return; }
+    var c = (state.certifs || []).filter(function (x) { return x.id === id; })[0];
+    if (!c) return;
+    var rem = null;
+    if (act === 'Validé' && !confirm('Valider le certificat de ' + c.prof + ' (' + certPeriode(c) + ') ?\nSon absence sera ajoutée au calendrier.')) return;
+    if (act === 'Refusé') { rem = prompt('Motif du refus (visible par le professeur) :', ''); if (rem == null) return; }
+    b.disabled = true;
+    api('traiterCertificat', { id: id, statut: act, remarque: rem }).then(function (r) {
+      toast(act === 'Validé' ? (r.conge ? 'Validé ✓ Absence ajoutée au calendrier (choisissez un remplaçant dans Calendrier).' : 'Validé ✓ (absence déjà au calendrier)') : 'Certificat refusé', 'ok', 5000);
+      loadCertAlert();
+    }).catch(function (err) { b.disabled = false; toast(err.message, 'err', 5000); });
+  }
+
   /** Directeur : rapports du censeur sur l'écran Aujourd'hui. */
   function loadCensAlert() {
     var box = $('dashCens');
@@ -3459,6 +3606,11 @@
     $('bilSheetBtn').addEventListener('click', onBilanSheet);
     $('cahOut').addEventListener('click', onCahClick);
     $('rcSend').addEventListener('click', onRcSend);
+    $('ceFile').addEventListener('change', onCertFile);
+    $('ceSend').addEventListener('click', onCertSend);
+    $('ceDu').addEventListener('change', function () { if (!$('ceAu').value || $('ceAu').value < $('ceDu').value) $('ceAu').value = $('ceDu').value; });
+    $('dashCert').addEventListener('click', onCertAction);
+    $('cmClose').addEventListener('click', function () { $('certModal').classList.add('hidden'); });
     $('dashCens').addEventListener('toggle', onCensBoxToggle, true);
     $('dashCens').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-rcprint]');
@@ -4521,6 +4673,7 @@
     var box = $('dashList');
     box.innerHTML = '<p class="muted">Chargement…</p>';
     loadCensAlert();
+    loadCertAlert();
     api('dashboard', { date: date }).then(function (res) {
       if ($('dashDate').value !== date && $('dashDate').value) return;
       renderDashboard(res);
