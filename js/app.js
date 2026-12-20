@@ -2099,23 +2099,30 @@
   /* Avis internes                                                    */
   /* ================================================================ */
 
-  var AVIS_RED = ['Note ministérielle', 'Note interne', 'Urgent'];
+  var AVIS_RED = ['Urgent'];
+  var AVIS_BLUE = ['Note ministérielle', 'Note interne'];
+  /** Ordre d'importance : urgent, puis notes, puis le reste. */
+  function avisRank(t) { return AVIS_RED.indexOf(t) >= 0 ? 2 : AVIS_BLUE.indexOf(t) >= 0 ? 1 : 0; }
   var AVIS_ICON = { 'Avis': '📣', 'Note ministérielle': '📌', 'Note interne': '📌', 'Urgent': '⚠', 'Rappel cahier': '📘' };
 
-  function avisClass(t) { return AVIS_RED.indexOf(t) >= 0 ? ' red' : t === 'Rappel cahier' ? ' amber' : ''; }
+  function avisClass(t) { return AVIS_RED.indexOf(t) >= 0 ? ' red' : AVIS_BLUE.indexOf(t) >= 0 ? ' blue' : t === 'Rappel cahier' ? ' amber' : ''; }
   function avisPourLabel(p) { return p.indexOf('Prof:') === 0 ? '✉ ' + p.slice(5) : p === 'Professeurs' ? 'Tous les professeurs' : p === 'Tous' ? 'Tout le monde' : p; }
 
-  /** Avis non lus, en haut de chaque écran ; les notes officielles en rouge. */
+  /** Avis non lus, en haut de chaque écran : urgent en rouge, notes en bleu. */
   function renderAvis() {
     var seen = readJSON(LS.avisVus, []);
     var list = ((state.profile && state.profile.avis) || []).filter(function (a) { return seen.indexOf(a.id) < 0; });
-    list.sort(function (a, b) { return (AVIS_RED.indexOf(b.type) >= 0) - (AVIS_RED.indexOf(a.type) >= 0); });
+    list.sort(function (a, b) { return avisRank(b.type) - avisRank(a.type); });
     var box = $('avisBox');
     if (state.tab === 'Jour' && !state.avisOpen && list.length) {
-      var red = list.filter(function (a) { return AVIS_RED.indexOf(a.type) >= 0; }).length;
-      box.innerHTML = '<button type="button" class="notice avis av-more' + (red ? ' red' : '') + '">' +
-        '<span class="av-txt">' + (red ? '📌' : '📣') + ' <b>' + list.length + ' avis non lu' + (list.length > 1 ? 's' : '') + '</b>' +
-        (red ? ' · dont ' + red + ' officiel' + (red > 1 ? 's' : '') : '') + '</span><span class="av-go">Voir ›</span></button>';
+      var red = list.filter(function (a) { return avisRank(a.type) === 2; }).length;
+      var blue = list.filter(function (a) { return avisRank(a.type) === 1; }).length;
+      var parts = [];
+      if (red) parts.push(red + ' urgent' + (red > 1 ? 's' : ''));
+      if (blue) parts.push(blue + ' note' + (blue > 1 ? 's' : ''));
+      box.innerHTML = '<button type="button" class="notice avis av-more' + (red ? ' red' : blue ? ' blue' : '') + '">' +
+        '<span class="av-txt">' + (red ? '⚠' : blue ? '📌' : '📣') + ' <b>' + list.length + ' avis non lu' + (list.length > 1 ? 's' : '') + '</b>' +
+        (parts.length ? ' · dont ' + parts.join(', ') : '') + '</span><span class="av-go">Voir ›</span></button>';
       box.classList.remove('hidden');
       return;
     }
@@ -4743,7 +4750,7 @@
         '<button type="button" class="btn-link" id="dashMsgAll">Tout voir</button></div>' +
         list.map(function (a) {
           var lus = a.lus || [];
-          return '<div class="msg-item"><div><b>' + esc(a.par) + ' → ' + esc(avisPourLabel(a.pour).replace(/^✉ /, '')) + '</b>' +
+          return '<div class="msg-item' + avisClass(a.type || 'Avis') + '"><div><b>' + esc(a.par) + ' → ' + esc(avisPourLabel(a.pour).replace(/^✉ /, '')) + '</b>' +
             '<span class="muted small">' + (AVIS_ICON[a.type] || '📣') + ' ' + esc(a.type || 'Avis') + ' · ' + fmtDate(a.date) + '</span>' +
             '<p>' + esc(a.message) + '</p></div>' +
             '<span class="ct-chip ' + (lus.length ? 'ok' : 'mid') + '">' + (lus.length ? 'Lu' + (lus.length > 1 ? ' ×' + lus.length : '') : 'Non lu') + '</span></div>';

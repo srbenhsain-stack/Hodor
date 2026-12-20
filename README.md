@@ -428,3 +428,4 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - El profesor ya **no ve la pestaña Suivi** (recuento semanal y mensual de ausencias): es trabajo de la surveillance y la dirección.
 - El director ve en Aujourd'hui los **mensajes que el censeur (u otro miembro) envía a los profesores**, con « Lu » / « Non lu ».
 - Compte muestra la versión de la **aplicación** y la del **Apps Script**. Si Apps Script está atrasado, el director ve un aviso rojo en su pantalla.
+- **Colores de los avisos para el profesor**: ⚠ **Urgent** en **rojo** (arriba del todo), 📌 **Note ministérielle / Note interne** en **azul**, 📘 Rappel cahier en naranja, 📣 Avis normal en amarillo. Quien escribe (director o censeur) elige el tipo con los botones de colores.

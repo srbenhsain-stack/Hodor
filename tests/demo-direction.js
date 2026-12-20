@@ -199,10 +199,10 @@ const APPELS = [
   // professeur : avis, appel pré-coché (retard à l'entrée), cahier de textes ; rapport
   await loginAs('alami1');
   if (!(await page.textContent('#avisBox')).includes('Conseil de classe')) throw new Error('avis prof');
-  if (!(await page.$('#avisBox .notice.avis.red'))) throw new Error('note ministérielle en rouge');
+  if (!(await page.$('#avisBox .notice.avis.blue'))) throw new Error('note ministérielle en bleu');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('11b-prof-notes-officielles');
-  await page.click('#avisBox .notice.red .av-ok');
+  await page.click('#avisBox .notice.blue .av-ok');
   await page.waitForTimeout(300);
   if (!gas.ss.getSheetByName('Avis lus') || gas.ss.getSheetByName('Avis lus').data.length < 2) throw new Error('accusé de lecture');
   await page.selectOption('#selSeance', '09:00-10:00');

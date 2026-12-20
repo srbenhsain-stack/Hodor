@@ -990,3 +990,14 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .msg-item b { display: block; }
 .msg-item p { margin: 4px 0 0; font-size: 14px; }
 .msg-box .rc-box-h { display: flex; justify-content: space-between; align-items: center; }
+/* v1.31 — avis : urgent en rouge, notes en bleu */
+.notice.avis.blue { background: #eff6ff; border-color: #93c5fd; border-left: 6px solid #2563eb; color: #1e3a8a; }
+.notice.avis.blue small { color: #1d4ed8; }
+.notice.avis.red .av-kind { color: #b91c1c; }
+.notice.avis.blue .av-kind { color: #1d4ed8; }
+.avis-item.blue { border-left: 6px solid #2563eb; }
+.avis-item.blue .av-kind { color: #1d4ed8; }
+.av-type.blue.sel { background: #2563eb; border-color: #2563eb; }
+.msg-item.red, .msg-item.blue, .msg-item.amber { padding-left: 10px; border-left: 5px solid #dc2626; }
+.msg-item.blue { border-left-color: #2563eb; }
+.msg-item.amber { border-left-color: #d97706; }

@@ -35,6 +35,8 @@ const NOW = (() => {
     id: require('crypto').randomUUID(), createdAt: Date.now(), records: [] }).ok);
   assert.ok(call(gas, { action: 'saveAvis', code: 'admin999', message: 'Note ministérielle : calendrier des examens (exemple).',
     pour: 'Professeurs', type: 'Note ministérielle', date: DAY }).ok);
+  assert.ok(call(gas, { action: 'saveAvis', code: 'admin999', message: 'Réunion urgente à 12h en salle des professeurs (exemple).',
+    pour: 'Prof:Mme Essai', type: 'Urgent', date: DAY }).ok);
 
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['Galaxy S9+'], locale: 'fr-FR' });
@@ -67,12 +69,18 @@ const NOW = (() => {
     assert.match(await page.textContent('#mjCount'), /1\/4/);
     assert.match(await page.textContent('#mjNow'), /pas encore fait.*2BACL-1 \(09:00\)/);
     assert.ok(await page.isVisible('#avisBox .av-more.red'));
+    assert.match(await page.textContent('#avisBox'), /2 avis non lus · dont 1 urgent, 1 note/);
     await shot('1-accueil');
     ok('accueil : cours en cours en grand, journée avec l\'état de chaque appel (fait ailleurs, à faire, à venir)');
 
     await page.click('#avisBox .av-more');
     await page.waitForSelector('#avisBox .notice.avis.red .av-ok');
-    ok('avis : résumé « N avis non lus » sur l\'accueil, détail en un toucher');
+    await page.waitForSelector('#avisBox .notice.avis.blue .av-ok');
+    const order = await page.$$eval('#avisBox .notice.avis', n => n.map(x => x.classList.contains('red') ? 'red' : x.classList.contains('blue') ? 'blue' : '-'));
+    assert.deepStrictEqual(order, ['red', 'blue']);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot('1b-avis-couleurs');
+    ok('avis : résumé « N avis non lus » sur l\'accueil, urgent en rouge puis notes en bleu');
 
     await page.click('#mjNow .mj-go');
     await page.waitForSelector('#screenAppel:not(.hidden)');
