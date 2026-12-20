@@ -337,3 +337,16 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
   - **Avis et notes**: avisos en curso y **quién no los ha leído**.
 - **Hay que actualizar `Code.gs`** en Apps Script (nueva acción `controle`) y volver a implementar
   (*Implementar → Gestionar implementaciones → Editar → Nueva versión*).
+
+## Inscripciones y bajas de alumnos (v1.23)
+
+- Tuile **Inscriptions** (director y surveillance).
+- **➕ Inscrire un nouvel élève** (solo el director): clase, nombre, Code Massar, fecha y centro de origen.
+  El alumno se añade **al final de la lista** de su clase (N° siguiente) y aparece enseguida en las listas de los profesores.
+  Un Code Massar ya inscrito se rechaza.
+- **🚪 Demande de départ** (surveillance o director): *Abandon*, *Transfert* (con el centro de destino) u *Autre*,
+  motivo y quién la pide (el alumno, el padre…). Queda **en attente**.
+- El **director valida** (o rechaza): el alumno **sale de las listas de appel**, pero su historial
+  (ausencias, rapports, notas) se conserva. «Annuler» lo vuelve a poner en su clase.
+- **🖨 Imprimer**: la demanda en A4 con las firmas del alumno o padre, de la surveillance y del director.
+- Todo queda registrado en la nueva hoja **`Mouvements élèves`**. Hay que actualizar `Code.gs` y crear una nueva versión.
