@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.22.0';
+  var VERSION = '1.22.1';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3890,7 +3890,14 @@
               (a.nonLus.length && !all ? ' <span class="muted">Pas encore lu : ' + a.nonLus.map(esc).join(', ') + '</span>' : '') + '</div>' : '') + '</li>';
         }).join('') + '</ul>' : '<p class="muted small">Aucun avis en cours.</p>') + '</div>';
       box.innerHTML = head + profs + surv + cens + dir;
-    }).catch(function (err) { dirError(box, err); });
+    }).catch(function (err) {
+      if (/Action inconnue/.test(err.message || '')) {
+        box.innerHTML = '<div class="notice avis red"><div><b>Apps Script n\'est pas à jour.</b> Copiez le nouveau Code.gs dans Apps Script, ' +
+          'puis Implémenter → Gérer les implémentations → Modifier → Nouvelle version.</div></div>';
+        return;
+      }
+      dirError(box, err);
+    });
   }
 
   function onCtRemind() {

@@ -1,7 +1,7 @@
 /* Hodor · حضور — service worker */
 importScripts('config.js', 'js/queue.js');
 
-var CACHE = 'hodor-v1.22.0';
+var CACHE = 'hodor-v1.22.1';
 var ASSETS = [
   './',
   'index.html',
@@ -42,7 +42,8 @@ self.addEventListener('fetch', function (event) {
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  var network = fetch(req).then(function (res) {
+  // sans le cache HTTP du navigateur : une nouvelle version est reçue tout de suite
+  var network = fetch(new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' })).then(function (res) {
     if (res && res.ok) {
       var copy = res.clone();
       caches.open(CACHE).then(function (c) { c.put(req, copy); });
