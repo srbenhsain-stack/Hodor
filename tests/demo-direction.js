@@ -228,7 +228,7 @@ const APPELS = [
   await page.click('.tab[data-tab="Direction"]');
   await page.waitForSelector('#dashRapBtn');
   const segs = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segs.join() !== 'Jour,Entree,Parents,Eleves,Notes') throw new Error('volets surveillant : ' + segs);
+  if (segs.join() !== 'Jour,Entree,Parents,Notes') throw new Error('volets surveillant : ' + segs);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('14-surv-jour');
   // recherche d'un élève par son nom → fiche complète (absences, rapports, retards, convocations)

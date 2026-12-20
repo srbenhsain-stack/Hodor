@@ -225,7 +225,7 @@
         <button type="button" class="seg-btn" data-dir="Bilan" data-roles="directeur" style="--c:var(--t-violet)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="13" width="3.5" height="7" rx="1"/><rect x="10.25" y="9" width="3.5" height="11" rx="1"/><rect x="15.5" y="4" width="3.5" height="16" rx="1"/></svg></span><span class="dn-l">Bilan</span></button>
         <button type="button" class="seg-btn" data-dir="Entree" data-roles="directeur surveillant" style="--c:var(--t-orange)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></span><span class="dn-l">Billets</span></button>
         <button type="button" class="seg-btn" data-dir="Parents" data-roles="directeur surveillant" style="--c:var(--t-teal)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><span class="dn-l">Parents</span></button>
-        <button type="button" class="seg-btn" data-dir="Eleves" data-roles="directeur surveillant" style="--c:var(--t-violet)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></svg></span><span class="dn-l">Inscriptions</span></button>
+        <button type="button" class="seg-btn" data-dir="Eleves" data-roles="directeur" style="--c:var(--t-violet)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></svg></span><span class="dn-l">Inscriptions</span></button>
         <button type="button" class="seg-btn" data-dir="Profs" data-roles="directeur censeur" style="--c:var(--t-indigo)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v11H3zM8 21l4-6 4 6"/><path d="M7 9h6"/></svg></span><span class="dn-l">Profs</span></button>
         <button type="button" class="seg-btn" data-dir="Equipe" data-roles="directeur censeur" style="--c:var(--t-sky)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5M9 8l2 2 4-4"/></svg></span><span class="dn-l">Équipe</span></button>
         <button type="button" class="seg-btn" data-dir="Edt" data-roles="directeur censeur" style="--c:var(--t-cyan)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="dn-l">Horaire</span></button>
@@ -500,8 +500,8 @@
         </div>
         <div class="card mv-card dep">
           <h3>🚪 Demande de départ · طلب مغادرة المؤسسة</h3>
-          <p class="muted small">Abandon ou transfert demandé par l'élève ou ses parents. Le directeur valide : l'élève sort des listes d'appel,
-            son historique est conservé.</p>
+          <p class="muted small">Abandon ou transfert demandé par l'élève ou ses parents. Enregistrez la demande, imprimez-la pour la signature,
+            puis accordez ou refusez l'autorisation : si elle est accordée, l'élève sort des listes d'appel (son historique est conservé).</p>
           <div class="selectors">
             <label class="field"><span>Classe</span><select id="depClasse"></select></label>
             <label class="field"><span>Élève</span><select id="depEleve"></select></label>

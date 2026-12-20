@@ -52,8 +52,16 @@ const SHOTS = path.join(__dirname, 'screenshots');
     await page.waitForFunction(() => [...document.querySelectorAll('#depClasse option')].length > 0);
     ok('directeur : inscription (N° suivant, Code Massar), visible dans la liste');
 
-    await login('surv1');
-    assert.ok(await page.isHidden('#insCard'), 'pas d\'inscription pour la surveillance');
+    // la surveillance n'a pas la tuile Inscriptions
+    await page.goto(BASE);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(BASE);
+    await page.fill('#codeInput', 'surv1');
+    await page.click('#loginBtn');
+    await page.waitForSelector('#screenDirection:not(.hidden)');
+    assert.ok(await page.$eval('.seg-btn[data-dir="Eleves"]', b => b.classList.contains('hidden')));
+    // le directeur enregistre la demande de départ
+    await login('admin999');
     await page.selectOption('#depClasse', '2BACL-1');
     await page.selectOption('#depEleve', '3');
     await page.selectOption('#depType', 'Transfert');
@@ -64,12 +72,11 @@ const SHOTS = path.join(__dirname, 'screenshots');
     await page.click('#depBtn');
     await page.waitForSelector('#mvList .mv-item.dep');
     assert.match(await page.textContent('#mvList .mv-item.dep'), /En attente/);
-    assert.strictEqual(await page.$('#mvList [data-mv="Validé"]'), null);
+    await page.waitForTimeout(3200);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await shot('1-surveillance', true);
-    ok('surveillance : demande de départ (transfert), en attente du directeur');
+    await shot('1-demande', true);
+    ok('directeur : demande de départ (transfert) enregistrée ; la surveillance n\'a pas cette tuile');
 
-    await login('admin999');
     await page.click('#mvList [data-mv="Validé"]');
     await page.waitForFunction(() => /Validé/.test(document.querySelector('#mvList .mv-item.dep').textContent));
     const n3 = await page.evaluate(() => {
@@ -87,7 +94,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
     await page.setViewportSize({ width: 794, height: 1123 });
     await page.screenshot({ path: path.join(SHOTS, 'eleves-3-impression.png') });
     await page.emulateMedia({ media: 'screen' });
-    ok('directeur : validation (l\'élève sort des listes), impression de la demande à signer');
+    ok('directeur : autorisation accordée (l\'élève sort des listes), impression de la demande à signer');
     console.log('\n' + step + ' étapes inscriptions / départs OK');
   } catch (e) {
     console.error(e); process.exitCode = 1;

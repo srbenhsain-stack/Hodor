@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.23.0';
+  var VERSION = '1.23.1';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3853,7 +3853,7 @@
           (m.demandePar ? '<div class="small">Demandé par : ' + esc(m.demandePar) + '</div>' : '') +
           '<div class="muted small">Saisi par ' + esc(m.par) + (m.decidePar && !ins ? ' · ' + esc(m.statut.toLowerCase()) + ' par ' + esc(m.decidePar) + ' le ' + esc(fmtStamp(m.decideLe)) : '') + '</div>' +
           (ins ? '' : '<div class="mv-actions">' +
-            (dir && m.statut === 'Demandé' ? '<button type="button" class="btn-primary" data-mv="Validé" data-id="' + esc(m.id) + '">✔ Valider le départ</button>' +
+            (dir && m.statut === 'Demandé' ? '<button type="button" class="btn-primary" data-mv="Validé" data-id="' + esc(m.id) + '">✔ Accorder l\'autorisation</button>' +
               '<button type="button" class="btn-outline" data-mv="Refusé" data-id="' + esc(m.id) + '">Refuser</button>' : '') +
             (dir && m.statut === 'Validé' ? '<button type="button" class="btn-link" data-mv="Annulé" data-id="' + esc(m.id) + '">Annuler (remettre dans la liste)</button>' : '') +
             '<button type="button" class="btn-outline" data-mvprint="' + esc(m.id) + '">🖨 Imprimer</button></div>') + '</div>';
@@ -3886,7 +3886,7 @@
     api('demandeDepart', { classe: classe, n: n, type: type, date: $('depDate').value, motif: $('depMotif').value.trim(),
       etab: $('depEtab').value.trim(), demandePar: $('depPar').value.trim() })
       .then(function () {
-        toast('Demande enregistrée : le directeur doit la valider.', 'ok', 4000);
+        toast('Demande enregistrée : accordez ou refusez l\'autorisation ci-dessous.', 'ok', 4000);
         $('depMotif').value = ''; $('depEtab').value = ''; $('depPar').value = '';
         loadMouvements();
       }).catch(function (err) { toast(err.message, 'err', 5000); })

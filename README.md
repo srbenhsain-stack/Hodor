@@ -340,13 +340,13 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 ## Inscripciones y bajas de alumnos (v1.23)
 
-- Tuile **Inscriptions** (director y surveillance).
-- **➕ Inscrire un nouvel élève** (solo el director): clase, nombre, Code Massar, fecha y centro de origen.
+- Tuile **Inscriptions**, reservada al **director**.
+- **➕ Inscrire un nouvel élève**: clase, nombre, Code Massar, fecha y centro de origen.
   El alumno se añade **al final de la lista** de su clase (N° siguiente) y aparece enseguida en las listas de los profesores.
   Un Code Massar ya inscrito se rechaza.
-- **🚪 Demande de départ** (surveillance o director): *Abandon*, *Transfert* (con el centro de destino) u *Autre*,
-  motivo y quién la pide (el alumno, el padre…). Queda **en attente**.
-- El **director valida** (o rechaza): el alumno **sale de las listas de appel**, pero su historial
-  (ausencias, rapports, notas) se conserva. «Annuler» lo vuelve a poner en su clase.
+- **🚪 Demande de départ**: *Abandon*, *Transfert* (con el centro de destino) u *Autre*, motivo y quién la pide
+  (el alumno, el padre…). Se imprime para firmar y el director **concede o rechaza la autorización**.
+  Concedida: el alumno **sale de las listas de appel**, su historial (ausencias, rapports, notas) se conserva.
+  «Annuler» lo vuelve a poner en su clase.
 - **🖨 Imprimer**: la demanda en A4 con las firmas del alumno o padre, de la surveillance y del director.
 - Todo queda registrado en la nueva hoja **`Mouvements élèves`**. Hay que actualizar `Code.gs` y crear una nueva versión.

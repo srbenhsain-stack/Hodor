@@ -696,7 +696,7 @@ test('contrôle du jour : tâches des professeurs, de la surveillance, du censeu
   assert.match(call(g, { action: 'controle', code: 'prof1234', date: D }).error, /direction/);
 });
 
-test('inscription d\'un élève ; demande de départ validée par le directeur', () => {
+test('inscription d\'un élève et autorisation de départ : réservées au directeur', () => {
   const g = createGas();
   seed(g);
   g.ss.getSheetByName('Professeurs').data.push(['surv222', 'Mme Surv', '', '*', 'Surveillant général', 'Oui']);
@@ -711,17 +711,19 @@ test('inscription d\'un élève ; demande de départ validée par le directeur',
   let st = call(g, { action: 'login', code: 'prof1234' }).classes.filter(c => c.name === '2BACL-1')[0].students;
   assert.strictEqual(st[st.length - 1].name, 'Nouvel Eleve');
   // départ : demandé par la surveillance, validé par le directeur
-  assert.match(call(g, { action: 'demandeDepart', code: 'surv222', classe: '2BACL-1', n: 2, type: 'Transfert', motif: 'Déménagement' }).error, /accueil/);
-  const d = call(g, { action: 'demandeDepart', code: 'surv222', classe: '2BACL-1', n: 2, type: 'Transfert', motif: 'Déménagement', etab: 'Lycée Y', demandePar: 'Le père' });
+  assert.match(call(g, { action: 'demandeDepart', code: 'surv222', classe: '2BACL-1', n: 2, type: 'Abandon', motif: 'x' }).error, /direction/);
+  assert.match(call(g, { action: 'demandeDepart', code: 'admin999', classe: '2BACL-1', n: 2, type: 'Transfert', motif: 'Déménagement' }).error, /accueil/);
+  const d = call(g, { action: 'demandeDepart', code: 'admin999', classe: '2BACL-1', n: 2, type: 'Transfert', motif: 'Déménagement', etab: 'Lycée Y', demandePar: 'Le père' });
   assert.ok(d.ok, JSON.stringify(d));
-  assert.match(call(g, { action: 'demandeDepart', code: 'surv222', classe: '2BACL-1', n: 2, type: 'Abandon', motif: 'x' }).error, /déjà en attente/);
+  assert.match(call(g, { action: 'demandeDepart', code: 'admin999', classe: '2BACL-1', n: 2, type: 'Abandon', motif: 'x' }).error, /déjà en attente/);
   assert.match(call(g, { action: 'deciderDepart', code: 'surv222', id: d.id, statut: 'Validé' }).error, /direction/);
   assert.ok(call(g, { action: 'deciderDepart', code: 'admin999', id: d.id, statut: 'Validé' }).ok);
   st = call(g, { action: 'login', code: 'prof1234' }).classes.filter(c => c.name === '2BACL-1')[0].students;
   assert.ok(!st.some(s => s.n === 2), 'élève parti retiré de la liste');
   assert.match(call(g, { action: 'submit', code: 'prof1234', id: 'id-dep-000001', date: '2026-12-15', seance: '08:00-09:00', classe: '2BACL-1',
     records: [{ n: 2, statut: 'Absent' }] }).error, /introuvable/);
-  const mv = call(g, { action: 'mouvements', code: 'surv222' }).mouvements;
+  assert.match(call(g, { action: 'mouvements', code: 'surv222' }).error, /direction/);
+  const mv = call(g, { action: 'mouvements', code: 'admin999' }).mouvements;
   assert.deepStrictEqual(mv.map(m => m.type + ':' + m.statut).sort(), ['Inscription:Validé', 'Transfert:Validé']);
   assert.match(call(g, { action: 'mouvements', code: 'prof1234' }).error, /direction/);
   assert.ok(call(g, { action: 'deciderDepart', code: 'admin999', id: d.id, statut: 'Annulé' }).ok);

@@ -2359,7 +2359,7 @@ function departsValides_() {
 }
 
 function mouvements_(prof, req) {
-  requireRole_(prof, GESTION_ELEVES);
+  requireRole_(prof, ['directeur']);
   var list = readMouvements_().map(function (m) { delete m.row; return m; })
     .sort(function (a, b) { return (b.date + b.id).localeCompare(a.date + a.id); });
   return { ok: true, mouvements: list, types: TYPES_DEPART };
@@ -2394,9 +2394,9 @@ function inscrire_(prof, req) {
   }
 }
 
-/** Surveillance ou directeur : enregistre la demande de départ d'un élève (abandon, transfert…). */
+/** Directeur : enregistre la demande de départ d'un élève (abandon, transfert…), puis la valide ou la refuse. */
 function demandeDepart_(prof, req) {
-  requireRole_(prof, GESTION_ELEVES);
+  requireRole_(prof, ['directeur']);
   var type = String(req.type || '');
   if (TYPES_DEPART.indexOf(type) < 0) throw new Error('Type de départ invalide.');
   var classe = checkClasse_(prof, req.classe);
