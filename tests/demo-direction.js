@@ -228,7 +228,7 @@ const APPELS = [
   await page.click('.tab[data-tab="Direction"]');
   await page.waitForSelector('#dashRapBtn');
   const segs = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segs.join() !== 'Jour,Entree,Parents,Notes') throw new Error('volets surveillant : ' + segs);
+  if (segs.join() !== 'Jour,Entree,Parents,Eleves,Notes') throw new Error('volets surveillant : ' + segs);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('14-surv-jour');
   // recherche d'un élève par son nom → fiche complète (absences, rapports, retards, convocations)
@@ -344,7 +344,7 @@ const APPELS = [
   await loginAs('admin999');
   await page.click('.tab[data-tab="Direction"]');
   const segsD = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsD.length !== 13 || segsD[1] !== 'Controle') throw new Error('volets directeur : ' + segsD);
+  if (segsD.length !== 14 || segsD[1] !== 'Controle') throw new Error('volets directeur : ' + segsD);
   await page.waitForSelector('#dashRapBtn');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('22-directeur');

@@ -812,3 +812,16 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .ct-det { margin-top: 8px; }
 .ct-det summary { cursor: pointer; font-weight: 700; color: var(--primary); font-size: 14px; margin-bottom: 6px; }
 @media (max-width: 380px) { .ct-kpis { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- Inscriptions et départs (v1.23) ---------- */
+.mv-card { border-top: 5px solid var(--t-violet); }
+.mv-card.dep { border-top-color: var(--t-orange); }
+.mv-item { background: #fff; border: 1px solid #e6ecf3; border-left: 5px solid var(--t-violet); border-radius: 14px; padding: 12px; margin: 10px 0; }
+.mv-item.dep { border-left-color: var(--t-orange); }
+.mv-item .small { margin-top: 3px; }
+.mv-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mv-actions button { min-height: 44px; }
+.dep-doc table th { width: 32%; }
+.dep-doc table td, .dep-doc table th { font-size: 11pt; padding: 2.5mm 2mm; }
+.dep-sig { display: flex; justify-content: space-between; gap: 6mm; margin-top: 14mm; text-align: center; font-size: 10pt; }
+.dep-sig div { flex: 1; border-top: .3mm solid #000; padding-top: 2mm; min-height: 25mm; }

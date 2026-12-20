@@ -26,6 +26,10 @@ var SHEET_ENTREE = 'Retards entrée';
 var SHEET_AVIS = 'Avis';
 var SHEET_BILLETS = 'Billets';
 var SHEET_NOTES = 'Notes';
+var SHEET_MOUV = 'Mouvements élèves';
+var HEAD_MOUV = ['ID', 'Date', 'Type', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif / détail', 'Établissement',
+                 'Demandé par', 'Statut', 'Décidé le', 'Saisi par', 'Décidé par'];
+var TYPES_DEPART = ['Abandon', 'Transfert', 'Autre'];
 
 var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
 var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
@@ -158,6 +162,10 @@ function doPost(e) {
       case 'equipe':       return json_(equipe_(prof, req));
       case 'fiche':        return json_(fiche_(prof, req));
       case 'controle':     return json_(controle_(prof, req));
+      case 'mouvements':   return json_(mouvements_(prof, req));
+      case 'inscrire':     return json_(inscrire_(prof, req));
+      case 'demandeDepart': return json_(demandeDepart_(prof, req));
+      case 'deciderDepart': return json_(deciderDepart_(prof, req));
       default:        return json_({ ok: false, error: 'Action inconnue.' });
     }
   } catch (err) {
@@ -545,16 +553,18 @@ function checkTarget_(t, row, origName) {
   if (p.rawName !== String(origName || '').trim()) throw new Error('La liste a changé. Actualisez-la puis recommencez.');
 }
 
-function readStudents_() {
+function readStudents_(withGone) {
   var ss = ss_();
   var sh = ss && ss.getSheetByName(SHEET_ELEVES);
   var out = { order: [], byClass: {} };
   if (!sh) return out;
+  var gone = withGone ? {} : departsValides_();
   dataRows_(sh, HEAD_ELEVES.length).forEach(function (r) {
     var c = String(r[0]).trim();
     var n = Number(r[1]);
     if (!c || !n) return;
     if (!out.byClass[c]) { out.byClass[c] = []; out.order.push(c); }
+    if (gone[c + '|' + n + '|' + normName_(r[2])]) return; // élève parti : retiré des listes, historique conservé
     out.byClass[c].push({ n: n, name: String(r[2]).trim(), massar: String(r[3]).trim() });
   });
   out.order.forEach(function (c) {
@@ -2323,6 +2333,111 @@ function controle_(prof, req) {
     surveillance: surv, censeur: cens,
     direction: { avisJour: avis.filter(function (a) { return a.date === date; }).length, actifs: actifs }
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Inscriptions et départs (abandon, transfert)                       */
+/* ------------------------------------------------------------------ */
+
+function readMouvements_() {
+  var sh = ss_() && ss_().getSheetByName(SHEET_MOUV);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_MOUV.length).map(function (r, i) {
+    return { row: i + 2, id: String(r[0]), date: cellDate_(r[1]), type: String(r[2]), classe: String(r[3]), n: Number(r[4]),
+             name: String(r[5]), massar: String(r[6]), motif: String(r[7]), etab: String(r[8]), demandePar: String(r[9]),
+             statut: String(r[10]), decideLe: String(r[11]), par: String(r[12]), decidePar: String(r[13]) };
+  }).filter(function (m) { return m.id; });
+}
+
+/** Clés « classe|N°|nom » des élèves dont le départ est validé. */
+function departsValides_() {
+  var o = {};
+  readMouvements_().forEach(function (m) {
+    if (m.type !== 'Inscription' && m.statut === 'Validé') o[m.classe + '|' + m.n + '|' + normName_(m.name)] = true;
+  });
+  return o;
+}
+
+function mouvements_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var list = readMouvements_().map(function (m) { delete m.row; return m; })
+    .sort(function (a, b) { return (b.date + b.id).localeCompare(a.date + a.id); });
+  return { ok: true, mouvements: list, types: TYPES_DEPART };
+}
+
+/** Directeur : inscrit un nouvel élève à la fin de la liste de sa classe. */
+function inscrire_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var classe = String(req.classe || '').trim();
+  var name = txt_(req.name, 80);
+  var massar = String(req.massar || '').trim().toUpperCase().slice(0, 20);
+  var date = req.date ? checkDate_(req.date) : today_();
+  if (!name || name.length < 3) throw new Error('Indiquez le nom et le prénom de l\'élève.');
+  if (massar && !/^[A-Z0-9]{6,20}$/.test(massar)) throw new Error('Code Massar invalide.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var all = readStudents_(true);
+    if (all.order.indexOf(classe) < 0) throw new Error('Classe inconnue : ' + classe);
+    var dup = null;
+    all.order.forEach(function (c) {
+      all.byClass[c].forEach(function (st) { if (massar && st.massar.toUpperCase() === massar && !dup) dup = c + ' N° ' + st.n; });
+    });
+    if (dup) throw new Error('Ce code Massar est déjà inscrit (' + dup + ').');
+    var n = all.byClass[classe].reduce(function (m, st) { return Math.max(m, st.n); }, 0) + 1;
+    appendT_(sheet_(ss_(), SHEET_ELEVES, HEAD_ELEVES), [classe, String(n), name, massar]);
+    appendT_(sheetT_(SHEET_MOUV, HEAD_MOUV), [Utilities.getUuid(), date, 'Inscription', classe, String(n), name, massar,
+      txt_(req.motif, 200), txt_(req.etab, 120), '', 'Validé', nowStr_(), prof.name, prof.name]);
+    return { ok: true, classe: classe, n: n, name: name };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Surveillance ou directeur : enregistre la demande de départ d'un élève (abandon, transfert…). */
+function demandeDepart_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var type = String(req.type || '');
+  if (TYPES_DEPART.indexOf(type) < 0) throw new Error('Type de départ invalide.');
+  var classe = checkClasse_(prof, req.classe);
+  var st = studentOf_(classe, req.n);
+  var date = req.date ? checkDate_(req.date) : today_();
+  var motif = txt_(req.motif, 300);
+  if (!motif) throw new Error('Indiquez le motif de la demande.');
+  if (type === 'Transfert' && !txt_(req.etab, 120)) throw new Error('Indiquez l\'établissement d\'accueil.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var deja = readMouvements_().filter(function (m) {
+      return m.type !== 'Inscription' && m.classe === classe && m.n === st.n && m.statut === 'Demandé';
+    })[0];
+    if (deja) throw new Error('Une demande est déjà en attente pour cet élève.');
+    var id = Utilities.getUuid();
+    appendT_(sheetT_(SHEET_MOUV, HEAD_MOUV), [id, date, type, classe, String(st.n), st.name, st.massar, motif,
+      txt_(req.etab, 120), txt_(req.demandePar, 120), 'Demandé', '', prof.name, '']);
+    return { ok: true, id: id };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Directeur : valide (l'élève quitte les listes) ou refuse une demande de départ ; « Annulé » le remet dans les listes. */
+function deciderDepart_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var statut = String(req.statut || '');
+  if (['Validé', 'Refusé', 'Annulé'].indexOf(statut) < 0) throw new Error('Décision invalide.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheetT_(SHEET_MOUV, HEAD_MOUV);
+    var m = readMouvements_().filter(function (x) { return x.id === String(req.id); })[0];
+    if (!m || m.type === 'Inscription') throw new Error('Demande introuvable.');
+    sh.getRange(m.row, 11, 1, 2).setNumberFormat('@').setValues([[statut, nowStr_()]]);
+    sh.getRange(m.row, 14).setNumberFormat('@').setValues([[prof.name]]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function setup() {

@@ -178,10 +178,11 @@ tests/                         Pruebas con datos simulados (no se usan en produc
 Requieren Node.js 18+ y Playwright:
 
 ```bash
-node tests/backend.test.js   # 47 pruebas de Code.gs con una Google Sheet simulada
+node tests/backend.test.js   # 48 pruebas de Code.gs con una Google Sheet simulada
 node tests/e2e.test.js       # 20 etapas de extremo a extremo en un Galaxy S9+ emulado
 node tests/import-notes.test.js  # importar listas/horario, archivar, notas CC1/CC2
 node tests/journee.test.js   # accueil «Ma journée» del profesor (hora fijada)
+node tests/eleves.test.js    # inscripción y baja de un alumno
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```

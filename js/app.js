@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.22.1';
+  var VERSION = '1.23.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3776,7 +3776,7 @@
     state.dirPane = name;
     if (!canPane(name)) name = 'Jour';
     state.dirPane = name;
-    ['Jour', 'Controle', 'Bilan', 'Edt', 'Profs', 'Equipe', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
+    ['Jour', 'Controle', 'Eleves', 'Bilan', 'Edt', 'Profs', 'Equipe', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
     document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
@@ -3800,6 +3800,133 @@
     if (name === 'Import') openImport();
     if (name === 'Equipe') openEquipe();
     if (name === 'Controle') loadControle();
+    if (name === 'Eleves') openEleves();
+  }
+
+  /* ================================================================ */
+  /* Inscriptions et départs                                          */
+  /* ================================================================ */
+
+  function classesHtml() {
+    var names = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+    return byNiveau(names).map(function (g) {
+      return '<optgroup label="' + esc(g.niveau) + '">' + g.classes.map(function (c) {
+        return '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+  }
+
+  function fillDepEleves() {
+    $('depEleve').innerHTML = currentStudentsOf($('depClasse').value).map(function (st) {
+      return '<option value="' + st.n + '">' + st.n + '. ' + esc(st.name) + '</option>';
+    }).join('');
+  }
+
+  function openEleves() {
+    $('insCard').classList.toggle('hidden', role() !== 'directeur');
+    var keepI = $('insClasse').value, keepD = $('depClasse').value;
+    $('insClasse').innerHTML = classesHtml();
+    $('depClasse').innerHTML = classesHtml();
+    if (keepI) $('insClasse').value = keepI;
+    if (keepD) $('depClasse').value = keepD;
+    fillDepEleves();
+    if (!$('insDate').value) $('insDate').value = today();
+    if (!$('depDate').value) $('depDate').value = today();
+    loadMouvements();
+  }
+
+  var MV_CLS = { 'Demandé': 'mid', 'Validé': 'ok', 'Refusé': 'ko', 'Annulé': 'ko' };
+
+  function loadMouvements() {
+    var box = $('mvList');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('mouvements').then(function (res) {
+      state.mouvements = res.mouvements;
+      var dir = role() === 'directeur';
+      box.innerHTML = res.mouvements.length ? res.mouvements.map(function (m) {
+        var ins = m.type === 'Inscription';
+        return '<div class="mv-item ' + (ins ? 'ins' : 'dep') + '"><div class="ct-h"><b>' + (ins ? '➕ ' : '🚪 ') + esc(m.name) + '</b>' +
+          (ins ? ctChip(true, 'Inscrit') : '<span class="ct-chip ' + (MV_CLS[m.statut] || 'mid') + '">' + esc(m.statut === 'Demandé' ? 'En attente' : m.statut) + '</span>') + '</div>' +
+          '<div class="small">' + esc(m.type) + ' · ' + esc(m.classe) + ' · N° ' + m.n + (m.massar ? ' · ' + esc(m.massar) : '') + ' · ' + fmtDate(m.date) + '</div>' +
+          (m.motif ? '<div class="small">Motif : ' + esc(m.motif) + '</div>' : '') +
+          (m.etab ? '<div class="small">' + (ins ? 'Venant de' : 'Vers') + ' : ' + esc(m.etab) + '</div>' : '') +
+          (m.demandePar ? '<div class="small">Demandé par : ' + esc(m.demandePar) + '</div>' : '') +
+          '<div class="muted small">Saisi par ' + esc(m.par) + (m.decidePar && !ins ? ' · ' + esc(m.statut.toLowerCase()) + ' par ' + esc(m.decidePar) + ' le ' + esc(fmtStamp(m.decideLe)) : '') + '</div>' +
+          (ins ? '' : '<div class="mv-actions">' +
+            (dir && m.statut === 'Demandé' ? '<button type="button" class="btn-primary" data-mv="Validé" data-id="' + esc(m.id) + '">✔ Valider le départ</button>' +
+              '<button type="button" class="btn-outline" data-mv="Refusé" data-id="' + esc(m.id) + '">Refuser</button>' : '') +
+            (dir && m.statut === 'Validé' ? '<button type="button" class="btn-link" data-mv="Annulé" data-id="' + esc(m.id) + '">Annuler (remettre dans la liste)</button>' : '') +
+            '<button type="button" class="btn-outline" data-mvprint="' + esc(m.id) + '">🖨 Imprimer</button></div>') + '</div>';
+      }).join('') : '<p class="muted">Aucune inscription ni demande de départ.</p>';
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function onInscrire() {
+    var name = $('insName').value.trim();
+    if (name.length < 3) { toast('Écrivez le nom et le prénom.', 'warn'); return; }
+    var classe = $('insClasse').value;
+    if (!confirm('Inscrire « ' + name + ' » en ' + classe + ' ?')) return;
+    var btn = $('insBtn');
+    btn.disabled = true;
+    api('inscrire', { classe: classe, name: name, massar: $('insMassar').value.trim(), date: $('insDate').value, etab: $('insEtab').value.trim() })
+      .then(function (r) {
+        toast(r.name + ' inscrit(e) en ' + r.classe + ' · N° ' + r.n + ' ✓', 'ok', 4000);
+        $('insName').value = ''; $('insMassar').value = ''; $('insEtab').value = '';
+        return refreshProfile(false).then(loadMouvements);
+      }).catch(function (err) { toast(err.message, 'err', 5000); })
+      .finally(function () { btn.disabled = false; });
+  }
+
+  function onDemandeDepart() {
+    var classe = $('depClasse').value, n = $('depEleve').value, type = $('depType').value;
+    if (!n) { toast('Choisissez l\'élève.', 'warn'); return; }
+    if (!$('depMotif').value.trim()) { toast('Indiquez le motif.', 'warn'); return; }
+    var btn = $('depBtn');
+    btn.disabled = true;
+    api('demandeDepart', { classe: classe, n: n, type: type, date: $('depDate').value, motif: $('depMotif').value.trim(),
+      etab: $('depEtab').value.trim(), demandePar: $('depPar').value.trim() })
+      .then(function () {
+        toast('Demande enregistrée : le directeur doit la valider.', 'ok', 4000);
+        $('depMotif').value = ''; $('depEtab').value = ''; $('depPar').value = '';
+        loadMouvements();
+      }).catch(function (err) { toast(err.message, 'err', 5000); })
+      .finally(function () { btn.disabled = false; });
+  }
+
+  function onMvClick(ev) {
+    var b = ev.target.closest && ev.target.closest('button');
+    if (!b) return;
+    var pr = b.getAttribute('data-mvprint');
+    if (pr) { printDepart((state.mouvements || []).filter(function (m) { return m.id === pr; })[0]); return; }
+    var st = b.getAttribute('data-mv');
+    if (!st) return;
+    var msg = st === 'Validé' ? 'Valider ce départ ? L\'élève sera retiré des listes d\'appel (son historique est conservé).' :
+      st === 'Refusé' ? 'Refuser cette demande ?' : 'Annuler ce départ et remettre l\'élève dans la liste de sa classe ?';
+    if (!confirm(msg)) return;
+    api('deciderDepart', { id: b.getAttribute('data-id'), statut: st }).then(function () {
+      toast(st === 'Validé' ? 'Départ validé ✓' : st === 'Refusé' ? 'Demande refusée' : 'Élève remis dans la liste ✓', 'ok');
+      return refreshProfile(false).then(loadMouvements);
+    }).catch(function (err) { toast(err.message, 'err', 5000); });
+  }
+
+  function printDepart(m) {
+    if (!m) return;
+    var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
+    var row = function (a, b) { return '<tr><th>' + a + '</th><td>' + (b || '&nbsp;') + '</td></tr>'; };
+    $('printArea').innerHTML = '<div class="fiche dep-doc">' +
+      '<div class="c-head"><div><b>' + esc(school) + '</b><br>Année scolaire ' + esc(CFG.YEAR || '') + '</div>' +
+        '<div class="ar" dir="rtl"><b>' + esc(schoolAr) + '</b></div></div>' +
+      '<h2>Demande de départ de l\'établissement · <span dir="rtl">طلب مغادرة المؤسسة</span></h2>' +
+      '<table>' + row('Élève', '<b>' + esc(m.name) + '</b>') + row('Classe · N°', esc(m.classe) + ' · N° ' + m.n) +
+        row('Code Massar', esc(m.massar)) + row('Type', esc(m.type)) + row('Date de la demande', fmtDate(m.date)) +
+        row('Motif', esc(m.motif)) + (m.type === 'Transfert' ? row('Établissement d\'accueil', esc(m.etab)) : '') +
+        row('Demandé par', esc(m.demandePar)) +
+        row('Décision du directeur', m.statut === 'Demandé' ? '☐ Accordée &nbsp;&nbsp; ☐ Refusée' : esc(m.statut) + (m.decideLe ? ' le ' + esc(fmtStamp(m.decideLe)) : '')) +
+      '</table>' +
+      '<div class="dep-sig"><div>Signature de l\'élève / du parent<br><span dir="rtl">توقيع التلميذ(ة) / ولي الأمر</span></div>' +
+        '<div>La surveillance générale<br><span dir="rtl">الحراسة العامة</span></div>' +
+        '<div>Le directeur<br><span dir="rtl">المدير</span></div></div></div>';
+    setTimeout(function () { window.print(); }, 50);
   }
 
   /* ================================================================ */
@@ -4469,6 +4596,11 @@
     $('elSearch').addEventListener('input', onElSearch);
     $('elResults').addEventListener('click', onElPick);
     $('ctBtn').addEventListener('click', loadControle);
+    $('insBtn').addEventListener('click', onInscrire);
+    $('depBtn').addEventListener('click', onDemandeDepart);
+    $('depClasse').addEventListener('change', fillDepEleves);
+    $('depType').addEventListener('change', function () { $('depEtabWrap').classList.toggle('hidden', $('depType').value !== 'Transfert'); });
+    $('mvList').addEventListener('click', onMvClick);
     $('ctDate').addEventListener('change', loadControle);
     $('ctOut').addEventListener('click', function (ev) { if (ev.target.id === 'ctRemind') onCtRemind(); });
     $('mjList').addEventListener('click', onJourClick);
