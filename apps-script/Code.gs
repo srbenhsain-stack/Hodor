@@ -461,8 +461,25 @@ function profsTableForWrite_() {
 /* Code personnel et gestion des professeurs (direction)               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Code personnel choisi par l'utilisateur : 8 caractères minimum, avec
+ * au moins une majuscule, une minuscule, un chiffre et un signe (@ # - ! …).
+ * (Les codes provisoires donnés par la direction suivent checkNewCode_.)
+ */
+function checkStrongCode_(code) {
+  code = checkNewCode_(code);
+  var manque = [];
+  if (code.length < 8) manque.push('8 caractères minimum');
+  if (!/[A-Z]/.test(code)) manque.push('une majuscule');
+  if (!/[a-z]/.test(code)) manque.push('une minuscule');
+  if (!/[0-9]/.test(code)) manque.push('un chiffre');
+  if (!/[^A-Za-z0-9]/.test(code)) manque.push('un signe (@ # - ! …)');
+  if (manque.length) throw new Error('Code trop faible : il faut ' + manque.join(', ') + '.');
+  return code;
+}
+
 function changeCode_(prof, req) {
-  var code = checkNewCode_(req.newCode);
+  var code = checkStrongCode_(req.newCode);
   if (normCode_(code) === prof.codeKey) throw new Error('Le nouveau code doit être différent de l\'ancien.');
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);

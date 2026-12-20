@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.30.0';
+  var VERSION = '1.31.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -4057,21 +4057,42 @@
     $('codeTitle').textContent = forced ? 'Bienvenue' + (state.profile ? ', ' + state.profile.name : '') : 'Changer mon code';
     $('codeIntro').textContent = forced ?
       'Première connexion : choisissez un code personnel que vous seul connaissez. Il remplacera le code provisoire donné par la direction.' :
-      'Choisissez un nouveau code personnel (6 caractères minimum, sans espace).';
+      'Choisissez un nouveau code personnel, sans espace.';
     $('codeCancel').classList.toggle('hidden', forced);
     $('tabbar').classList.toggle('hidden', forced);
     $('newCode1').value = '';
     $('newCode2').value = '';
     $('codeError').textContent = '';
+    codeRules('');
     showScreen('Code');
     setTimeout(function () { $('newCode1').focus(); }, 50);
+  }
+
+  var CODE_RULES = {
+    len: function (c) { return c.length >= 8; },
+    maj: function (c) { return /[A-Z]/.test(c); },
+    min: function (c) { return /[a-z]/.test(c); },
+    chi: function (c) { return /[0-9]/.test(c); },
+    sig: function (c) { return /[^A-Za-z0-9\s]/.test(c); }
+  };
+  /** Coche en direct les règles respectées ; renvoie la liste de celles qui manquent. */
+  function codeRules(c) {
+    var manque = [];
+    document.querySelectorAll('#codeRules li').forEach(function (li) {
+      var ok = CODE_RULES[li.dataset.r](c);
+      li.classList.toggle('ok', ok);
+      if (!ok) manque.push(li.textContent.toLowerCase());
+    });
+    return manque;
   }
 
   function onCodeSubmit(ev) {
     ev.preventDefault();
     var a = $('newCode1').value.trim(), b = $('newCode2').value.trim();
     $('codeError').textContent = '';
-    if (a.length < 6 || /\s/.test(a)) { $('codeError').textContent = 'Au moins 6 caractères, sans espace.'; return; }
+    if (/\s/.test(a)) { $('codeError').textContent = 'Le code ne doit pas contenir d\'espace.'; return; }
+    var manque = codeRules(a);
+    if (manque.length) { $('codeError').textContent = 'Code trop faible : il manque : ' + manque.join(', ') + '.'; return; }
     if (a !== b) { $('codeError').textContent = 'Les deux codes ne sont pas identiques.'; return; }
     var btn = $('codeBtn');
     btn.disabled = true;
@@ -5200,6 +5221,7 @@
     $('refreshBtn').addEventListener('click', function () { refreshProfile(true); });
     $('logoutBtn').addEventListener('click', function () { logout(false); });
     $('changeCodeBtn').addEventListener('click', function () { showCodeScreen(false); });
+    $('newCode1').addEventListener('input', function () { codeRules(this.value); });
     $('codeForm').addEventListener('submit', onCodeSubmit);
     $('codeCancel').addEventListener('click', function () { showScreen('Compte'); });
     var EYE_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M21 3L3 21"/></svg>';

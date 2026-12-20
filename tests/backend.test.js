@@ -146,10 +146,14 @@ test('la matière est enregistrée avec l\'absence et renvoyée par report', () 
 test('changeCode : règles, unicité, puis ancien code refusé', () => {
   let r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'abc' });
   assert.strictEqual(r.ok, false);
-  r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'ADMIN999' });
-  assert.match(r.error, /déjà utilisé/);
+  r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'moncode-77' });
+  assert.match(r.error, /majuscule/);
+  r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'MonCode77' });
+  assert.match(r.error, /signe/);
   r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'MonCode-77' });
   assert.ok(r.ok, r.error);
+  r = call(gas, { action: 'changeCode', code: 'admin999', newCode: 'monCODE-77' });
+  assert.match(r.error, /déjà utilisé/);
   assert.strictEqual(call(gas, { action: 'login', code: 'prof1234' }).auth, false);
   r = call(gas, { action: 'login', code: 'moncode-77' });
   assert.ok(r.ok);
@@ -183,7 +187,7 @@ test('direction : liste, ajout, modification, réinitialisation, suppression', (
   r = save({ row, origName: 'Mohamed Benali', name: 'Mohamed Benali', matiere: 'Histoire-Géo', classes: ['2BACL-1', '2BACL-3'], role: 'prof' });
   assert.ok(r.ok, r.error);
   assert.deepStrictEqual(call(gas, { action: 'login', code: 'mbenali@2027' }).classes.map(c => c.name), ['2BACL-1', '2BACL-3']);
-  assert.ok(call(gas, { action: 'changeCode', code: 'mbenali@2027', newCode: 'perso-123' }).ok);
+  assert.ok(call(gas, { action: 'changeCode', code: 'mbenali@2027', newCode: 'Perso-123' }).ok);
   r = save({ row, origName: 'Mohamed Benali', name: 'Mohamed Benali', classes: ['2BACL-1'], role: 'prof', profCode: 'mbenali@2027' });
   assert.ok(r.ok, r.error);
   l = call(gas, { action: 'login', code: 'mbenali@2027' });
@@ -207,9 +211,9 @@ test('feuille Professeurs à l\'ancien format (4 colonnes, autre ordre) toujours
   assert.ok(r.ok, r.error);
   assert.deepStrictEqual(r.classes.map(c => c.name), ['2BACL-2']);
   assert.strictEqual(r.prof.mustChange, true);
-  assert.ok(call(g, { action: 'changeCode', code: 'old-code-1', newCode: 'nouveau-1' }).ok);
+  assert.ok(call(g, { action: 'changeCode', code: 'old-code-1', newCode: 'Nouveau-1' }).ok);
   assert.deepStrictEqual(pr.data[0], ['Nom', 'Code (secret)', 'Rôle', 'Classes', 'Matière', 'Code personnel']);
-  assert.strictEqual(pr.data[1][1], 'nouveau-1');
+  assert.strictEqual(pr.data[1][1], 'Nouveau-1');
 });
 
 test('emploi du temps : ajout, conflits, modification, suppression ; réservé à la direction', () => {

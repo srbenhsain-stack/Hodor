@@ -973,3 +973,8 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 #certModal { z-index: 70; }
 .ce-item .mv-actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ce-item .mv-actions button { flex: 0 0 auto; padding: 8px 12px; min-height: 0; }
+/* v1.31 — règles du code personnel */
+.code-rules { list-style: none; margin: -4px 0 12px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 13px; color: var(--muted, #64748b); }
+.code-rules li::before { content: '○ '; }
+.code-rules li.ok { color: #15803d; font-weight: 600; }
+.code-rules li.ok::before { content: '✓ '; }

@@ -197,12 +197,19 @@
           Il remplacera le code provisoire donné par la direction.</p>
         <form id="codeForm" autocomplete="off">
           <label class="field">
-            <span>Nouveau code (6 caractères minimum)</span>
-            <input id="newCode1" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="6">
+            <span>Nouveau code</span>
+            <input id="newCode1" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="8">
           </label>
+          <ul id="codeRules" class="code-rules">
+            <li data-r="len">8 caractères</li>
+            <li data-r="maj">Majuscule A-Z</li>
+            <li data-r="min">Minuscule a-z</li>
+            <li data-r="chi">Chiffre 0-9</li>
+            <li data-r="sig">Signe @ # - !</li>
+          </ul>
           <label class="field">
             <span>Confirmer le nouveau code</span>
-            <input id="newCode2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="6">
+            <input id="newCode2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="8">
           </label>
           <label class="check"><input id="showCode" type="checkbox"> Afficher le code</label>
           <button id="codeBtn" type="submit" class="btn-primary btn-big">Enregistrer mon code</button>
