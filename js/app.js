@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.27.0';
+  var VERSION = '1.28.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -2516,14 +2516,12 @@
         '<div><small>Classe</small><b>' + esc(c.classe) + '</b></div>' +
         '<div><small>Séance</small><b>' + esc(j.slice(0, 3)) + (j ? '. ' : '') + fmtDate(c.date) + ' · ' + esc(c.seance.slice(0, 5)) + '</b></div></div>';
     };
-    var html = '<h3>Suivi par professeur</h3>' +
-      (res.profs.length ? '<div class="table-wrap"><table class="table cah-tab"><thead><tr><th>Professeur</th><th>Matière</th><th class="num">Appels</th>' +
-        '<th class="num">Remplis</th><th class="num">Visés</th><th class="num">Complets</th><th class="num">Incomplets</th></tr></thead><tbody>' + res.profs.map(function (p) {
-          var r = rate(p.remplis, p.appels);
-          return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(p.matiere || '—') + '</td><td class="num">' + p.appels +
-            '</td><td class="num"><span class="rate ' + cls(r) + '">' + p.remplis + ' · ' + r + ' %</span></td><td class="num">' + (p.vises || 0) + '/' + p.remplis +
-            '</td><td class="num">' + (p.complets || 0) + '</td><td class="num' + (p.incomplets ? ' bad-t' : '') + '">' + (p.incomplets || 0) + '</td></tr>';
-        }).join('') + '</tbody></table></div>' : '<p class="muted">Aucun appel sur cette période.</p>');
+    var html = '<h3>Suivi par professeur · تتبع الأساتذة</h3>' + (res.profs.length ? rcTable({ profs: res.profs.map(function (p) {
+      var nr = Math.max(0, p.appels - p.remplis);
+      return { name: p.name, matiere: p.matiere, appels: p.appels, remplis: p.remplis, vises: p.vises || 0, incomplets: p.incomplets || 0,
+               nonRemplis: nr, etat: nr || p.incomplets ? 'En retard' : 'À jour' };
+    }).sort(function (x, y) { return (x.etat === 'À jour') - (y.etat === 'À jour') || x.name.localeCompare(y.name); }) }) :
+      '<p class="muted">Aucun appel sur cette période.</p>');
 
     if (cah.filter === 'vides') {
       html += '<h3>Séances sans cahier de textes</h3>' + (missing.length ? missing.map(function (c) {
@@ -2554,6 +2552,129 @@
         }).join('') : '<p class="muted">' + (cah.filter === 'aviser' ? 'Tout est visé. 👍' : cah.filter === 'incomplets' ? 'Aucun cahier incomplet. 👍' : 'Rien d\'écrit sur cette période.') + '</p>');
     }
     box.innerHTML = html;
+    renderRcCard();
+  }
+
+  /* ---------- Rapport du censeur au directeur ---------- */
+
+  function rcEtat(ajour) {
+    return ajour ? '<span class="rc-et ok">✅ À jour<small>محيَّن</small></span>' : '<span class="rc-et ko">⚠ En retard<small>غير محيَّن</small></span>';
+  }
+
+  function rcTable(x, print) {
+    if (!print) return '<div class="rc-list">' + x.profs.map(function (p) {
+      var det = [];
+      if (p.nonRemplis) det.push('<b class="bad-t">' + p.nonRemplis + ' non rempli' + (p.nonRemplis > 1 ? 's' : '') + '</b>');
+      if (p.incomplets) det.push('<b class="bad-t">' + p.incomplets + ' incomplet' + (p.incomplets > 1 ? 's' : '') + '</b>');
+      return '<div class="rc-prof ' + (p.etat === 'À jour' ? 'ok' : 'ko') + '"><div class="rc-p-h"><span><b>' + esc(p.name) + '</b><small>' + esc(p.matiere || '—') + '</small></span>' +
+        rcEtat(p.etat === 'À jour') + '</div><div class="small">Remplis ' + p.remplis + '/' + p.appels + ' · Visés ' + p.vises +
+        (det.length ? ' · ' + det.join(' · ') : '') + '</div>' + (p.note ? '<div class="small rc-n">💬 ' + esc(p.note) + '</div>' : '') + '</div>';
+    }).join('') + '</div>';
+    return '<table class="table rc-tab"><thead><tr><th>Professeur</th><th>Matière</th><th class="num">Remplis</th><th class="num">Visés</th>' +
+      '<th class="num">Incompl.</th><th>État</th></tr></thead><tbody>' + x.profs.map(function (p) {
+        var det = [];
+        if (p.nonRemplis) det.push(p.nonRemplis + ' non rempli' + (p.nonRemplis > 1 ? 's' : ''));
+        if (p.incomplets) det.push(p.incomplets + ' incomplet' + (p.incomplets > 1 ? 's' : ''));
+        return '<tr><td><b>' + esc(p.name) + '</b>' + (p.note ? '<span class="sub">💬 ' + esc(p.note) + '</span>' : '') + '</td><td>' + esc(p.matiere || '—') +
+          '</td><td class="num">' + p.remplis + '/' + p.appels + '</td><td class="num">' + p.vises + '</td><td class="num' + (p.incomplets ? ' bad-t' : '') + '">' + p.incomplets +
+          '</td><td>' + rcEtat(p.etat === 'À jour') + (det.length ? '<span class="sub">' + det.join(', ') + '</span>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  function rcPeriode(x) { return x.from === x.to ? 'du ' + fmtDate(x.from) : 'du ' + fmtDate(x.from) + ' au ' + fmtDate(x.to); }
+
+  function renderRcCard() {
+    var card = $('rcCard');
+    var res = cah.res;
+    card.classList.toggle('hidden', role() !== 'censeur' || !res);
+    if (role() !== 'censeur' || !res) return;
+    var late = (res.profs || []).filter(function (p) { return p.remplis < p.appels || p.incomplets; });
+    $('rcNotes').innerHTML = late.length ? '<p class="small"><b>Observation par professeur en retard (facultatif)</b></p>' + late.map(function (p) {
+      return '<label class="field rc-note"><span>' + esc(p.name) + (p.matiere ? ' · ' + esc(p.matiere) : '') + '</span>' +
+        '<input type="text" maxlength="150" data-rcn="' + esc(p.name) + '" placeholder="Ex. : relancé le …"></label>';
+    }).join('') : '<p class="small ok-text">✅ Tous les professeurs sont à jour sur cette période.</p>';
+    $('rcSend').disabled = !(res.profs || []).length;
+    if (state.rcFor !== res) { state.rcFor = res; loadRcSent(); }
+  }
+
+  function loadRcSent() {
+    api('rapportsCenseur').then(function (r) {
+      $('rcSent').innerHTML = r.rapports.length ? r.rapports.slice(0, 8).map(function (x) {
+        var late = x.profs.filter(function (p) { return p.etat !== 'À jour'; }).length;
+        return '<div class="rc-sent"><div><b>' + rcPeriode(x) + '</b><span class="muted small">Envoyé le ' + esc(fmtStamp(x.envoye)) + ' · ' +
+          x.profs.length + ' professeurs · ' + late + ' en retard</span></div>' +
+          (x.lu ? '<span class="ct-chip ok">Lu ✓</span>' : '<span class="ct-chip mid">Non lu</span>') + '</div>';
+      }).join('') : '<p class="muted small">Aucun rapport envoyé.</p>';
+    }).catch(function (err) {
+      $('rcSent').innerHTML = /Action inconnue|pas à jour/.test(err.message || '') ? '<p class="small warn-text">Apps Script n\'est pas à jour.</p>' : '';
+    });
+  }
+
+  function onRcSend() {
+    var notes = {};
+    Array.prototype.forEach.call($('rcNotes').querySelectorAll('[data-rcn]'), function (i) {
+      if (i.value.trim()) notes[i.getAttribute('data-rcn')] = i.value.trim();
+    });
+    var from = $('cahFrom').value, to = $('cahTo').value;
+    if (!confirm('Envoyer au directeur l\'état du cahier de textes ' + rcPeriode({ from: from, to: to }) + ' ?')) return;
+    var btn = $('rcSend');
+    btn.disabled = true;
+    api('rapportCahier', { from: from, to: to, commentaire: $('rcCom').value.trim(), notes: notes }).then(function (r) {
+      toast('Rapport envoyé au directeur ✓ (' + r.n + ' professeurs, ' + r.enRetard + ' en retard)', 'ok', 4000);
+      $('rcCom').value = '';
+      loadRcSent();
+    }).catch(function (err) { toast(err.message, 'err', 5000); })
+      .finally(function () { btn.disabled = false; });
+  }
+
+  /** Directeur : rapports du censeur sur l'écran Aujourd'hui. */
+  function loadCensAlert() {
+    var box = $('dashCens');
+    if (!box) return;
+    if (role() !== 'directeur') { box.innerHTML = ''; return; }
+    api('rapportsCenseur').then(function (r) {
+      state.rapCens = r.rapports;
+      var list = r.rapports.slice(0, 5);
+      if (!list.length) { box.innerHTML = ''; return; }
+      box.innerHTML = '<div class="rc-box"><div class="rc-box-h"><b>📨 Rapports du censeur · تقارير الناظر</b>' +
+        (r.nonLus ? '<span class="ct-chip ko">' + r.nonLus + ' nouveau' + (r.nonLus > 1 ? 'x' : '') + '</span>' : '') + '</div>' +
+        list.map(function (x) {
+          var late = x.profs.filter(function (p) { return p.etat !== 'À jour'; });
+          return '<details class="rc-item' + (x.lu ? '' : ' new') + '" data-rcid="' + esc(x.id) + '"><summary><span><b>Cahier de textes ' + rcPeriode(x) + '</b>' +
+            '<small>' + esc(x.par) + ' · ' + esc(fmtStamp(x.envoye)) + '</small></span>' +
+            (late.length ? '<span class="ct-chip ko">' + late.length + ' en retard</span>' : '<span class="ct-chip ok">Tous à jour</span>') + '</summary>' +
+            (late.length ? '<p class="small"><b>En retard :</b> ' + late.map(function (p) { return esc(p.name) + (p.matiere ? ' (' + esc(p.matiere) + ')' : ''); }).join(', ') + '</p>' : '') +
+            rcTable(x) +
+            (x.commentaire ? '<p class="small rc-com">💬 <b>Commentaire du censeur :</b> ' + esc(x.commentaire) + '</p>' : '') +
+            '<div class="mv-actions"><button type="button" class="btn-outline" data-rcprint="' + esc(x.id) + '">🖨 Imprimer</button>' +
+            '<span class="muted small">' + (x.lu ? 'Lu le ' + esc(fmtStamp(x.lu)) : '') + '</span></div></details>';
+        }).join('') + '</div>';
+    }).catch(function () { box.innerHTML = ''; });
+  }
+
+  function onCensBoxToggle(ev) {
+    var d = ev.target;
+    if (!d || !d.matches || !d.matches('details.rc-item') || !d.open || !d.classList.contains('new')) return;
+    d.classList.remove('new');
+    api('lireRapportCenseur', { id: d.getAttribute('data-rcid') }).then(function () {
+      var x = (state.rapCens || []).filter(function (r) { return r.id === d.getAttribute('data-rcid'); })[0];
+      if (x) x.lu = nowStamp();
+      var chip = $('dashCens').querySelector('.rc-box-h .ct-chip');
+      var left = $('dashCens').querySelectorAll('details.rc-item.new').length;
+      if (chip) { if (left) chip.textContent = left + ' nouveau' + (left > 1 ? 'x' : ''); else chip.remove(); }
+    }).catch(function () { /* silencieux */ });
+  }
+
+  function printRapCens(id) {
+    var x = (state.rapCens || []).filter(function (r) { return r.id === id; })[0];
+    if (!x) return;
+    $('printArea').innerHTML = '<div class="fiche rc-doc"><div class="c-head"><div><b>' + esc(CFG.SCHOOL_FR || 'Lycée Al Baroudi') + '</b><br>Année scolaire ' +
+      esc(CFG.YEAR || '') + '</div><div class="ar" dir="rtl"><b>' + esc(CFG.SCHOOL_AR || 'ثانوية البارودي') + '</b></div></div>' +
+      '<h2>Rapport du censeur : cahier de textes · <span dir="rtl">تقرير الناظر حول دفاتر النصوص</span></h2>' +
+      '<p>Période ' + rcPeriode(x) + ' · envoyé par ' + esc(x.par) + ' le ' + esc(fmtStamp(x.envoye)) + '</p>' + rcTable(x, true) +
+      (x.commentaire ? '<p><b>Commentaire :</b> ' + esc(x.commentaire) + '</p>' : '') +
+      '<div class="dep-sig"><div>Le censeur<br><span dir="rtl">الناظر</span></div><div>Le directeur<br><span dir="rtl">المدير</span></div></div></div>';
+    setTimeout(function () { window.print(); }, 50);
   }
 
   function nowStamp() {
@@ -3200,6 +3321,12 @@
     $('bilXlsxBtn').addEventListener('click', onBilanExcel);
     $('bilSheetBtn').addEventListener('click', onBilanSheet);
     $('cahOut').addEventListener('click', onCahClick);
+    $('rcSend').addEventListener('click', onRcSend);
+    $('dashCens').addEventListener('toggle', onCensBoxToggle, true);
+    $('dashCens').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-rcprint]');
+      if (b) printRapCens(b.getAttribute('data-rcprint'));
+    });
     $('exportStatsBtn').addEventListener('click', onExportStats);
     $('perChips').addEventListener('click', function (e) {
       var b = e.target.closest('[data-per]');
@@ -4235,6 +4362,7 @@
     var date = $('dashDate').value || today();
     var box = $('dashList');
     box.innerHTML = '<p class="muted">Chargement…</p>';
+    loadCensAlert();
     api('dashboard', { date: date }).then(function (res) {
       if ($('dashDate').value !== date && $('dashDate').value) return;
       renderDashboard(res);

@@ -908,3 +908,33 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .cah-tab td.bad-t { color: #dc2626; font-weight: 700; }
 .cah-inc-t { color: #b91c1c; margin-top: 4px; }
 @media (max-width: 380px) { .cah-row { grid-template-columns: 1fr 1fr; } .cah-box.visa { grid-column: 1 / -1; } }
+
+/* v1.28 — rapport du censeur au directeur */
+.rc-et { display: inline-flex; flex-direction: column; font-weight: 700; font-size: 13px; line-height: 1.15; white-space: nowrap; }
+.rc-et small { font-weight: 400; font-size: 11px; }
+.rc-et.ok { color: #15803d; }
+.rc-et.ko { color: #b45309; }
+.rc-card { border-top: 5px solid var(--t-amber, #f59e0b); margin-top: 14px; }
+.rc-note { margin-bottom: 6px; }
+.rc-sent { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #e6ecf3; }
+.rc-sent > div { display: flex; flex-direction: column; }
+.rc-box { background: #fff; border: 1px solid #e6ecf3; border-top: 5px solid var(--t-amber, #f59e0b); border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
+.rc-box-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.rc-item { border-top: 1px solid #eef2f7; padding: 6px 0; }
+.rc-item summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 4px 0; }
+.rc-item summary::-webkit-details-marker { display: none; }
+.rc-item summary > span { display: flex; flex-direction: column; }
+.rc-item summary small { color: #64748b; font-size: 12px; }
+.rc-item.new summary b::before { content: '● '; color: #dc2626; }
+.rc-tab td.bad-t { color: #dc2626; font-weight: 700; }
+.rc-com { background: #fffbeb; border-radius: 8px; padding: 6px 8px; }
+.ok-text { color: #15803d; }
+.rc-doc table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.rc-doc th, .rc-doc td { border: 1px solid #94a3b8; padding: 5px 6px; font-size: 12px; text-align: left; }
+.rc-prof { border: 1px solid #e2e8f0; border-left: 5px solid #16a34a; border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
+.rc-prof.ko { border-left-color: #d97706; background: #fffbeb; }
+.rc-p-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.rc-p-h > span { display: flex; flex-direction: column; }
+.rc-p-h small { color: #64748b; }
+.rc-prof .bad-t { color: #dc2626; }
+.rc-n { color: #475569; margin-top: 2px; }

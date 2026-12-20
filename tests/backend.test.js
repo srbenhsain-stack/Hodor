@@ -799,6 +799,30 @@ test('cahier de textes : visa daté, complet / incomplet, vu par le professeur',
   assert.strictEqual(call(g, { action: 'cahier', code: 'admin999', from: D, to: D }).entries[0].viseLe, le, 'la date du visa ne change pas');
 });
 
+test('rapport du censeur au directeur : état du cahier par professeur, lu par le directeur', () => {
+  const g = createGas();
+  seed(g);
+  g.ss.getSheetByName('Professeurs').data.push(['cens111', 'M. Censeur', '', '*', 'Censeur', 'Oui']);
+  const D = '2026-12-14';
+  call(g, { action: 'submit', code: 'prof1234', id: 'id-rc-0000001', date: D, seance: '08:00-09:00', classe: '2BACL-1', records: [], cahier: 'Leçon 1' });
+  call(g, { action: 'submit', code: 'prof5678', id: 'id-rc-0000002', date: D, seance: '08:00-09:00', classe: '2BACL-3', records: [], cahier: 'Leçon 2' });
+  call(g, { action: 'submit', code: 'prof5678', id: 'id-rc-0000003', date: D, seance: '09:00-10:00', classe: '2BACL-3', records: [] });
+  assert.match(call(g, { action: 'rapportCahier', code: 'prof1234', from: D, to: D }).error, /censeur|direction/i);
+  assert.match(call(g, { action: 'rapportCahier', code: 'admin999', from: D, to: D }).error, /censeur|réservé/i);
+  const r = call(g, { action: 'rapportCahier', code: 'cens111', from: D, to: D, commentaire: 'Semaine correcte', notes: { 'Mme Essai': 'Relancée' } });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepStrictEqual([r.n, r.enRetard], [2, 1]);
+  let l = call(g, { action: 'rapportsCenseur', code: 'admin999' });
+  assert.strictEqual(l.nonLus, 1);
+  const x = l.rapports[0];
+  assert.deepStrictEqual(x.profs.map(p => [p.name, p.etat, p.nonRemplis, p.note]), [['Mme Essai', 'En retard', 1, 'Relancée'], ['M. Test', 'À jour', 0, '']]);
+  assert.deepStrictEqual([x.par, x.commentaire], ['M. Censeur', 'Semaine correcte']);
+  assert.match(call(g, { action: 'lireRapportCenseur', code: 'cens111', id: x.id }).error, /direction|réservé/i);
+  assert.ok(call(g, { action: 'lireRapportCenseur', code: 'admin999', id: x.id }).ok);
+  l = call(g, { action: 'rapportsCenseur', code: 'cens111' });
+  assert.ok(l.rapports[0].lu && l.nonLus === 0);
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);

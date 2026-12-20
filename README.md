@@ -185,6 +185,7 @@ node tests/journee.test.js   # accueil «Ma journée» del profesor (hora fijada
 node tests/eleves.test.js    # inscripción y baja de un alumno
 node tests/edt-grille.test.js  # horario en cuadrícula (clase, profesor, aula) e impresión
 node tests/profs-mouv.test.js   # cambiar el horario desde la cuadrícula, profesor trasladado / nuevo
+node tests/rapport-censeur.test.js  # el censeur envía al director el estado del cuaderno de textes
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```
@@ -391,3 +392,12 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
   (con « À ajouter : … » para decir al profesor qué falta). El profesor lo ve en su pantalla de pase de lista.
 - Nuevo filtro « Incomplets » y columnas Matière, Complets, Incomplets en el seguimiento por profesor.
 - Nueva columna « État » en la hoja Cahier de textes. Requiere copiar el nuevo `Code.gs` (nueva versión).
+
+## Rapport del censeur al director (v1.28)
+
+- En *Cahier*, el seguimiento por profesor muestra nombre, materia y **✅ À jour / ⚠ En retard** (sesiones no rellenadas o incompletas).
+- Tarjeta **« 📨 Rapport au directeur »**: observación opcional por cada profesor en retraso, comentario general, y envío.
+  El censeur ve sus rapports enviados con « Lu ✓ / Non lu ».
+- El director lo recibe en su pantalla **Aujourd'hui** (« Rapports du censeur », con « nouveau »): profesores en retraso,
+  detalle por profesor, comentario, y botón 🖨 Imprimir (con firmas del censeur y del director). Al abrirlo queda marcado como leído.
+- Nueva hoja « Rapports du censeur ». Requiere copiar el nuevo `Code.gs` (nueva versión).

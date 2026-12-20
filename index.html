@@ -252,6 +252,7 @@
           <div class="counter c-absent"><b id="dashAbs">0</b><span>Absences</span></div>
         </div>
         <div id="dashRap"></div>
+        <div id="dashCens"></div>
         <p id="dashInfo" class="muted"></p>
         <div id="dashVac" class="notice vac-hint hidden"></div>
         <div id="dashList" class="sess-list"></div>
@@ -412,6 +413,17 @@
           <button type="button" class="chip-btn" data-f="vides">Non remplis</button>
         </div>
         <div id="cahOut"></div>
+        <div id="rcCard" class="card rc-card hidden">
+          <h3>📨 Rapport au directeur · تقرير إلى المدير</h3>
+          <p class="muted small">Le directeur reçoit l'état du cahier de textes de chaque professeur pour la période affichée
+            (À jour / En retard, séances non remplies, incomplètes, visées).</p>
+          <div id="rcNotes"></div>
+          <label class="field"><span>Commentaire pour le directeur (facultatif)</span>
+            <textarea id="rcCom" rows="2" maxlength="500" placeholder="Ex. : deux professeurs relancés cette semaine."></textarea></label>
+          <button id="rcSend" type="button" class="btn-primary btn-block">📨 Envoyer le rapport au directeur</button>
+          <h4>Rapports envoyés</h4>
+          <div id="rcSent"></div>
+        </div>
       </div>
 
       <div id="dirAvis" class="dir-pane hidden">

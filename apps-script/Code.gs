@@ -31,6 +31,8 @@ var HEAD_MOUV = ['ID', 'Date', 'Type', 'Classe', 'N°', 'Nom et prénom', 'Code 
                  'Demandé par', 'Statut', 'Décidé le', 'Saisi par', 'Décidé par'];
 var TYPES_DEPART = ['Abandon', 'Transfert', 'Autre'];
 var SHEET_MVPROF = 'Mouvements profs';
+var SHEET_RAPCENS = 'Rapports du censeur';
+var HEAD_RAPCENS = ['ID', 'Envoyé le', 'Du', 'Au', 'Censeur', 'Professeurs (détail)', 'Commentaire', 'Lu par le directeur le'];
 var HEAD_MVPROF = ['ID', 'Date', 'Type', 'Professeur', 'Matière', 'Classes', 'Établissement', 'Cours repris par', 'Saisi par', 'Enregistré le'];
 var TYPES_DEPART_PROF = ['Mutation', 'Retraite', 'Démission', 'Autre'];
 var VACANT = 'Poste vacant · ';
@@ -173,6 +175,9 @@ function doPost(e) {
       case 'demandeDepart': return json_(demandeDepart_(prof, req));
       case 'deciderDepart': return json_(deciderDepart_(prof, req));
       case 'departProf':   return json_(departProf_(prof, req));
+      case 'rapportCahier':  return json_(rapportCahier_(prof, req));
+      case 'rapportsCenseur': return json_(rapportsCenseur_(prof, req));
+      case 'lireRapportCenseur': return json_(lireRapportCenseur_(prof, req));
       default:        return json_({ ok: false, error: 'Action inconnue.' });
     }
   } catch (err) {
@@ -1964,6 +1969,69 @@ function cahier_(prof, req) {
   entries.sort(function (a, b) { return (b.date + b.seance).localeCompare(a.date + a.seance) || a.classe.localeCompare(b.classe); });
   missing.sort(function (a, b) { return (b.date + b.seance).localeCompare(a.date + a.seance) || a.classe.localeCompare(b.classe); });
   return { ok: true, entries: entries, profs: profs, missing: missing };
+}
+
+/* ------------------------------------------------------------------ */
+/* Rapport du censeur au directeur (état du cahier de textes)          */
+/* ------------------------------------------------------------------ */
+
+/** État d'un professeur : à jour si toutes ses séances sont remplies et aucune n'est incomplète. */
+function etatCahierProf_(p) {
+  var nonRemplis = Math.max(0, p.appels - p.remplis);
+  return { name: p.name, matiere: p.matiere || '', appels: p.appels, remplis: p.remplis, vises: p.vises,
+           incomplets: p.incomplets || 0, nonRemplis: nonRemplis,
+           etat: nonRemplis || p.incomplets ? 'En retard' : 'À jour' };
+}
+
+/** Censeur : envoie au directeur l'état du cahier de textes de chaque professeur sur une période. */
+function rapportCahier_(prof, req) {
+  requireRole_(prof, ['censeur']);
+  var from = checkDate_(req.from), to = checkDate_(req.to);
+  if (from > to) throw new Error('Période invalide.');
+  var c = cahier_(prof, { from: from, to: to });
+  var notes = req.notes && typeof req.notes === 'object' ? req.notes : {};
+  var rows = c.profs.map(function (p) {
+    var e = etatCahierProf_(p);
+    e.note = txt_(notes[p.name], 150);
+    return e;
+  }).sort(function (a, b) { return (a.etat === 'À jour') - (b.etat === 'À jour') || a.name.localeCompare(b.name); });
+  if (!rows.length) throw new Error('Aucune séance sur cette période.');
+  var id = Utilities.getUuid();
+  appendT_(sheetT_(SHEET_RAPCENS, HEAD_RAPCENS), [id, nowStr_(), from, to, prof.name, JSON.stringify(rows), txt_(req.commentaire, 500), '']);
+  return { ok: true, id: id, n: rows.length, enRetard: rows.filter(function (r) { return r.etat !== 'À jour'; }).length };
+}
+
+function readRapportsCenseur_() {
+  var sh = ss_() && ss_().getSheetByName(SHEET_RAPCENS);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_RAPCENS.length).map(function (r, i) {
+    var rows = [];
+    try { rows = JSON.parse(String(r[5]) || '[]'); } catch (e) { rows = []; }
+    return { row: i + 2, id: String(r[0]), envoye: String(r[1]), from: cellDate_(r[2]), to: cellDate_(r[3]), par: String(r[4]),
+             profs: rows, commentaire: String(r[6]), lu: String(r[7]) };
+  }).filter(function (x) { return x.id; });
+}
+
+function rapportsCenseur_(prof) {
+  requireRole_(prof, GESTION_PROFS);
+  var list = readRapportsCenseur_().reverse().slice(0, 30);
+  list.forEach(function (x) { delete x.row; });
+  return { ok: true, rapports: list, nonLus: list.filter(function (x) { return !x.lu; }).length };
+}
+
+function lireRapportCenseur_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var x = readRapportsCenseur_().filter(function (r) { return r.id === String(req.id || ''); })[0];
+    if (!x) throw new Error('Rapport introuvable.');
+    var now = nowStr_();
+    if (!x.lu) ss_().getSheetByName(SHEET_RAPCENS).getRange(x.row, 8).setNumberFormat('@').setValues([[now]]);
+    return { ok: true, lu: x.lu || now };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /* ------------------------------------------------------------------ */
