@@ -426,4 +426,5 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - El **código personal** debe tener **8 caracteres como mínimo, una mayúscula, una minúscula, una cifra y un signo** (@ # - ! …). La app marca en verde cada regla cumplida, y Apps Script lo comprueba también.
 - **Solo el director** da o cambia contraseñas (códigos provisionales). El censeur puede añadir un profesor, pero queda « Sans code » hasta que el director le dé uno.
 - El profesor ya **no ve la pestaña Suivi** (recuento semanal y mensual de ausencias): es trabajo de la surveillance y la dirección.
+- El director ve en Aujourd'hui los **mensajes que el censeur (u otro miembro) envía a los profesores**, con « Lu » / « Non lu ».
 - Compte muestra la versión de la **aplicación** y la del **Apps Script**. Si Apps Script está atrasado, el director ve un aviso rojo en su pantalla.

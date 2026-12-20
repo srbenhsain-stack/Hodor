@@ -60,6 +60,16 @@ const SHOTS = path.join(__dirname, 'screenshots');
     await page.screenshot({ path: path.join(SHOTS, 'rapport-censeur-1-envoi.png') });
     ok('censeur : tableau avec matière et état (À jour / En retard), rapport envoyé au directeur');
 
+    // le censeur écrit à un professeur
+    await page.click('.seg-btn[data-dir="Avis"]');
+    await page.fill('#avMsg', 'Merci de compléter le cahier de textes de la 2BACL-3.');
+    await page.selectOption('#avPour', '__prof');
+    await page.waitForFunction(() => document.querySelectorAll('#avProf option').length > 0);
+    await page.selectOption('#avProf', 'Mme Essai');
+    await page.click('#avBtn');
+    await page.waitForFunction(() => /compléter le cahier/.test(document.getElementById('avList').textContent));
+    ok('censeur : message envoyé à Mme Essai');
+
     await login('admin999');
     await page.waitForSelector('#dashCens .rc-item.new');
     assert.match(await page.textContent('#dashCens .rc-box-h'), /1 nouveau/);
@@ -79,6 +89,26 @@ const SHOTS = path.join(__dirname, 'screenshots');
     const lu = call(g, { action: 'rapportsCenseur', code: 'cens111' }).rapports[0].lu;
     assert.ok(lu, 'marqué lu');
     ok('directeur : message reçu sur « Aujourd\'hui », professeurs en retard, marqué lu, impression');
+
+    await page.waitForSelector('#dashMsg .msg-item');
+    assert.match(await page.textContent('#dashMsg'), /M\. Censeur → Mme Essai.*compléter le cahier.*Non lu/s);
+    await page.evaluate(() => document.getElementById('dashMsg').scrollIntoView());
+    await page.evaluate(() => window.scrollBy(0, -90));
+    await page.screenshot({ path: path.join(SHOTS, 'rapport-censeur-3-messages.png') });
+    ok('directeur : voit le message du censeur au professeur (Non lu)');
+
+    await page.goto(BASE);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(BASE);
+    await page.fill('#codeInput', 'prof5678');
+    await page.click('#loginBtn');
+    await page.waitForSelector('#screenJour:not(.hidden)');
+    await page.waitForFunction(() => /1 avis non lu/.test(document.getElementById('avisBox').textContent));
+    await page.click('#avisBox >> text=Voir');
+    await page.waitForFunction(() => /compléter le cahier/.test(document.body.innerText));
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(SHOTS, 'rapport-censeur-4-professeur.png') });
+    ok('professeur : reçoit le message du censeur');
     console.log('\n' + step + ' étapes rapport du censeur OK');
   } catch (e) {
     console.error(e); process.exitCode = 1;

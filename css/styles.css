@@ -985,3 +985,8 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .cert-cta-ico { font-size: 30px; line-height: 1; }
 #ceModal .modal-box { max-height: 92vh; overflow-y: auto; }
 .api-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; font-size: 14px; }
+/* v1.31 — messages de l'équipe aux professeurs (directeur) */
+.msg-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid #e2e8f0; }
+.msg-item b { display: block; }
+.msg-item p { margin: 4px 0 0; font-size: 14px; }
+.msg-box .rc-box-h { display: flex; justify-content: space-between; align-items: center; }

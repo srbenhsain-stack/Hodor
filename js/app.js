@@ -4730,12 +4730,35 @@
     box.innerHTML = '<p class="muted">' + (err.network ? 'Connexion nécessaire.' : esc(err.message)) + '</p>';
   }
 
+  /** Directeur : messages envoyés aux professeurs par le censeur (ou d'autres membres) ces 7 derniers jours. */
+  function loadMsgAlert() {
+    var box = $('dashMsg');
+    if (!box) return;
+    if (role() !== 'directeur') { box.innerHTML = ''; return; }
+    var depuis = shiftDate(today(), -7), moi = state.profile.name;
+    api('avis').then(function (res) {
+      var list = res.avis.filter(function (a) { return a.par !== moi && a.date >= depuis; }).slice(0, 8);
+      if (!list.length) { box.innerHTML = ''; return; }
+      box.innerHTML = '<div class="rc-box msg-box"><div class="rc-box-h"><b>✉ Messages de l\'équipe aux professeurs · رسائل</b>' +
+        '<button type="button" class="btn-link" id="dashMsgAll">Tout voir</button></div>' +
+        list.map(function (a) {
+          var lus = a.lus || [];
+          return '<div class="msg-item"><div><b>' + esc(a.par) + ' → ' + esc(avisPourLabel(a.pour).replace(/^✉ /, '')) + '</b>' +
+            '<span class="muted small">' + (AVIS_ICON[a.type] || '📣') + ' ' + esc(a.type || 'Avis') + ' · ' + fmtDate(a.date) + '</span>' +
+            '<p>' + esc(a.message) + '</p></div>' +
+            '<span class="ct-chip ' + (lus.length ? 'ok' : 'mid') + '">' + (lus.length ? 'Lu' + (lus.length > 1 ? ' ×' + lus.length : '') : 'Non lu') + '</span></div>';
+        }).join('') + '</div>';
+      $('dashMsgAll').addEventListener('click', function () { setDirPane('Avis'); });
+    }).catch(function () { box.innerHTML = ''; });
+  }
+
   function loadDashboard() {
     var date = $('dashDate').value || today();
     var box = $('dashList');
     box.innerHTML = '<p class="muted">Chargement…</p>';
     loadCensAlert();
     loadCertAlert();
+    loadMsgAlert();
     api('dashboard', { date: date }).then(function (res) {
       if ($('dashDate').value !== date && $('dashDate').value) return;
       renderDashboard(res);
