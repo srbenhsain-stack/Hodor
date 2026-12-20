@@ -282,6 +282,22 @@
           </div>
           <div id="ouOut"></div>
         </div>
+        <div class="card grid-card">
+          <h3>🗓 Emploi du temps · جدول الحصص</h3>
+          <p class="muted small">La semaine en grille, avec les salles : par classe, par professeur ou par salle.</p>
+          <div class="seg seg3" id="grMode" role="tablist">
+            <button type="button" class="seg-btn active" data-gr="classe">Classe</button>
+            <button type="button" class="seg-btn" data-gr="prof">Professeur</button>
+            <button type="button" class="seg-btn" data-gr="salle">Salle</button>
+          </div>
+          <label class="field"><span id="grLabel">Classe</span><select id="grSel"></select></label>
+          <div id="grOut" class="gr-wrap"></div>
+          <div class="export-row">
+            <button id="grPrint" type="button" class="btn-outline">🖨 Imprimer</button>
+            <button id="grPrintAll" type="button" class="btn-outline">🖨 Tout imprimer</button>
+          </div>
+        </div>
+        <h3>Liste des cours</h3>
         <div class="selectors sel3">
           <label class="field"><span>Classe</span><select id="edtFilterClasse"></select></label>
           <label class="field"><span>Professeur</span><select id="edtFilterProf"></select></label>

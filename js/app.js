@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.23.4';
+  var VERSION = '1.24.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -4291,7 +4291,80 @@
       }
       renderOu();
       renderEdtAdmin();
+      fillGrid();
     }).catch(function (err) { dirError(box, err); });
+  }
+
+  /* ---------- Emploi du temps en grille (classe, professeur, salle) ---------- */
+
+  var GR_COLORS = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#ede9fe', '#cffafe', '#ffedd5', '#e0e7ff', '#d1fae5', '#fae8ff', '#f1f5f9', '#fee2e2'];
+  function grColor(key) {
+    var h = 0;
+    String(key || '').split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; });
+    return GR_COLORS[h % GR_COLORS.length];
+  }
+
+  function grValues(mode) {
+    var d = state.edtData;
+    if (!d) return [];
+    if (mode === 'classe') return d.classes.slice();
+    if (mode === 'salle') return edtSalles(d.edt);
+    var seen = {};
+    d.edt.forEach(function (e) { if (e.prof) seen[e.prof] = true; });
+    return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b, 'fr'); });
+  }
+
+  function fillGrid() {
+    var mode = state.grMode || 'classe', sel = $('grSel'), cur = sel.value, vals = grValues(mode);
+    $('grLabel').textContent = { classe: 'Classe', prof: 'Professeur', salle: 'Salle' }[mode];
+    sel.innerHTML = vals.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v) + '</option>'; }).join('');
+    if (cur && vals.indexOf(cur) >= 0) sel.value = cur;
+    renderGrid();
+  }
+
+  /** Grille séances × jours pour une classe, un professeur ou une salle. */
+  function gridHtml(mode, val, print) {
+    var d = state.edtData, edt = (d && d.edt) || [];
+    var mine = edt.filter(function (e) { return mode === 'classe' ? e.classe === val : mode === 'salle' ? e.salle === val : e.prof === val; });
+    var at = {};
+    mine.forEach(function (e) { (at[e.jour + '|' + e.seance] = at[e.jour + '|' + e.seance] || []).push(e); });
+    var heures = mine.length;
+    var cell = function (list) {
+      return list.map(function (e) {
+        var main = mode === 'classe' ? (e.matiere || e.prof) : e.classe;
+        var sub = mode === 'classe' ? [e.matiere ? e.prof : '', e.salle] : mode === 'prof' ? [e.salle] : [e.prof, e.matiere];
+        return '<div class="gr-c" style="background:' + grColor(mode === 'classe' ? (e.matiere || e.prof) : e.classe) + '"><b>' + esc(main) + '</b>' +
+          sub.filter(Boolean).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>';
+      }).join('');
+    };
+    var title = { classe: 'Classe ', prof: '', salle: 'Salle ' }[mode] + val;
+    var who = mode === 'prof' ? mine.filter(function (e) { return e.matiere; })[0] : null;
+    var html = '<div class="' + (print ? 'grp' : '') + '">' +
+      (print ? '<div class="rel-head"><div><b>' + esc(CFG.SCHOOL_FR || 'Lycée Al Baroudi') + '</b><br>Emploi du temps · Année scolaire ' + esc(CFG.YEAR || '') + '</div>' +
+        '<div class="rel-t">' + esc(title) + (who ? '<br><span>' + esc(who.matiere) + '</span>' : '') + '</div></div>' : '') +
+      '<table class="gr-tab"><thead><tr><th></th>' + JOURS.map(function (j) { return '<th>' + (print ? j : j.slice(0, 3) + '.') + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      SEANCES.map(function (se, i) {
+        var pause = i > 0 && SEANCES[i - 1].slice(6) !== se.slice(0, 5);
+        return (pause ? '<tr class="gr-pause"><td colspan="' + (JOURS.length + 1) + '"></td></tr>' : '') +
+          '<tr><th class="gr-h">' + se.slice(0, 5) + '<small>' + se.slice(6) + '</small></th>' + JOURS.map(function (j) {
+            return '<td>' + cell(at[j + '|' + se] || []) + '</td>';
+          }).join('') + '</tr>';
+      }).join('') + '</tbody></table>' +
+      '<p class="gr-foot">' + heures + ' heure' + (heures > 1 ? 's' : '') + ' par semaine</p></div>';
+    return html;
+  }
+
+  function renderGrid() {
+    var v = $('grSel').value;
+    $('grOut').innerHTML = v ? gridHtml(state.grMode || 'classe', v, false) : '<p class="muted">Aucun emploi du temps importé.</p>';
+  }
+
+  function printGrid(all) {
+    var mode = state.grMode || 'classe', v = $('grSel').value;
+    var vals = all ? grValues(mode) : (v ? [v] : []);
+    if (!vals.length) return;
+    $('printArea').innerHTML = vals.map(function (x) { return gridHtml(mode, x, true); }).join('');
+    setTimeout(function () { window.print(); }, 50);
   }
 
   function edtSalles(edt) {
@@ -4488,7 +4561,7 @@
     $('changeCodeBtn').addEventListener('click', function () { showCodeScreen(false); });
     $('codeForm').addEventListener('submit', onCodeSubmit);
     $('codeCancel').addEventListener('click', function () { showScreen('Compte'); });
-    var EYE_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
+    var EYE_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M21 3L3 21"/></svg>';
     document.querySelectorAll('.pw-eye').forEach(function (b) {
       b.addEventListener('click', function () {
         var inp = $(b.getAttribute('data-pw')), show = inp.type === 'password';
@@ -4534,6 +4607,16 @@
     $('edtFilterClasse').addEventListener('change', function () { $('edtFilterProf').value = ''; renderEdtAdmin(); });
     $('edtFilterProf').addEventListener('change', function () { $('edtFilterClasse').value = ''; renderEdtAdmin(); });
     $('edtFilterSalle').addEventListener('change', renderEdtAdmin);
+    $('grMode').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-gr]');
+      if (!b) return;
+      state.grMode = b.getAttribute('data-gr');
+      document.querySelectorAll('#grMode [data-gr]').forEach(function (x) { x.classList.toggle('active', x === b); });
+      fillGrid();
+    });
+    $('grSel').addEventListener('change', renderGrid);
+    $('grPrint').addEventListener('click', function () { printGrid(false); });
+    $('grPrintAll').addEventListener('click', function () { printGrid(true); });
     $('ouJour').addEventListener('change', renderOu);
     $('ouSeance').addEventListener('change', renderOu);
     $('addEdtBtn').addEventListener('click', function () { openEdtModal(null); });

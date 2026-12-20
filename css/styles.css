@@ -834,3 +834,31 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .pw-eye svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pw-eye[aria-pressed="true"] { color: var(--primary); }
 .pw-eye:active { background: var(--primary-light); }
+
+/* ---------- Emploi du temps en grille (v1.24) ---------- */
+.grid-card { border-top: 5px solid var(--t-cyan); }
+.seg3 { grid-template-columns: repeat(3, 1fr); }
+.gr-wrap { overflow-x: auto; margin: 10px -4px 0; -webkit-overflow-scrolling: touch; }
+.gr-tab { width: 100%; min-width: 470px; border-collapse: separate; border-spacing: 3px; table-layout: fixed; }
+.gr-tab th { font-size: 12.5px; color: var(--primary-dark); padding: 4px 2px; }
+.gr-tab thead th { background: var(--primary-light); border-radius: 8px; }
+.gr-tab th:first-child { width: 44px; }
+.gr-h { font-size: 13px; text-align: center; }
+.gr-h small { display: block; font-weight: 500; color: var(--muted); font-size: 11px; }
+.gr-tab td { background: #f8fafc; border-radius: 8px; height: 52px; padding: 0; vertical-align: top; }
+.gr-c { border-radius: 8px; padding: 4px 5px; height: 100%; min-height: 52px; font-size: 11.5px; line-height: 1.25; overflow: hidden; }
+.gr-c + .gr-c { margin-top: 2px; }
+.gr-c b { display: block; font-size: 12px; color: #0f172a; }
+.gr-c span { display: block; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gr-pause td { height: 6px; background: transparent; }
+.gr-foot { font-size: 13px; color: var(--muted); margin: 6px 2px; }
+@page edt { size: A4 landscape; margin: 10mm; }
+.grp { page: edt; break-after: page; font: 10pt/1.3 Arial, sans-serif; color: #000; }
+.grp:last-child { break-after: auto; }
+.grp .gr-tab { min-width: 0; border-spacing: 0; border-collapse: collapse; }
+.grp .gr-tab th, .grp .gr-tab td { border: .2mm solid #000; border-radius: 0; background: #fff; }
+.grp .gr-tab thead th { background: #e8eef5; font-size: 10pt; }
+.grp .gr-tab td { height: 15mm; }
+.grp .gr-c { border-radius: 0; font-size: 9pt; min-height: 15mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.grp .gr-c b { font-size: 9.5pt; }
+.grp .gr-pause td { height: 2mm; border: 0; }

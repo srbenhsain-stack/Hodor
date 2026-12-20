@@ -183,6 +183,7 @@ node tests/e2e.test.js       # 20 etapas de extremo a extremo en un Galaxy S9+ e
 node tests/import-notes.test.js  # importar listas/horario, archivar, notas CC1/CC2
 node tests/journee.test.js   # accueil «Ma journée» del profesor (hora fijada)
 node tests/eleves.test.js    # inscripción y baja de un alumno
+node tests/edt-grille.test.js  # horario en cuadrícula (clase, profesor, aula) e impresión
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```
@@ -350,3 +351,10 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
   «Annuler» lo vuelve a poner en su clase.
 - **🖨 Imprimer**: la demanda en A4 con las firmas del alumno o padre, de la surveillance y del director.
 - Todo queda registrado en la nueva hoja **`Mouvements élèves`**. Hay que actualizar `Code.gs` y crear una nueva versión.
+
+## Emploi du temps en grille (v1.24)
+
+- Tuile **Horaire** → **🗓 Emploi du temps**: la semana en cuadrícula (horas × días) con materia, profesor y **aula**,
+  **por clase, por profesor o por aula**, generada automáticamente a partir del horario importado (o añadido a mano).
+- **🖨 Imprimer** (A4 apaisado) o **🖨 Tout imprimer** (una página por clase, profesor o aula).
+- En la pantalla de entrada, el botón del ojo (ojo / ojo tachado) muestra u oculta el código.
