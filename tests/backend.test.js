@@ -1,6 +1,8 @@
 /* Tests du backend (Code.gs) avec une Google Sheet simulée : node tests/backend.test.js */
 'use strict';
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { createGas, seed, call } = require('./mock-gas');
 
 const gas = createGas();
@@ -412,6 +414,15 @@ test('rôles : censeur et surveillant général ont chacun leur périmètre', ()
   assert.ok(call(gas, { action: 'profs', code: 'cens111' }).ok);
   assert.match(call(gas, { action: 'justify', code: 'cens111', classe: '2BACL-1', n: 1, from: '2026-12-14', to: '2026-12-14', motif: 'x' }).error, /direction/);
   assert.match(call(gas, { action: 'saveProf', code: 'cens111', name: 'X', role: 'directeur', profCode: 'xx-2027-ab' }).error, /directeur/);
+  // censeur : jamais de code (mot de passe) — seul le directeur en donne
+  assert.match(call(gas, { action: 'saveProf', code: 'cens111', name: 'M. Code', role: 'prof', classes: [], profCode: 'mcode@01' }).error, /Seul le directeur.*code/);
+  const pt = call(gas, { action: 'profs', code: 'admin999' }).profs.filter(x => x.name === 'M. Test')[0];
+  assert.match(call(gas, { action: 'saveProf', code: 'cens111', row: pt.row, origName: 'M. Test', name: 'M. Test', matiere: 'Français', role: 'prof', classes: ['2BACL-1'], profCode: 'pirate@99' }).error, /Seul le directeur/);
+  assert.strictEqual(call(gas, { action: 'login', code: 'pirate@99' }).auth, false);
+  const sc = call(gas, { action: 'saveProf', code: 'cens111', name: 'M. Sanscode', role: 'prof', classes: [] });
+  assert.ok(sc.ok, sc.error);
+  assert.strictEqual(call(gas, { action: 'profs', code: 'cens111' }).profs.filter(x => x.name === 'M. Sanscode')[0].sansCode, true);
+  assert.match(call(gas, { action: 'saveProf', code: 'admin999', name: 'M. Autre', role: 'prof', classes: [] }).error, /code provisoire/);
   // surveillant : justification, pas la gestion des professeurs
   assert.ok(call(gas, { action: 'justify', code: 'surv222', classe: '2BACL-1', n: 1, from: '2026-12-14', to: '2026-12-14', motif: 'Certificat médical' }).ok);
   assert.match(call(gas, { action: 'profs', code: 'surv222' }).error, /direction/);
@@ -901,6 +912,11 @@ test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne
   const s = call(g, { action: 'submit', code: 'prof1234', id: 'id-sa-000001', date: '2026-12-15',
     seance: '08:00-09:00', classe: '2BACL-1', records: [{ n: 2, statut: 'Absent' }] });
   assert.ok(s.ok);
+});
+
+test('version : Code.gs annonce la même version que l\'application', () => {
+  const appVer = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8').match(/var VERSION = '([\d.]+)'/)[1];
+  assert.strictEqual(call(gas, { action: 'login', code: 'admin999' }).api, appVer);
 });
 
 console.log(`\n${n} tests backend OK`);

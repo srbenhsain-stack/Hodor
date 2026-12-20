@@ -978,3 +978,10 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .code-rules li::before { content: '○ '; }
 .code-rules li.ok { color: #15803d; font-weight: 600; }
 .code-rules li.ok::before { content: '✓ '; }
+/* v1.31 — certificat depuis l'accueil du professeur */
+.cert-cta { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 14px 16px; border: 2px solid #f59e0b; border-radius: 14px; background: #fffbeb; color: #92400e; text-align: left; font: inherit; cursor: pointer; }
+.cert-cta b { display: block; font-size: 17px; }
+.cert-cta small { display: block; color: #a16207; }
+.cert-cta-ico { font-size: 30px; line-height: 1; }
+#ceModal .modal-box { max-height: 92vh; overflow-y: auto; }
+.api-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; font-size: 14px; }

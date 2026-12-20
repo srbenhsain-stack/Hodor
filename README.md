@@ -415,7 +415,7 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 ## Certificados médicos de los profesores (v1.30)
 
-- **Profesor** · Compte → « 🩺 Certificat médical · شهادة طبية »: elige las fechas y el tipo (certificado médico, baja, convocatoria…), hace una **foto** del certificado o elige un **PDF**, y pulsa Envoyer. La foto se comprime en el móvil. En « Mes dépôts » ve el estado: Reçu / Validé / Refusé (con el motivo).
+- **Profesor** · Accueil → botón naranja « 🩺 Je ne peux pas venir »: elige las fechas y el tipo (certificado médico, baja, convocatoria…), hace una **foto** del certificado o elige un **PDF**, y pulsa Envoyer. La foto se comprime en el móvil. En « Mes dépôts » ve el estado: Reçu / Validé / Refusé (con el motivo).
 - **Director y censeur** · Aujourd'hui → recuadro « 🩺 Certificats des professeurs » con el número de nuevos: **Voir** (abre la foto o el PDF en la app), **✔ Valider** (añade la ausencia al calendario de ausencias de los profesores) o **Refuser** (pide el motivo).
 - Los archivos se guardan en la carpeta **privada** de Google Drive « Hodor · Certificats médicaux des professeurs » (se crea sola) y el registro en la hoja « Certificats profs ». **No compartas esa carpeta**: son datos de salud.
 - Al implementar esta versión, Apps Script pide **permiso de Google Drive**: Revisar permisos → tu cuenta → Configuración avanzada → Ir a … (no seguro) → Permitir.
@@ -424,3 +424,6 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 - El **código provisional** lo da la dirección (por ejemplo, inicial del nombre + apellido + @ + número: `mbenali@01`). En la primera conexión la app **obliga** a cambiarlo.
 - El **código personal** debe tener **8 caracteres como mínimo, una mayúscula, una minúscula, una cifra y un signo** (@ # - ! …). La app marca en verde cada regla cumplida, y Apps Script lo comprueba también.
+- **Solo el director** da o cambia contraseñas (códigos provisionales). El censeur puede añadir un profesor, pero queda « Sans code » hasta que el director le dé uno.
+- El profesor ya **no ve la pestaña Suivi** (recuento semanal y mensual de ausencias): es trabajo de la surveillance y la dirección.
+- Compte muestra la versión de la **aplicación** y la del **Apps Script**. Si Apps Script está atrasado, el director ve un aviso rojo en su pantalla.

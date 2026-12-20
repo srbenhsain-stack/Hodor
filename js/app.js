@@ -133,7 +133,8 @@
     state.profile = {
       name: res.prof.name, matiere: res.prof.matiere || '', role: res.prof.role,
       mustChange: !!res.prof.mustChange, classes: res.classes, edt: res.edt || [],
-      vacances: res.vacances || [], motifs: res.motifs || null, avis: res.avis || [], updated: Date.now()
+      vacances: res.vacances || [], motifs: res.motifs || null, avis: res.avis || [], updated: Date.now(),
+      api: res.api || ''
     };
     writeJSON(LS.profile, state.profile);
   }
@@ -1099,6 +1100,7 @@
 
   function showScreen(name) {
     if ((name === 'Appel' || name === 'Notes' || name === 'Jour') && isStaff()) name = 'Direction';
+    if (name === 'Suivi' && state.profile && !isStaff()) name = 'Jour';
     ['Login', 'Code', 'Jour', 'Appel', 'Suivi', 'Rapports', 'Notes', 'Direction', 'Compte'].forEach(function (s) {
       $('screen' + s).classList.toggle('hidden', s !== name);
     });
@@ -1112,7 +1114,6 @@
     if (name === 'Rapports') openRapports();
     if (name === 'Notes') openNotes();
     if (name === 'Jour') renderJour();
-    if (name === 'Compte') openCertCard();
     window.scrollTo(0, 0);
   }
 
@@ -1181,6 +1182,7 @@
     var t = today(), name = state.profile.name || '';
     $('mjHello').textContent = 'Bonjour ' + name;
     $('mjDate').textContent = longDate(t);
+    if (!state.ceStatLoaded && navigator.onLine) { state.ceStatLoaded = true; loadMesCertifs(); }
     $('mjMat').textContent = state.profile.matiere || '';
     $('mjMat').classList.toggle('hidden', !state.profile.matiere);
     var draw = function () {
@@ -2635,6 +2637,7 @@
 
   function openCertCard() {
     if (!$('ceDu').value) { $('ceDu').value = today(); $('ceAu').value = today(); }
+    $('ceModal').classList.remove('hidden');
     loadMesCertifs();
   }
 
@@ -2642,6 +2645,9 @@
     if (!state.profile) return;
     api('certificats').then(function (r) {
       var mine = r.certificats.filter(function (c) { return c.prof === state.profile.name; });
+      var last = mine[0];
+      $('mjCertStat').textContent = last ? 'Dernier certificat (' + certPeriode(last) + ') : ' +
+        (last.statut === 'Reçu' ? 'envoyé, en attente' : last.statut.toLowerCase()) : '';
       $('ceList').innerHTML = mine.length ? '<h4>Mes dépôts</h4>' + mine.slice(0, 10).map(function (c) {
         return '<div class="ce-item"><div><b>' + esc(c.motif) + '</b><span class="muted small">' + certPeriode(c) + ' · déposé le ' + esc(fmtStamp(c.depose)) + '</span>' +
           (c.statut !== 'Reçu' && c.par ? '<span class="small">' + esc(c.statut) + ' par ' + esc(c.par) + (c.le ? ' le ' + esc(fmtStamp(c.le)) : '') + '</span>' : '') + '</div>' +
@@ -2735,7 +2741,10 @@
               '<button type="button" class="btn-outline" data-cert="Refusé" data-id="' + esc(c.id) + '">Refuser</button>' : '') + '</div></div>' +
             '<span class="ct-chip ' + (CERT_CLS[c.statut] || 'mid') + '">' + (c.statut === 'Reçu' ? 'Nouveau' : esc(c.statut)) + '</span></div>';
         }).join('') + '</div>';
-    }).catch(function () { box.innerHTML = ''; });
+    }).catch(function (err) {
+      box.innerHTML = /Action inconnue|pas à jour/.test(err.message || '') ?
+        '<p class="warn-text small">🩺 Les certificats ne peuvent pas s\'afficher : Apps Script n\'est pas à jour.</p>' : '';
+    });
   }
 
   function showCertif(id) {
@@ -2796,7 +2805,10 @@
             '<div class="mv-actions"><button type="button" class="btn-outline" data-rcprint="' + esc(x.id) + '">🖨 Imprimer</button>' +
             '<span class="muted small">' + (x.lu ? 'Lu le ' + esc(fmtStamp(x.lu)) : '') + '</span></div></details>';
         }).join('') + '</div>';
-    }).catch(function () { box.innerHTML = ''; });
+    }).catch(function (err) {
+      box.innerHTML = /Action inconnue|pas à jour/.test(err.message || '') ?
+        '<p class="warn-text small">📨 Les rapports du censeur ne peuvent pas s\'afficher : Apps Script n\'est pas à jour.</p>' : '';
+    });
   }
 
   function onCensBoxToggle(ev) {
@@ -3718,13 +3730,34 @@
     return !!b && (!r || r.split(' ').indexOf(role()) >= 0);
   }
 
+  /** Compare deux versions « 1.30.0 » ; renvoie <0, 0 ou >0. */
+  function cmpVer(a, b) {
+    var x = String(a || '0').split('.'), y = String(b || '0').split('.');
+    for (var i = 0; i < 3; i++) { var d = (Number(x[i]) || 0) - (Number(y[i]) || 0); if (d) return d; }
+    return 0;
+  }
+
+  /** Version du Code.gs : affichée dans Compte ; la direction est prévenue s'il est en retard sur l'application. */
+  function showApiVersion() {
+    var api = (state.profile && state.profile.api) || '';
+    $('apiVersion').textContent = api ? 'v' + api : 'ancienne (avant 1.31)';
+    var old = !api || cmpVer(api, VERSION) < 0;
+    $('apiWarn').classList.toggle('hidden', !(old && role() === 'directeur'));
+    $('apiWarn').innerHTML = '⚠ <b>Apps Script n\'est pas à jour</b> (' + (api ? 'v' + esc(api) : 'version antérieure à 1.31') +
+      ', application v' + VERSION + '). Certaines fonctions (rapports du censeur, certificats…) ne marchent pas : ' +
+      'copiez le nouveau Code.gs puis Implémenter → Gérer les implémentations → ✏️ → Nouvelle version.';
+  }
+
   /** Onglets et volets selon le rôle. */
   function applyRole() {
+    showApiVersion();
     var staff = isStaff();
     $('tabDirection').classList.toggle('hidden', !staff);
     document.querySelector('.tab[data-tab="Appel"]').classList.toggle('hidden', staff);
     $('tabJour').classList.toggle('hidden', staff);
     $('tabNotes').classList.toggle('hidden', staff);
+    // le décompte hebdomadaire / mensuel des absences est le travail de la surveillance, pas du professeur
+    document.querySelector('.tab[data-tab="Suivi"]').classList.toggle('hidden', !staff);
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
     $('dirTitle').textContent = ROLE_TAB[role()] === 'Censeur' ? 'Censeur · الناظر' :
       ROLE_TAB[role()] === 'Surveillance' ? 'Surveillance générale · الحراسة العامة' : 'Direction · الإدارة';
@@ -4159,7 +4192,7 @@
       return '<div class="prof-item"><div><b>' + esc(p.name) + (p.self ? ' <span class="muted small" style="display:inline">(vous)</span>' : '') + '</b>' +
         '<span class="muted small">' + (p.matiere ? esc(p.matiere) + ' · ' : '') + esc(classes) + '</span>' +
         (p.role !== 'prof' ? '<span class="tag admin">' + esc(ROLE_LABEL[p.role === 'admin' ? 'directeur' : p.role] || 'Direction') + '</span> ' : '') +
-        (p.personal ? '<span class="tag ok">Code personnel</span>' : '<span class="tag temp">Code provisoire</span>') +
+        (p.sansCode ? '<span class="tag temp">Sans code (directeur)</span>' : p.personal ? '<span class="tag ok">Code personnel</span>' : '<span class="tag temp">Code provisoire</span>') +
         '</div><button type="button" class="btn-outline btn-small-x" data-prof="' + p.row + '">Modifier</button></div>';
     }).join('') || '<p class="muted">Aucun professeur.</p>';
     var vac = state.profsData.vacants || [];
@@ -4210,6 +4243,12 @@
       }).join('');
     }).join('');
     $('pmCode').value = '';
+    // seul le directeur donne ou change les codes (mots de passe)
+    var codeDir = role() === 'directeur';
+    $('pmCodeWrap').classList.toggle('hidden', !codeDir);
+    $('pmCodeNote').classList.toggle('hidden', codeDir);
+    $('pmCodeNote').textContent = p ? '🔒 Seul le directeur peut changer le code de ce compte.' :
+      '🔒 Le directeur donnera son code provisoire à ce professeur.';
     $('pmCodeLabel').textContent = p ? 'Nouveau code provisoire (si oubli)' : 'Code provisoire';
     $('pmCodeHelp').textContent = p ? 'Laissez vide pour ne pas changer son code.' :
       'À communiquer au professeur. Il devra le changer à sa première connexion.';
@@ -4241,7 +4280,9 @@
     var code = $('pmCode').value.trim();
     $('pmError').textContent = '';
     if (!$('pmName').value.trim()) { $('pmError').textContent = 'Le nom est obligatoire.'; return; }
-    if (!p && !code) { $('pmError').textContent = 'Indiquez un code provisoire (bouton « Proposer »).'; return; }
+    var estDir = state.profile && (state.profile.role === 'directeur' || state.profile.role === 'admin');
+    if (!estDir) code = '';
+    if (!p && !code && estDir) { $('pmError').textContent = 'Indiquez un code provisoire (bouton « Proposer »).'; return; }
     var body = {
       name: $('pmName').value.trim(), matiere: $('pmMatiere').value.trim(), role: role, classes: classes
     };
@@ -5370,6 +5411,8 @@
     $('ctOut').addEventListener('click', function (ev) { if (ev.target.id === 'ctRemind') onCtRemind(); });
     $('mjList').addEventListener('click', onJourClick);
     $('mjOther').addEventListener('click', function () { showScreen('Appel'); });
+    $('mjCert').addEventListener('click', openCertCard);
+    $('ceClose').addEventListener('click', function () { $('ceModal').classList.add('hidden'); });
     $('avisBox').addEventListener('click', function (ev) {
       if (ev.target.closest && ev.target.closest('.av-more')) { state.avisOpen = true; renderAvis(); }
     });

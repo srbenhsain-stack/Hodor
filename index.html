@@ -82,6 +82,11 @@
       <h3 class="mj-title">Ma journée <span id="mjCount" class="muted"></span></h3>
       <ul id="mjList" class="mj-list"></ul>
       <button id="mjOther" type="button" class="btn-outline btn-block">Autre classe ou autre séance…</button>
+      <button id="mjCert" type="button" class="cert-cta">
+        <span class="cert-cta-ico">🩺</span>
+        <span><b>Je ne peux pas venir</b><small>Envoyer un certificat médical · إرسال شهادة طبية</small></span>
+      </button>
+      <p id="mjCertStat" class="muted small center"></p>
     </section>
 
     <section id="screenAppel" class="screen hidden">
@@ -222,6 +227,7 @@
     <!-- Direction / administration (rôle admin) -->
     <section id="screenDirection" class="screen hidden">
       <h2 class="screen-title" id="dirTitle">Direction</h2>
+      <p id="apiWarn" class="api-warn hidden"></p>
       <div class="el-search" id="elSearchBox">
         <input id="elSearch" type="search" autocomplete="off" enterkeyhint="search"
           placeholder="🔎 Rechercher un élève : nom, Code Massar ou classe" aria-label="Rechercher un élève">
@@ -704,22 +710,6 @@
         <button id="installBtn2" type="button" class="btn-primary btn-block hidden">Installer l'application</button>
         <button id="logoutBtn" type="button" class="btn-danger btn-block">Se déconnecter</button>
       </div>
-      <div id="certCard" class="card cert-card">
-        <h3>🩺 Certificat médical · شهادة طبية</h3>
-        <p class="muted small">Absent ? Prenez en photo votre certificat (ou choisissez un PDF) : il est envoyé directement à la direction.</p>
-        <div class="selectors">
-          <label class="field"><span>Du</span><input id="ceDu" type="date"></label>
-          <label class="field"><span>Au</span><input id="ceAu" type="date"></label>
-          <label class="field field-wide"><span>Type</span><select id="ceMotif"><option>Certificat médical</option><option>Congé de maladie</option>
-            <option>Convocation officielle</option><option>Autre justificatif</option></select></label>
-        </div>
-        <label class="cert-file"><input id="ceFile" type="file" accept="image/*,application/pdf">
-          <span id="ceFileLbl">📷 Prendre une photo ou choisir un fichier</span></label>
-        <div id="cePreview"></div>
-        <label class="field"><span>Message (facultatif)</span><input id="ceRem" type="text" maxlength="200"></label>
-        <button id="ceSend" type="button" class="btn-primary btn-block">Envoyer à la direction</button>
-        <div id="ceList"></div>
-      </div>
       <div id="myEdtCard" class="card hidden">
         <h3>Mon emploi du temps</h3>
         <div id="myEdt"></div>
@@ -728,7 +718,7 @@
         <h3>Envois en attente</h3>
         <div id="queueList"><p class="muted">Aucun envoi en attente.</p></div>
       </div>
-      <p class="muted center small">Hodor · حضور — v<span id="appVersion"></span></p>
+      <p class="muted center small">Hodor · حضور — application v<span id="appVersion"></span> · Apps Script <span id="apiVersion">?</span></p>
     </section>
   </main>
 
@@ -788,7 +778,8 @@
       <label class="field"><span>Rôle</span>
         <select id="pmRole"><option value="prof">Professeur</option><option value="directeur">Directeur</option><option value="censeur">Censeur</option><option value="surveillant">Surveillant général</option></select></label>
       <div class="field" id="pmClassesWrap"><span>Classes</span><small id="pmClassesHelp" class="muted"></small><div id="pmClasses" class="checks"></div></div>
-      <label class="field"><span id="pmCodeLabel">Code provisoire</span>
+      <p id="pmCodeNote" class="muted hidden"></p>
+      <label class="field" id="pmCodeWrap"><span id="pmCodeLabel">Code provisoire</span>
         <div class="row-input">
           <input id="pmCode" type="text" autocapitalize="off" spellcheck="false" placeholder="Ex. : mbenali@2027">
           <button id="pmSuggest" type="button" class="btn-outline">Proposer</button>
@@ -812,6 +803,26 @@
   </div>
 
   <!-- Affichage d'un certificat -->
+  <div id="ceModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div id="certCard" class="modal-box cert-card">
+      <h3>🩺 Je ne peux pas venir · لا أستطيع الحضور</h3>
+      <p class="muted small">Absent ? Prenez en photo votre certificat (ou choisissez un PDF) : il est envoyé directement à la direction.</p>
+      <div class="selectors">
+        <label class="field"><span>Du</span><input id="ceDu" type="date"></label>
+        <label class="field"><span>Au</span><input id="ceAu" type="date"></label>
+        <label class="field field-wide"><span>Type</span><select id="ceMotif"><option>Certificat médical</option><option>Congé de maladie</option>
+          <option>Convocation officielle</option><option>Autre justificatif</option></select></label>
+      </div>
+      <label class="cert-file"><input id="ceFile" type="file" accept="image/*,application/pdf">
+        <span id="ceFileLbl">📷 Prendre une photo ou choisir un fichier</span></label>
+      <div id="cePreview"></div>
+      <label class="field"><span>Message (facultatif)</span><input id="ceRem" type="text" maxlength="200"></label>
+      <button id="ceSend" type="button" class="btn-primary btn-block">Envoyer à la direction</button>
+      <div id="ceList"></div>
+      <div class="modal-actions"><button id="ceClose" type="button" class="btn-outline btn-block">Fermer</button></div>
+    </div>
+  </div>
+
   <div id="certModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cmTitle">
     <div class="modal-box">
       <h3 id="cmTitle">Certificat</h3>

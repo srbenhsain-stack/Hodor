@@ -9,6 +9,8 @@
  */
 
 var TZ = 'Africa/Casablanca';
+/** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
+var API_VERSION = '1.31.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -212,6 +214,7 @@ function login_(prof) {
   });
   return {
     ok: true,
+    api: API_VERSION,
     prof: { name: prof.name, matiere: prof.matiere, role: prof.role, mustChange: !prof.personal },
     classes: classes,
     seances: SEANCES,
@@ -521,7 +524,7 @@ function listProfs_(prof) {
   var profs = t.profs.filter(function (p) { return p.codeKey || p.rawName; }).map(function (p) {
     return { row: p.row, name: p.name, matiere: p.matiere, classes: p.classes, role: p.role,
              edtClasses: edtClassesOf_(p.rawName || p.name, edt).filter(function (c) { return p.classes.indexOf(c) < 0; }),
-             personal: p.personal, self: p.row === prof.row,
+             personal: p.personal, sansCode: !p.codeKey, self: p.row === prof.row,
              cours: edt.filter(function (e) { return normName_(e.prof) === normName_(p.rawName || p.name); }).length };
   });
   var vac = {};
@@ -545,6 +548,7 @@ function saveProf_(prof, req) {
   classes.forEach(function (c) {
     if (c !== '*' && all.indexOf(c) < 0) throw new Error('Classe inconnue : ' + c);
   });
+  if (req.profCode && prof.role !== 'directeur') throw new Error('Seul le directeur peut attribuer ou changer un code.');
   var code = req.profCode ? checkNewCode_(req.profCode) : '';
 
   var lock = LockService.getScriptLock();
@@ -559,8 +563,8 @@ function saveProf_(prof, req) {
       if (cible && cible.role !== 'prof' && prof.role !== 'directeur') throw new Error('Seul le directeur peut modifier ce compte.');
       if (code) assertCodeFree_(t, code, row);
     } else {
-      if (!code) throw new Error('Indiquez un code provisoire.');
-      assertCodeFree_(t, code, -1);
+      if (!code && prof.role === 'directeur') throw new Error('Indiquez un code provisoire.');
+      if (code) assertCodeFree_(t, code, -1);
       if (t.profs.some(function (x) { return normName_(x.rawName) === normName_(name); })) throw new Error('Ce nom existe déjà : ' + name);
       row = t.sh.getLastRow() + 1;
       var nouveau = true;
