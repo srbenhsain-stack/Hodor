@@ -372,3 +372,14 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Los puestos vacantes salen en rojo en la cuadrícula y en *Professeurs*. Todo queda registrado en la hoja
   **« Mouvements profs »** y en la lista « Arrivées et départs des professeurs ».
 - Requiere copiar el nuevo `Code.gs` (nueva versión de la implementación).
+
+## Motivos de salida y de llegada de los alumnos (v1.26)
+
+- **Demande de départ**: el motivo se elige de una lista (francés · árabe), con un campo « Précisions » opcional.
+- **Inscription**: « ¿Por qué dejó su antiguo instituto? » con la misma clase de lista (opcional).
+- Motivos agrupados: *Famille* (traslado o trabajo de los padres, mudanza, problemas familiares, dificultades económicas,
+  matrimonio, salida al extranjero / vuelta del extranjero), *Distance* (lejos de casa, transporte, internado, acercarse a casa),
+  *Scolarité* (fracaso escolar, falta de motivación, rama no disponible, formación profesional, enseñanza privada,
+  vuelta a la escuela, consejo de disciplina), *Personnel* (salud, trabajo del alumno, violencia o acoso, conflicto), *Autre*.
+- Un cuadro « Pourquoi les élèves partent / arrivent » cuenta los motivos. La hoja de salida impresa muestra el motivo en francés y en árabe.
+- Solo cambia la aplicación: no hace falta tocar Apps Script.

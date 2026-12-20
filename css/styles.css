@@ -877,3 +877,11 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 #grOut .gr-c[data-edt] { cursor: pointer; }
 .gr-c.gr-vac { outline: 1px dashed #dc2626; }
 #pmDepart { margin-top: 8px; }
+
+/* v1.26 — motifs de départ / d'arrivée */
+.mvs .mvs-b { margin: 8px 0 14px; }
+.mvs .mvs-b > b { display: block; margin-bottom: 6px; }
+.mvs-r { display: grid; grid-template-columns: minmax(0, 1fr) 30px; column-gap: 8px; row-gap: 3px; align-items: center; font-size: 14px; padding: 4px 0; }
+.mvs-r span { grid-column: 1 / -1; }
+.mvs-r i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--t-violet, #7c3aed); justify-self: start; }
+.mvs-r em { font-style: normal; font-weight: 700; text-align: right; }

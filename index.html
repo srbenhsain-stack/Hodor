@@ -515,6 +515,9 @@
             <label class="field field-wide"><span>Nom et prénom</span><input id="insName" type="text" maxlength="80" autocomplete="off"></label>
             <label class="field"><span>Code Massar</span><input id="insMassar" type="text" maxlength="20" autocomplete="off" placeholder="Ex. J130000000"></label>
             <label class="field"><span>Venant de (facultatif)</span><input id="insEtab" type="text" maxlength="120" placeholder="Établissement d'origine"></label>
+            <label class="field field-wide"><span>Pourquoi a-t-il quitté son ancien établissement ? · سبب مغادرة المؤسسة السابقة</span>
+              <select id="insMotif"></select></label>
+            <label class="field field-wide"><span>Précisions (facultatif)</span><input id="insDetail" type="text" maxlength="150" autocomplete="off"></label>
           </div>
           <button id="insBtn" type="button" class="btn-primary btn-block">Inscrire l'élève</button>
         </div>
@@ -528,11 +531,13 @@
             <label class="field"><span>Type</span><select id="depType"><option>Abandon</option><option>Transfert</option><option>Autre</option></select></label>
             <label class="field"><span>Date de la demande</span><input id="depDate" type="date"></label>
             <label class="field field-wide hidden" id="depEtabWrap"><span>Établissement d'accueil</span><input id="depEtab" type="text" maxlength="120"></label>
-            <label class="field field-wide"><span>Motif</span><input id="depMotif" type="text" maxlength="300" placeholder="Ex. : déménagement de la famille, travail, santé…"></label>
+            <label class="field field-wide"><span>Motif · سبب المغادرة</span><select id="depMotifSel"></select></label>
+            <label class="field field-wide"><span>Précisions (facultatif)</span><input id="depMotif" type="text" maxlength="150" placeholder="Ex. : le père est muté à Agadir"></label>
             <label class="field field-wide"><span>Demandé par</span><input id="depPar" type="text" maxlength="120" placeholder="Ex. : le père, M. … (CIN …)"></label>
           </div>
           <button id="depBtn" type="button" class="btn-primary btn-block">Enregistrer la demande</button>
         </div>
+        <div id="mvStats"></div>
         <h3>Inscriptions et départs</h3>
         <div id="mvList"></div>
       </div>

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.25.0';
+  var VERSION = '1.26.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3893,6 +3893,10 @@
 
   function openEleves() {
     $('insCard').classList.toggle('hidden', role() !== 'directeur');
+    if (!$('insMotif').options.length) {
+      $('insMotif').innerHTML = motifOptions('i', '— Non précisé —');
+      $('depMotifSel').innerHTML = motifOptions('o', '— Choisir le motif —');
+    }
     var keepI = $('insClasse').value, keepD = $('depClasse').value;
     $('insClasse').innerHTML = classesHtml();
     $('depClasse').innerHTML = classesHtml();
@@ -3906,11 +3910,79 @@
 
   var MV_CLS = { 'Demandé': 'mid', 'Validé': 'ok', 'Refusé': 'ko', 'Annulé': 'ko' };
 
+  /* Motifs de départ / d'arrivée d'un élève (o = départ de chez nous, i = arrivée d'un autre établissement). */
+  var MOTIFS = [
+    { g: 'Famille', fr: 'Mutation ou travail des parents', ar: 'انتقال عمل الأب أو الأم', o: 1, i: 1 },
+    { g: 'Famille', fr: 'Déménagement de la famille', ar: 'تغيير مقر سكن الأسرة', o: 1, i: 1 },
+    { g: 'Famille', fr: 'Problèmes familiaux (divorce, décès…)', ar: 'مشاكل عائلية (طلاق، وفاة…)', o: 1, i: 1 },
+    { g: 'Famille', fr: 'Difficultés financières', ar: 'صعوبات مادية', o: 1, i: 1 },
+    { g: 'Famille', fr: 'Mariage', ar: 'الزواج', o: 1 },
+    { g: 'Famille', fr: 'Départ à l\'étranger', ar: 'الهجرة أو السفر إلى الخارج', o: 1 },
+    { g: 'Famille', fr: 'Retour de l\'étranger', ar: 'العودة من الخارج', i: 1 },
+    { g: 'Distance', fr: 'Éloignement du domicile', ar: 'بعد المؤسسة عن السكن', o: 1, i: 1 },
+    { g: 'Distance', fr: 'Transport difficile ou trop cher', ar: 'صعوبة أو غلاء النقل', o: 1, i: 1 },
+    { g: 'Distance', fr: 'Internat ou hébergement', ar: 'الداخلية أو السكن', o: 1, i: 1 },
+    { g: 'Distance', fr: 'Rapprochement du domicile', ar: 'التقرب من السكن', i: 1 },
+    { g: 'Scolarité', fr: 'Échec scolaire ou redoublements', ar: 'التعثر الدراسي أو التكرار', o: 1, i: 1 },
+    { g: 'Scolarité', fr: 'Manque de motivation pour les études', ar: 'عدم الرغبة في الدراسة', o: 1 },
+    { g: 'Scolarité', fr: 'Filière ou option non disponible', ar: 'الشعبة أو الخيار غير متوفر', o: 1, i: 1 },
+    { g: 'Scolarité', fr: 'Formation professionnelle', ar: 'التوجه إلى التكوين المهني', o: 1 },
+    { g: 'Scolarité', fr: 'Passage à l\'enseignement privé', ar: 'الانتقال إلى التعليم الخصوصي', o: 1 },
+    { g: 'Scolarité', fr: 'Venant de l\'enseignement privé', ar: 'قادم من التعليم الخصوصي', i: 1 },
+    { g: 'Scolarité', fr: 'Retour à l\'école après un abandon', ar: 'العودة إلى الدراسة بعد الانقطاع', i: 1 },
+    { g: 'Scolarité', fr: 'Exclusion ou conseil de discipline', ar: 'قرار مجلس الانضباط', o: 1, i: 1 },
+    { g: 'Personnel', fr: 'Raisons de santé', ar: 'أسباب صحية', o: 1, i: 1 },
+    { g: 'Personnel', fr: 'Travail de l\'élève (aider la famille)', ar: 'الالتحاق بسوق الشغل لمساعدة الأسرة', o: 1 },
+    { g: 'Personnel', fr: 'Violence, harcèlement ou insécurité', ar: 'العنف أو التحرش أو انعدام الأمن', o: 1, i: 1 },
+    { g: 'Personnel', fr: 'Conflit avec l\'établissement', ar: 'خلاف مع المؤسسة', o: 1, i: 1 },
+    { g: 'Autre', fr: 'Autre motif', ar: 'سبب آخر', o: 1, i: 1 }
+  ];
+
+  function motifOptions(kind, first) {
+    var html = '<option value="">' + first + '</option>', groups = [];
+    MOTIFS.forEach(function (m) { if (m[kind] && groups.indexOf(m.g) < 0) groups.push(m.g); });
+    groups.forEach(function (g) {
+      html += '<optgroup label="' + esc(g) + '">' + MOTIFS.filter(function (m) { return m[kind] && m.g === g; }).map(function (m) {
+        return '<option value="' + esc(m.fr) + '">' + esc(m.fr) + ' · ' + esc(m.ar) + '</option>';
+      }).join('') + '</optgroup>';
+    });
+    return html;
+  }
+
+  /** « Motif — précisions » ; le motif seul sert aux statistiques. */
+  function motifText(sel, detail) {
+    var a = $(sel).value, b = $(detail).value.trim();
+    return a ? a + (b ? ' — ' + b : '') : b;
+  }
+  function motifAr(txt) {
+    var base = String(txt || '').split(' — ')[0];
+    var m = MOTIFS.filter(function (x) { return x.fr === base; })[0];
+    return m ? m.ar : '';
+  }
+
+  function motifStats(list) {
+    var bloc = function (title, items) {
+      var c = {};
+      items.forEach(function (m) { var k = String(m.motif || '').split(' — ')[0] || 'Non précisé'; c[k] = (c[k] || 0) + 1; });
+      var keys = Object.keys(c).sort(function (a, b) { return c[b] - c[a]; });
+      if (!keys.length) return '';
+      var max = c[keys[0]];
+      return '<div class="mvs-b"><b>' + title + ' (' + items.length + ')</b>' + keys.map(function (k) {
+        return '<div class="mvs-r"><span>' + esc(k) + '</span><i style="width:' + Math.max(6, Math.round(c[k] / max * 100)) + '%"></i><em>' + c[k] + '</em></div>';
+      }).join('') + '</div>';
+    };
+    var out = list.filter(function (m) { return m.type !== 'Inscription' && m.statut !== 'Refusé' && m.statut !== 'Annulé'; });
+    var inn = list.filter(function (m) { return m.type === 'Inscription'; });
+    var h = bloc('🚪 Motifs des départs', out) + bloc('➕ Motifs des arrivées (ancien établissement)', inn);
+    return h ? '<div class="card mvs">' + '<h3>📊 Pourquoi les élèves partent / arrivent</h3>' + h + '</div>' : '';
+  }
+
   function loadMouvements() {
     var box = $('mvList');
     box.innerHTML = '<p class="muted">Chargement…</p>';
     api('mouvements').then(function (res) {
       state.mouvements = res.mouvements;
+      $('mvStats').innerHTML = motifStats(res.mouvements);
       var dir = role() === 'directeur';
       box.innerHTML = res.mouvements.length ? res.mouvements.map(function (m) {
         var ins = m.type === 'Inscription';
@@ -3937,10 +4009,11 @@
     if (!confirm('Inscrire « ' + name + ' » en ' + classe + ' ?')) return;
     var btn = $('insBtn');
     btn.disabled = true;
-    api('inscrire', { classe: classe, name: name, massar: $('insMassar').value.trim(), date: $('insDate').value, etab: $('insEtab').value.trim() })
+    api('inscrire', { classe: classe, name: name, massar: $('insMassar').value.trim(), date: $('insDate').value, etab: $('insEtab').value.trim(),
+      motif: motifText('insMotif', 'insDetail') })
       .then(function (r) {
         toast(r.name + ' inscrit(e) en ' + r.classe + ' · N° ' + r.n + ' ✓', 'ok', 4000);
-        $('insName').value = ''; $('insMassar').value = ''; $('insEtab').value = '';
+        $('insName').value = ''; $('insMassar').value = ''; $('insEtab').value = ''; $('insMotif').value = ''; $('insDetail').value = '';
         return refreshProfile(false).then(loadMouvements);
       }).catch(function (err) { toast(err.message, 'err', 5000); })
       .finally(function () { btn.disabled = false; });
@@ -3949,14 +4022,16 @@
   function onDemandeDepart() {
     var classe = $('depClasse').value, n = $('depEleve').value, type = $('depType').value;
     if (!n) { toast('Choisissez l\'élève.', 'warn'); return; }
-    if (!$('depMotif').value.trim()) { toast('Indiquez le motif.', 'warn'); return; }
+    var motif = motifText('depMotifSel', 'depMotif');
+    if (!$('depMotifSel').value) { toast('Choisissez le motif.', 'warn'); return; }
+    if ($('depMotifSel').value === 'Autre motif' && !$('depMotif').value.trim()) { toast('Précisez le motif.', 'warn'); return; }
     var btn = $('depBtn');
     btn.disabled = true;
-    api('demandeDepart', { classe: classe, n: n, type: type, date: $('depDate').value, motif: $('depMotif').value.trim(),
+    api('demandeDepart', { classe: classe, n: n, type: type, date: $('depDate').value, motif: motif,
       etab: $('depEtab').value.trim(), demandePar: $('depPar').value.trim() })
       .then(function () {
         toast('Demande enregistrée : accordez ou refusez l\'autorisation ci-dessous.', 'ok', 4000);
-        $('depMotif').value = ''; $('depEtab').value = ''; $('depPar').value = '';
+        $('depMotif').value = ''; $('depMotifSel').value = ''; $('depEtab').value = ''; $('depPar').value = '';
         loadMouvements();
       }).catch(function (err) { toast(err.message, 'err', 5000); })
       .finally(function () { btn.disabled = false; });
@@ -3988,7 +4063,7 @@
       '<h2>Demande de départ de l\'établissement · <span dir="rtl">طلب مغادرة المؤسسة</span></h2>' +
       '<table>' + row('Élève', '<b>' + esc(m.name) + '</b>') + row('Classe · N°', esc(m.classe) + ' · N° ' + m.n) +
         row('Code Massar', esc(m.massar)) + row('Type', esc(m.type)) + row('Date de la demande', fmtDate(m.date)) +
-        row('Motif', esc(m.motif)) + (m.type === 'Transfert' ? row('Établissement d\'accueil', esc(m.etab)) : '') +
+        row('Motif · السبب', esc(m.motif) + (motifAr(m.motif) ? '<br><span dir="rtl">' + esc(motifAr(m.motif)) + '</span>' : '')) + (m.type === 'Transfert' ? row('Établissement d\'accueil', esc(m.etab)) : '') +
         row('Demandé par', esc(m.demandePar)) +
         row('Décision du directeur', m.statut === 'Demandé' ? '☐ Accordée &nbsp;&nbsp; ☐ Refusée' : esc(m.statut) + (m.decideLe ? ' le ' + esc(fmtStamp(m.decideLe)) : '')) +
       '</table>' +
