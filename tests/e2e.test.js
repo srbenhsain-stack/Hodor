@@ -94,8 +94,9 @@ const SHOTS = path.join(__dirname, 'screenshots');
   await page.reload();
   await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
   await page.selectOption('#selSeance', '08:00-09:00');
-  await page.waitForFunction(() => document.getElementById('sessionInfo').textContent.includes('déjà enregistré'));
-  assert.ok(await page.$eval('.student[data-n="3"]', b => b.classList.contains('absent')));
+  // la liste est rechargée en arrière-plan au démarrage : attendre l'état final
+  await page.waitForFunction(() => document.getElementById('sessionInfo').textContent.includes('déjà enregistré') &&
+    document.querySelector('.student[data-n="3"]') && document.querySelector('.student[data-n="3"]').classList.contains('absent'));
   await page.click('.student[data-n="3"]'); // → Retard
   await page.click('.student[data-n="3"]'); // → Présent
   await page.click('.student[data-n="10"]'); // → Absent
