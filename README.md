@@ -415,7 +415,7 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 ## Certificados médicos de los profesores (v1.30)
 
-- **Profesor** · Accueil → botón naranja « 🩺 Je ne peux pas venir »: elige las fechas y el tipo (certificado médico, baja, convocatoria…), hace una **foto** del certificado o elige un **PDF**, y pulsa Envoyer. La foto se comprime en el móvil. En « Mes dépôts » ve el estado: Reçu / Validé / Refusé (con el motivo).
+- **Profesor** · Accueil → botón « 🩺 Mes certificats · شواهدي »: elige las fechas y el tipo (certificado médico, baja, convocatoria…), hace una **foto** del certificado o elige un **PDF**, y pulsa Envoyer. La foto se comprime en el móvil. En « Mes dépôts » ve el estado: Reçu / Validé / Refusé (con el motivo).
 - **Director y censeur** · Aujourd'hui → recuadro « 🩺 Certificats des professeurs » con el número de nuevos: **Voir** (abre la foto o el PDF en la app), **✔ Valider** (añade la ausencia al calendario de ausencias de los profesores) o **Refuser** (pide el motivo).
 - Los archivos se guardan en la carpeta **privada** de Google Drive « Hodor · Certificats médicaux des professeurs » (se crea sola) y el registro en la hoja « Certificats profs ». **No compartas esa carpeta**: son datos de salud.
 - Al implementar esta versión, Apps Script pide **permiso de Google Drive**: Revisar permisos → tu cuenta → Configuración avanzada → Ir a … (no seguro) → Permitir.
