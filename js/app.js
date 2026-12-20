@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.28.0';
+  var VERSION = '1.29.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3094,9 +3094,19 @@
         (c.dateRdv ? ' · RDV ' + fmtDate(c.dateRdv) + (c.heureRdv ? ' ' + esc(c.heureRdv) : '') : '') + '</div>' +
         (c.detail ? '<div class="small">' + esc(c.detail) + '</div>' : '') +
         (c.note ? '<div class="muted small">📝 ' + esc(c.note) + '</div>' : '') +
+        (c.contact && c.contact.tel1 ? '<div class="small pc-conv">👪 ' + contactLine(c.contact) + '</div><div class="pc-tels">' +
+          telHtml(c.contact, c.name, c.classe, convExtra(c)) + '</div>' : '<div class="small warn-text">👪 Pas de téléphone des parents</div>') +
         '<div class="hist-actions"><button type="button" class="btn-link" data-convprint="' + esc(c.id) + '">🖨 Imprimer</button>' +
         '<button type="button" class="btn-link" data-convedit="' + esc(c.id) + '">Modifier / suivi</button></div></div>';
     }).join('') : '<p class="muted">Aucune convocation.</p>';
+  }
+
+  function convExtra(c) {
+    var ar = 'المرجو حضوركم إلى المؤسسة' + (c.dateRdv ? ' يوم ' + (JOURS_AR[jourOf(c.dateRdv)] || '') + ' ' + fmtDate(c.dateRdv) + (c.heureRdv ? ' على الساعة ' + c.heureRdv : '') : '') +
+      ' بخصوص: ' + (MOTIF_CONV_AR[c.motif] || c.motif) + '.';
+    var fr = 'Merci de vous présenter au lycée' + (c.dateRdv ? ' le ' + (jourOf(c.dateRdv) || '').toLowerCase() + ' ' + fmtDate(c.dateRdv) + (c.heureRdv ? ' à ' + c.heureRdv : '') : '') +
+      '. Motif : ' + c.motif + '.';
+    return { ar: ar, fr: fr };
   }
 
   function openConvModal(conv, preset) {
@@ -3149,6 +3159,129 @@
     }).catch(function (err) {
       $('cvError').textContent = err.network ? 'Pas de connexion.' : err.message;
     }).finally(function () { $('cvSave').disabled = false; });
+  }
+
+  /* ---------- Contacts des parents ---------- */
+
+  function fmtTel(t) {
+    t = String(t || '');
+    return /^0\d{9}$/.test(t) ? t.replace(/(\d{2})(?=\d)/g, '$1 ') : t;
+  }
+  function waNum(t) {
+    t = String(t || '').replace(/[^\d+]/g, '');
+    if (/^00/.test(t)) t = t.slice(2);
+    if (t.charAt(0) === '+') t = t.slice(1);
+    if (/^0\d{9}$/.test(t)) t = '212' + t.slice(1);
+    return t;
+  }
+  function waMsg(st, classe, extra) {
+    var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
+    return 'السلام عليكم، معكم الحراسة العامة ل' + schoolAr + ' بخصوص التلميذ(ة) ' + st + ' (' + classe + ').' + (extra && extra.ar ? ' ' + extra.ar : '') +
+      '\nBonjour, ici la surveillance générale du ' + school + ' au sujet de votre enfant ' + st + ' (' + classe + ').' + (extra && extra.fr ? ' ' + extra.fr : '');
+  }
+  /** Boutons Appeler / WhatsApp pour un contact. */
+  function telHtml(ct, st, classe, extra) {
+    if (!ct) return '';
+    return [ct.tel1, ct.tel2].filter(Boolean).map(function (t) {
+      return '<span class="pc-tel"><a class="tel-btn" href="tel:' + esc(t) + '">📞 ' + esc(fmtTel(t)) + '</a>' +
+        '<a class="wa-btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(waNum(t)) + '?text=' + encodeURIComponent(waMsg(st, classe, extra)) + '">WhatsApp</a></span>';
+    }).join('');
+  }
+  function contactLine(ct) {
+    if (!ct) return '';
+    return (ct.parent ? '<b>' + esc(ct.parent) + '</b>' : '') + (ct.lien ? ' <span class="muted">(' + esc(ct.lien) + ')</span>' : '');
+  }
+
+  function openContacts() {
+    var keep = $('pcClasse').value;
+    classOptions($('pcClasse'));
+    if (keep) $('pcClasse').value = keep;
+    loadContacts();
+  }
+
+  function loadContacts() {
+    var box = $('pcList');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    api('contacts', { classe: $('pcClasse').value }).then(function (r) {
+      state.contacts = r.eleves;
+      renderContacts();
+    }).catch(function (err) {
+      if (/Action inconnue|pas à jour/.test(err.message || '')) { box.innerHTML = '<p class="warn-text small">Apps Script n\'est pas à jour : copiez le nouveau Code.gs.</p>'; return; }
+      dirError(box, err);
+    });
+  }
+
+  function renderContacts() {
+    var all = state.contacts || [], sans = $('pcFiltre').value === 'sans';
+    var avec = all.filter(function (e) { return e.contact && (e.contact.tel1 || e.contact.tel2); }).length;
+    $('pcStat').innerHTML = '<b>' + avec + '/' + all.length + '</b> élèves avec un téléphone' + (all.length - avec ? ' · <span class="warn-text">' + (all.length - avec) + ' sans</span>' : ' ✓');
+    var list = all.filter(function (e) { return !sans || !(e.contact && (e.contact.tel1 || e.contact.tel2)); });
+    $('pcList').innerHTML = list.length ? list.map(function (e) {
+      var ct = e.contact;
+      return '<div class="pc-item' + (ct && ct.tel1 ? '' : ' none') + '"><div class="pc-h"><span><b>' + e.n + '. ' + esc(e.name) + '</b>' +
+        (ct ? '<small>' + contactLine(ct) + (ct.remarque ? ' · ' + esc(ct.remarque) : '') + '</small>' : '<small class="warn-text">Aucun contact</small>') + '</span>' +
+        '<button type="button" class="btn-outline btn-small-x" data-pc="' + esc(e.classe + '|' + e.n) + '">' + (ct ? '✎' : '+ Ajouter') + '</button></div>' +
+        (ct && ct.tel1 ? '<div class="pc-tels">' + telHtml(ct, e.name, e.classe) + '</div>' : '') + '</div>';
+    }).join('') : '<p class="muted">' + (sans ? 'Tous les élèves ont un téléphone. 👍' : 'Aucun élève.') + '</p>';
+  }
+
+  function openContactModal(classe, n, ct, name) {
+    state.editContact = { classe: classe, n: n };
+    ct = ct || {};
+    $('pcWho').textContent = (name ? name + ' · ' : '') + classe + ' · N° ' + n;
+    $('pcParent').value = ct.parent || '';
+    $('pcLien').value = ct.lien || '';
+    $('pcTel1').value = ct.tel1 || '';
+    $('pcTel2').value = ct.tel2 || '';
+    $('pcAdresse').value = ct.adresse || '';
+    $('pcRem').value = ct.remarque || '';
+    $('pcError').textContent = '';
+    $('pcModal').classList.remove('hidden');
+  }
+
+  function onContactSave(ev) {
+    ev.preventDefault();
+    var e = state.editContact;
+    if (!e) return;
+    $('pcSave').disabled = true;
+    api('saveContact', { classe: e.classe, n: e.n, parent: $('pcParent').value.trim(), lien: $('pcLien').value,
+      tel1: $('pcTel1').value, tel2: $('pcTel2').value, adresse: $('pcAdresse').value.trim(), remarque: $('pcRem').value.trim() })
+      .then(function (r) {
+        $('pcModal').classList.add('hidden');
+        toast('Contact enregistré ✓', 'ok');
+        (state.contacts || []).forEach(function (x) { if (x.classe === e.classe && x.n === e.n) x.contact = r.contact; });
+        if (!$('parContacts').classList.contains('hidden')) renderContacts();
+        if (state.hist && state.hist.classe === e.classe && Number(state.hist.n) === Number(e.n)) loadFiche();
+        if (state.convs) loadConvocations();
+      }).catch(function (err) { $('pcError').textContent = err.network ? 'Pas de connexion.' : err.message; })
+      .finally(function () { $('pcSave').disabled = false; });
+  }
+
+  function onContactsImport() {
+    var classes = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+    var rows = [];
+    $('pcPaste').value.split(/\r?\n/).forEach(function (line) {
+      if (!line.trim()) return;
+      var c = line.split(line.indexOf('\t') >= 0 ? '\t' : ';').map(function (x) { return x.trim(); });
+      if (classes.indexOf(c[0]) >= 0) rows.push({ classe: c[0], n: Number(c[1]), parent: c[2] || '', lien: c[3] || '', tel1: c[4] || '', tel2: c[5] || '' });
+      else if (/^[A-Za-z]\d{6,}/.test(c[0])) rows.push({ massar: c[0], parent: c[1] || '', lien: c[2] || '', tel1: c[3] || '', tel2: c[4] || '' });
+    });
+    if (!rows.length) { $('pcImpOut').textContent = 'Aucune ligne reconnue (vérifiez le format).'; return; }
+    if (!confirm('Importer ' + rows.length + ' contact(s) ?')) return;
+    $('pcImpBtn').disabled = true;
+    api('importContacts', { rows: rows }).then(function (r) {
+      $('pcImpOut').innerHTML = '✓ ' + r.n + ' contact(s) importé(s).' + (r.ignores.length ? ' <span class="warn-text">Lignes ignorées : ' + r.ignores.join(', ') + '</span>' : '');
+      $('pcPaste').value = '';
+      loadContacts();
+    }).catch(function (err) { $('pcImpOut').textContent = err.message; })
+      .finally(function () { $('pcImpBtn').disabled = false; });
+  }
+
+  function setParPane(p) {
+    document.querySelectorAll('#parSeg [data-par]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-par') === p); });
+    $('parContacts').classList.toggle('hidden', p !== 'contacts');
+    $('parConv').classList.toggle('hidden', p !== 'conv');
+    if (p === 'contacts') openContacts();
   }
 
   function onConvListClick(ev) {
@@ -3228,7 +3361,11 @@
       h.fiche = res;
       $('hFicheBtn').disabled = false;
       $('hConvBtn').disabled = false;
-      box.innerHTML =
+      var st = h.student || {}, canC = can('parents');
+      box.innerHTML = (canC ? '<div class="pc-fiche"><div class="pc-h"><span><b>👪 Parents</b>' +
+          (res.contact ? '<small>' + contactLine(res.contact) + (res.contact.remarque ? ' · ' + esc(res.contact.remarque) : '') + '</small>' : '<small class="warn-text">Aucun contact enregistré</small>') +
+          '</span><button type="button" class="btn-outline btn-small-x" id="hContactBtn">' + (res.contact ? '✎ Modifier' : '+ Ajouter') + '</button></div>' +
+          (res.contact && res.contact.tel1 ? '<div class="pc-tels">' + telHtml(res.contact, st.name || '', h.classe) + '</div>' : '') + '</div>' : '') +
         '<h4 class="hist-t">Comportement (' + res.rapports.length + ')</h4>' +
         (res.rapports.length ? res.rapports.map(function (r) { return rapportHtml(r, false); }).join('') : '<p class="muted small">Aucun rapport.</p>') +
         '<h4 class="hist-t">Retards à l\'entrée (' + res.entrees.length + ')</h4>' +
@@ -3366,6 +3503,27 @@
     $('convFiltre').addEventListener('change', renderConvocations);
     $('convAlertBtn').addEventListener('click', onConvAlerts);
     $('convList').addEventListener('click', onConvListClick);
+    $('parSeg').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-par]');
+      if (b) setParPane(b.getAttribute('data-par'));
+    });
+    $('pcClasse').addEventListener('change', loadContacts);
+    $('pcFiltre').addEventListener('change', renderContacts);
+    $('pcList').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-pc]');
+      if (!b) return;
+      var k = b.getAttribute('data-pc').split('|');
+      var e = (state.contacts || []).filter(function (x) { return x.classe === k[0] && x.n === Number(k[1]); })[0];
+      if (e) openContactModal(e.classe, e.n, e.contact, e.name);
+    });
+    $('pcForm').addEventListener('submit', onContactSave);
+    $('pcCancel').addEventListener('click', function () { $('pcModal').classList.add('hidden'); });
+    $('pcImpBtn').addEventListener('click', onContactsImport);
+    $('hFiche').addEventListener('click', function (ev) {
+      if (!ev.target.closest || !ev.target.closest('#hContactBtn') || !state.hist || !state.hist.fiche) return;
+      var h = state.hist;
+      openContactModal(h.classe, Number(h.n), h.fiche.contact, (h.student || {}).name);
+    });
     $('convAlerts').addEventListener('click', onConvListClick);
     $('cvClasse').addEventListener('change', function () { eleveOptions($('cvEleve'), $('cvClasse').value); });
     $('convForm').addEventListener('submit', onConvSave);
@@ -4026,7 +4184,7 @@
     if (name === 'Profs') loadProfs();
     if (name === 'Cal') loadCal();
     if (name === 'Entree') openEntree();
-    if (name === 'Parents') loadConvocations();
+    if (name === 'Parents') { loadConvocations(); if (!$('parContacts').classList.contains('hidden')) openContacts(); }
     if (name === 'Cahier') openCahier();
     if (name === 'Bilan') openBilan();
     if (name === 'Avis') loadAvis();

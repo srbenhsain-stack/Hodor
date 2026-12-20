@@ -186,6 +186,7 @@ node tests/eleves.test.js    # inscripción y baja de un alumno
 node tests/edt-grille.test.js  # horario en cuadrícula (clase, profesor, aula) e impresión
 node tests/profs-mouv.test.js   # cambiar el horario desde la cuadrícula, profesor trasladado / nuevo
 node tests/rapport-censeur.test.js  # el censeur envía al director el estado del cuaderno de textes
+node tests/contacts.test.js       # contactos de los padres: alta, importación, llamar / WhatsApp
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```
@@ -401,3 +402,12 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - El director lo recibe en su pantalla **Aujourd'hui** (« Rapports du censeur », con « nouveau »): profesores en retraso,
   detalle por profesor, comentario, y botón 🖨 Imprimir (con firmas del censeur y del director). Al abrirlo queda marcado como leído.
 - Nueva hoja « Rapports du censeur ». Requiere copiar el nuevo `Code.gs` (nueva versión).
+
+## Contactos de los padres (v1.29)
+
+- Director y surveillance générale: *Parents* → **📇 Contacts des parents**. Por clase: padre/madre/tutor, lien, teléfono 1 y 2,
+  dirección, observación. Filtro « Sans téléphone » y contador « 3/18 élèves avec un téléphone ».
+- Importar muchos de golpe copiando desde Excel: `Code Massar ; Parent ; Lien ; Tél 1 ; Tél 2` o `Classe ; N° ; Parent ; Lien ; Tél 1 ; Tél 2`.
+- Botones **📞 llamar** y **WhatsApp** (mensaje ya escrito en árabe y francés). En cada convocatoria el mensaje lleva fecha, hora y motivo.
+- También en la ficha del alumno (búsqueda). El censeur y los profesores **no** ven los teléfonos.
+- Los números solo se guardan en la Google Sheet (hoja « Contacts parents »), nunca en el repositorio. Requiere el nuevo `Code.gs`.

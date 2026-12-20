@@ -32,6 +32,10 @@ var HEAD_MOUV = ['ID', 'Date', 'Type', 'Classe', 'N°', 'Nom et prénom', 'Code 
 var TYPES_DEPART = ['Abandon', 'Transfert', 'Autre'];
 var SHEET_MVPROF = 'Mouvements profs';
 var SHEET_RAPCENS = 'Rapports du censeur';
+var SHEET_CONTACTS = 'Contacts parents';
+var HEAD_CONTACTS = ['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Parent / tuteur', 'Lien', 'Téléphone 1', 'Téléphone 2',
+                     'Adresse', 'Remarque', 'Modifié le', 'Par'];
+var LIENS_PARENT = ['Père', 'Mère', 'Tuteur', 'Tutrice', 'Frère / sœur', 'Autre'];
 var HEAD_RAPCENS = ['ID', 'Envoyé le', 'Du', 'Au', 'Censeur', 'Professeurs (détail)', 'Commentaire', 'Lu par le directeur le'];
 var HEAD_MVPROF = ['ID', 'Date', 'Type', 'Professeur', 'Matière', 'Classes', 'Établissement', 'Cours repris par', 'Saisi par', 'Enregistré le'];
 var TYPES_DEPART_PROF = ['Mutation', 'Retraite', 'Démission', 'Autre'];
@@ -176,6 +180,9 @@ function doPost(e) {
       case 'deciderDepart': return json_(deciderDepart_(prof, req));
       case 'departProf':   return json_(departProf_(prof, req));
       case 'rapportCahier':  return json_(rapportCahier_(prof, req));
+      case 'contacts':     return json_(contacts_(prof, req));
+      case 'saveContact':  return json_(saveContact_(prof, req));
+      case 'importContacts': return json_(importContacts_(prof, req));
       case 'rapportsCenseur': return json_(rapportsCenseur_(prof, req));
       case 'lireRapportCenseur': return json_(lireRapportCenseur_(prof, req));
       default:        return json_({ ok: false, error: 'Action inconnue.' });
@@ -1972,6 +1979,135 @@ function cahier_(prof, req) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Contacts des parents (directeur, surveillance générale)            */
+/* ------------------------------------------------------------------ */
+
+/** Clé d'un élève : son code Massar s'il en a un, sinon classe|N°|nom. */
+function contactKey_(classe, n, name, massar) {
+  massar = String(massar || '').trim().toUpperCase();
+  return massar ? 'M:' + massar : 'C:' + classe + '|' + Number(n) + '|' + normName_(name);
+}
+
+function checkTel_(t) {
+  t = String(t || '').replace(/[^\d+]/g, '');
+  if (!t) return '';
+  if (!/^\+?\d{9,15}$/.test(t)) throw new Error('Numéro de téléphone invalide : ' + t);
+  return t;
+}
+
+function readContacts_() {
+  var sh = ss_() && ss_().getSheetByName(SHEET_CONTACTS);
+  var out = {};
+  if (!sh) return out;
+  dataRows_(sh, HEAD_CONTACTS.length).forEach(function (r, i) {
+    if (!String(r[0]) && !String(r[3])) return;
+    out[contactKey_(String(r[0]), r[1], String(r[2]), String(r[3]))] = { row: i + 2, parent: String(r[4]), lien: String(r[5]),
+      tel1: String(r[6]), tel2: String(r[7]), adresse: String(r[8]), remarque: String(r[9]), modifie: String(r[10]) };
+  });
+  return out;
+}
+
+function contactOf_(all, classe, st) {
+  var c = all[contactKey_(classe, st.n, st.name, st.massar)] || all[contactKey_(classe, st.n, st.name, '')] || null;
+  if (!c) return null;
+  var o = {};
+  Object.keys(c).forEach(function (k) { if (k !== 'row') o[k] = c[k]; });
+  return o;
+}
+
+/** Contacts des élèves d'une classe (ou de toutes). */
+function contacts_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var all = readContacts_(), st = readStudents_();
+  var classes = req.classe ? [checkClasse_(prof, req.classe)] : st.order;
+  var eleves = [], avec = 0;
+  classes.forEach(function (c) {
+    (st.byClass[c] || []).forEach(function (s) {
+      var ct = contactOf_(all, c, s);
+      if (ct && (ct.tel1 || ct.tel2)) avec++;
+      eleves.push({ classe: c, n: s.n, name: s.name, massar: s.massar, contact: ct });
+    });
+  });
+  return { ok: true, eleves: eleves, avec: avec, liens: LIENS_PARENT };
+}
+
+function writeContact_(sh, all, classe, s, d, who, now) {
+  var key = contactKey_(classe, s.n, s.name, s.massar);
+  var cur = all[key] || all[contactKey_(classe, s.n, s.name, '')];
+  var vals = [classe, String(s.n), s.name, s.massar, d.parent, d.lien, d.tel1, d.tel2, d.adresse, d.remarque, now, who];
+  if (cur) sh.getRange(cur.row, 1, 1, vals.length).setNumberFormat('@').setValues([vals]);
+  else {
+    appendT_(sh, vals);
+    all[key] = { row: sh.getLastRow() };
+  }
+}
+
+function contactData_(req) {
+  var lien = String(req.lien || '').trim();
+  if (lien && LIENS_PARENT.indexOf(lien) < 0) lien = 'Autre';
+  var d = { parent: txt_(req.parent, 80), lien: lien, tel1: checkTel_(req.tel1), tel2: checkTel_(req.tel2),
+            adresse: txt_(req.adresse, 150), remarque: txt_(req.remarque, 150) };
+  if (!d.tel1 && d.tel2) { d.tel1 = d.tel2; d.tel2 = ''; }
+  return d;
+}
+
+function saveContact_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var classe = checkClasse_(prof, req.classe);
+  var s = studentOf_(classe, req.n);
+  var d = contactData_(req);
+  if (!d.tel1 && !d.parent) throw new Error('Indiquez au moins le nom du parent ou un téléphone.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheetT_(SHEET_CONTACTS, HEAD_CONTACTS);
+    writeContact_(sh, readContacts_(), classe, s, d, prof.name, nowStr_());
+    return { ok: true, contact: d };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Import en masse (collé depuis Excel). Chaque ligne : { massar } ou { classe, n }, puis parent, lien, tel1, tel2.
+ * Les lignes inconnues sont renvoyées dans « ignores ».
+ */
+function importContacts_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var rows = Array.isArray(req.rows) ? req.rows : [];
+  if (!rows.length || rows.length > 3000) throw new Error('Rien à importer.');
+  var st = readStudents_(), byMassar = {};
+  st.order.forEach(function (c) {
+    st.byClass[c].forEach(function (s) { if (s.massar) byMassar[s.massar.toUpperCase()] = { classe: c, s: s }; });
+  });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheetT_(SHEET_CONTACTS, HEAD_CONTACTS), all = readContacts_(), now = nowStr_(), n = 0, ignores = [];
+    rows.forEach(function (r, i) {
+      var hit = null;
+      var m = String(r.massar || '').trim().toUpperCase();
+      if (m && byMassar[m]) hit = byMassar[m];
+      else if (r.classe && st.byClass[String(r.classe).trim()]) {
+        var c = String(r.classe).trim();
+        var s = st.byClass[c].filter(function (x) { return x.n === Number(r.n); })[0];
+        if (s) hit = { classe: c, s: s };
+      }
+      if (!hit) { ignores.push(i + 1); return; }
+      try {
+        var d = contactData_(r);
+        if (!d.tel1 && !d.parent) { ignores.push(i + 1); return; }
+        writeContact_(sh, all, hit.classe, hit.s, d, prof.name, now);
+        n++;
+      } catch (e) { ignores.push(i + 1); }
+    });
+    return { ok: true, n: n, ignores: ignores };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Rapport du censeur au directeur (état du cahier de textes)          */
 /* ------------------------------------------------------------------ */
 
@@ -2053,6 +2189,11 @@ function convocations_(prof, req) {
   var list = readConvocations_().filter(function (c) {
     return (!req.classe || c.classe === req.classe) && (!req.n || c.n === Number(req.n));
   }).sort(function (a, b) { return b.creee.localeCompare(a.creee); });
+  var all = readContacts_(), st = readStudents_(true);
+  list.forEach(function (c) {
+    var s = (st.byClass[c.classe] || []).filter(function (x) { return x.n === c.n; })[0];
+    c.contact = s ? contactOf_(all, c.classe, s) : null;
+  });
   return { ok: true, convocations: list };
 }
 
@@ -2337,7 +2478,11 @@ function fiche_(prof, req) {
       .map(function (r) { delete r.row; return r; }),
     convocations: readConvocations_().filter(mine).sort(function (a, b) { return b.creee.localeCompare(a.creee); }),
     entrees: readEntrees_().filter(function (e) { return mine(e) && inP(e.date); })
-      .sort(function (a, b) { return (b.date + b.heure).localeCompare(a.date + a.heure); })
+      .sort(function (a, b) { return (b.date + b.heure).localeCompare(a.date + a.heure); }),
+    contact: GESTION_ELEVES.indexOf(prof.role) >= 0 ? (function () {
+      var s = (readStudents_(true).byClass[classe] || []).filter(function (x) { return x.n === n; })[0];
+      return s ? contactOf_(readContacts_(), classe, s) : null;
+    })() : null
   };
 }
 

@@ -823,6 +823,36 @@ test('rapport du censeur au directeur : état du cahier par professeur, lu par l
   assert.ok(l.rapports[0].lu && l.nonLus === 0);
 });
 
+test('contacts des parents : surveillance et directeur seulement, import collé, fiche et convocations', () => {
+  const g = createGas();
+  seed(g);
+  g.ss.getSheetByName('Professeurs').data.push(['surv222', 'Mme Surv', '', '*', 'Surveillant général', 'Oui']);
+  g.ss.getSheetByName('Professeurs').data.push(['cens111', 'M. Censeur', '', '*', 'Censeur', 'Oui']);
+  assert.match(call(g, { action: 'contacts', code: 'prof1234', classe: '2BACL-1' }).error, /direction/);
+  assert.match(call(g, { action: 'contacts', code: 'cens111', classe: '2BACL-1' }).error, /direction/);
+  assert.match(call(g, { action: 'saveContact', code: 'surv222', classe: '2BACL-1', n: 3, parent: 'X', tel1: '12ab' }).error, /invalide/);
+  const r = call(g, { action: 'saveContact', code: 'surv222', classe: '2BACL-1', n: 3, parent: 'Père exemple', lien: 'Père', tel1: '06 12 34 56 78' });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.strictEqual(r.contact.tel1, '0612345678');
+  // modification : pas de doublon
+  assert.ok(call(g, { action: 'saveContact', code: 'admin999', classe: '2BACL-1', n: 3, parent: 'Père exemple', lien: 'Père', tel1: '0612345678', tel2: '0522000000' }).ok);
+  assert.strictEqual(g.ss.getSheetByName('Contacts parents').data.length, 2);
+  const st = call(g, { action: 'login', code: 'admin999' }).classes.filter(c => c.name === '2BACL-2')[0].students;
+  const imp = call(g, { action: 'importContacts', code: 'surv222', rows: [
+    { massar: st[0].massar, parent: 'Mère A', lien: 'Mère', tel1: '0661000001' },
+    { classe: '2BACL-2', n: st[1].n, parent: 'Tuteur B', tel1: '+212 670 000 002' },
+    { massar: 'ZZ999', parent: 'Inconnu', tel1: '0600000000' },
+    { classe: '2BACL-2', n: st[2].n, parent: '', tel1: '' }] });
+  assert.deepStrictEqual([imp.n, imp.ignores], [2, [3, 4]]);
+  const l = call(g, { action: 'contacts', code: 'surv222', classe: '2BACL-2' });
+  assert.strictEqual(l.avec, 2);
+  assert.strictEqual(l.eleves[1].contact.tel1, '+212670000002');
+  assert.strictEqual(call(g, { action: 'fiche', code: 'surv222', classe: '2BACL-1', n: 3 }).contact.tel2, '0522000000');
+  assert.strictEqual(call(g, { action: 'fiche', code: 'cens111', classe: '2BACL-1', n: 3 }).contact, null, 'le censeur ne voit pas les téléphones');
+  call(g, { action: 'saveConvocation', code: 'surv222', classe: '2BACL-1', n: 3, motif: 'Absences non justifiées' });
+  assert.strictEqual(call(g, { action: 'convocations', code: 'surv222' }).convocations[0].contact.parent, 'Père exemple');
+});
+
 test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne', () => {
   const g = createGas({ standalone: true });
   seed(g);

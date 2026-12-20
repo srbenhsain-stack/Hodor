@@ -374,6 +374,33 @@
       </div>
 
       <div id="dirParents" class="dir-pane hidden">
+        <div class="seg seg2" id="parSeg" role="tablist">
+          <button type="button" class="seg-btn active" data-par="conv">📨 Convocations</button>
+          <button type="button" class="seg-btn" data-par="contacts">📇 Contacts des parents</button>
+        </div>
+        <div id="parContacts" class="hidden">
+          <div class="card pc-card">
+            <h3>📇 Contacts des parents · أرقام هواتف أولياء الأمور</h3>
+            <p class="muted small">Visible seulement par le directeur et la surveillance générale. Les numéros restent dans la Google Sheet (feuille « Contacts parents »).</p>
+            <div class="selectors">
+              <label class="field"><span>Classe</span><select id="pcClasse"></select></label>
+              <label class="field"><span>Afficher</span><select id="pcFiltre"><option value="">Tous les élèves</option><option value="sans">Sans téléphone</option></select></label>
+            </div>
+            <p id="pcStat" class="small"></p>
+            <div id="pcList"></div>
+          </div>
+          <details class="card pc-imp">
+            <summary><b>⬆ Importer plusieurs contacts (copier-coller depuis Excel)</b></summary>
+            <p class="small">Une ligne par élève, colonnes séparées par une tabulation (copie Excel) ou un point-virgule :<br>
+              <code>Code Massar ; Nom du parent ; Lien ; Téléphone 1 ; Téléphone 2</code><br>ou<br>
+              <code>Classe ; N° ; Nom du parent ; Lien ; Téléphone 1 ; Téléphone 2</code><br>
+              Lien : Père, Mère, Tuteur, Tutrice… (peut rester vide). Un contact existant est remplacé.</p>
+            <textarea id="pcPaste" rows="5" placeholder="J130000001;Ahmed Exemple;Père;0612345678"></textarea>
+            <button id="pcImpBtn" type="button" class="btn-primary btn-block">Importer les contacts</button>
+            <p id="pcImpOut" class="small"></p>
+          </details>
+        </div>
+        <div id="parConv">
         <button id="addConvBtn" type="button" class="btn-primary btn-block">+ Nouvelle convocation</button>
         <div class="selectors">
           <label class="field"><span>Afficher</span>
@@ -382,6 +409,7 @@
         </div>
         <div id="convAlerts"></div>
         <div id="convList"></div>
+        </div>
       </div>
 
       <div id="dirBilan" class="dir-pane hidden">
@@ -756,6 +784,26 @@
       </div>
       <button id="pmDepart" type="button" class="btn-outline btn-block hidden">🚪 Mutation / départ de l'établissement</button>
       <button id="pmDelete" type="button" class="btn-danger btn-block hidden">Supprimer ce professeur</button>
+    </form>
+  </div>
+
+  <!-- Contact des parents d'un élève (directeur, surveillance) -->
+  <div id="pcModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pcTitle">
+    <form id="pcForm" class="modal-box" autocomplete="off">
+      <h3 id="pcTitle">Contact des parents</h3>
+      <p id="pcWho" class="muted small"></p>
+      <label class="field"><span>Nom du parent / tuteur · اسم ولي الأمر</span><input id="pcParent" type="text" maxlength="80"></label>
+      <label class="field"><span>Lien</span><select id="pcLien"><option value="">—</option><option>Père</option><option>Mère</option>
+        <option>Tuteur</option><option>Tutrice</option><option>Frère / sœur</option><option>Autre</option></select></label>
+      <label class="field"><span>Téléphone 1 · الهاتف</span><input id="pcTel1" type="tel" inputmode="tel" maxlength="20" placeholder="06 12 34 56 78"></label>
+      <label class="field"><span>Téléphone 2 (facultatif)</span><input id="pcTel2" type="tel" inputmode="tel" maxlength="20"></label>
+      <label class="field"><span>Adresse (facultatif)</span><input id="pcAdresse" type="text" maxlength="150"></label>
+      <label class="field"><span>Remarque (facultatif)</span><input id="pcRem" type="text" maxlength="150" placeholder="Ex. : appeler après 18h"></label>
+      <p id="pcError" class="error" role="alert"></p>
+      <div class="modal-actions">
+        <button id="pcSave" type="submit" class="btn-primary">Enregistrer</button>
+        <button id="pcCancel" type="button" class="btn-outline">Annuler</button>
+      </div>
     </form>
   </div>
 
