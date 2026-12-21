@@ -431,7 +431,7 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Compte muestra la versión de la **aplicación** y la del **Apps Script**. Si Apps Script está atrasado, el director ve un aviso rojo en su pantalla.
 - **Colores de los avisos para el profesor**: ⚠ **Urgent** en **rojo** (arriba del todo), 📌 **Note ministérielle / Note interne** en **azul**, 📘 Rappel cahier en naranja, 📣 Avis normal en amarillo. Quien escribe (director o censeur) elige el tipo con los botones de colores.
 
-## Nombres en árabe y en francés (v1.31)
+## Nombres en árabe y en francés (v1.32)
 
 - La hoja « Élèves » tiene una 5ª columna **« Nom (arabe) »** (opcional).
 - Al **importar la lista de Massar**, la app reconoce sola las columnas de nombre en francés (Nom, Prénom) y en árabe (النسب، الاسم). Si la lista solo está en árabe, el nombre árabe pasa a ser el nombre principal.
