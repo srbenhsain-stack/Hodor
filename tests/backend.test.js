@@ -580,10 +580,14 @@ test('billet : matière enregistrée, billet papier seul sans billet digital', (
 test('import : listes d\'élèves (Massar) et emploi du temps', () => {
   assert.match(call(gas, { action: 'importEleves', code: 'cens111', classes: [] }).error, /direction/);
   const r = call(gas, { action: 'importEleves', code: 'admin999', classes: [
-    { classe: 'TCS-9', students: [{ n: 1, name: 'Amrani  Sara', massar: 'r130000001' }, { n: 2, name: 'Bennani Ali', massar: 'R130000002' }] }] });
+    { classe: 'TCS-9', students: [{ n: 1, name: 'Amrani  Sara', massar: 'r130000001', ar: 'سارة  العمراني' }, { n: 2, name: 'Bennani Ali', massar: 'R130000002' }] }] });
   assert.ok(r.ok && r.eleves === 2 && r.nouvelles[0] === 'TCS-9', JSON.stringify(r));
   const el = gas.ss.getSheetByName('Élèves').data.filter(x => x[0] === 'TCS-9');
-  assert.deepStrictEqual(el[0], ['TCS-9', '1', 'Amrani Sara', 'R130000001']);
+  assert.deepStrictEqual(el[0], ['TCS-9', '1', 'Amrani Sara', 'R130000001', 'سارة العمراني']);
+  assert.strictEqual(gas.ss.getSheetByName('Élèves').data[0][4], 'Nom (arabe)');
+  const tcs = call(gas, { action: 'login', code: 'admin999' }).classes.filter(c => c.name === 'TCS-9')[0].students;
+  assert.strictEqual(tcs[0].ar, 'سارة العمراني');
+  assert.strictEqual(tcs[1].ar, undefined);
   // réimport : remplace la classe, ne touche pas aux autres
   const before = gas.ss.getSheetByName('Élèves').data.filter(x => x[0] === '2BACL-1').length;
   call(gas, { action: 'importEleves', code: 'admin999', classes: [{ classe: 'TCS-9', students: [{ n: 1, name: 'Amrani Sara', massar: '' }] }] });

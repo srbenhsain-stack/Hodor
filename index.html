@@ -230,7 +230,7 @@
       <p id="apiWarn" class="api-warn hidden"></p>
       <div class="el-search" id="elSearchBox">
         <input id="elSearch" type="search" autocomplete="off" enterkeyhint="search"
-          placeholder="🔎 Rechercher un élève : nom, Code Massar ou classe" aria-label="Rechercher un élève">
+          placeholder="🔎 Rechercher un élève : nom (français ou arabe), Code Massar ou classe" aria-label="Rechercher un élève">
         <ul id="elResults" class="el-results hidden"></ul>
       </div>
       <div class="dir-nav-wrap">
@@ -569,6 +569,7 @@
             <label class="field"><span>Classe</span><select id="insClasse"></select></label>
             <label class="field"><span>Date d'inscription</span><input id="insDate" type="date"></label>
             <label class="field field-wide"><span>Nom et prénom</span><input id="insName" type="text" maxlength="80" autocomplete="off"></label>
+            <label class="field field-wide"><span>Nom en arabe · الاسم الكامل (facultatif)</span><input id="insAr" type="text" maxlength="80" autocomplete="off" dir="rtl"></label>
             <label class="field"><span>Code Massar</span><input id="insMassar" type="text" maxlength="20" autocomplete="off" placeholder="Ex. J130000000"></label>
             <label class="field"><span>Venant de (facultatif)</span><input id="insEtab" type="text" maxlength="120" placeholder="Établissement d'origine"></label>
             <label class="field field-wide"><span>Pourquoi a-t-il quitté son ancien établissement ? · سبب مغادرة المؤسسة السابقة</span>

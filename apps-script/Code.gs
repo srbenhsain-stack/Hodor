@@ -48,7 +48,7 @@ var TYPES_DEPART_PROF = ['Mutation', 'Retraite', 'Démission', 'Autre'];
 var VACANT = 'Poste vacant · ';
 function isVacant_(name) { return String(name || '').indexOf(VACANT) === 0; }
 
-var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar'];
+var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Nom (arabe)'];
 var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
 var HEAD_VAC = ['Du', 'Au', 'Libellé'];
 var HEAD_MOTIFS = ['Motif'];
@@ -629,7 +629,10 @@ function readStudents_(withGone) {
     if (!c || !n) return;
     if (!out.byClass[c]) { out.byClass[c] = []; out.order.push(c); }
     if (gone[c + '|' + n + '|' + normName_(r[2])]) return; // élève parti : retiré des listes, historique conservé
-    out.byClass[c].push({ n: n, name: String(r[2]).trim(), massar: String(r[3]).trim() });
+    var st = { n: n, name: String(r[2]).trim(), massar: String(r[3]).trim() };
+    var ar = String(r[4] == null ? '' : r[4]).trim();
+    if (ar) st.ar = ar; // nom en arabe (facultatif) : recherche en arabe ou en français
+    out.byClass[c].push(st);
   });
   out.order.forEach(function (c) {
     out.byClass[c].sort(function (a, b) { return a.n - b.n; });
@@ -1230,11 +1233,12 @@ function importEleves_(prof, req) {
     (c.students || []).forEach(function (st) {
       var n = Number(st.n), name = String(st.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
       var massar = String(st.massar || '').trim().toUpperCase().slice(0, 20);
+      var ar = String(st.ar || '').trim().replace(/\s+/g, ' ').slice(0, 80);
       if (!(n > 0 && n < 1000 && Math.floor(n) === n)) throw new Error(classe + ' : numéro invalide (' + st.n + ').');
       if (seen[n]) throw new Error(classe + ' : le N° ' + n + ' apparaît deux fois.');
       if (!name) throw new Error(classe + ' : nom manquant pour le N° ' + n + '.');
       seen[n] = true;
-      add.push([classe, n, name, massar]);
+      add.push([classe, n, name, massar, ar]);
       total++;
     });
   });
@@ -1243,6 +1247,7 @@ function importEleves_(prof, req) {
   lock.waitLock(30000);
   try {
     var sh = sheet_(ss_(), SHEET_ELEVES, HEAD_ELEVES);
+    ensureHeaders_(sh, HEAD_ELEVES);
     var before = readStudents_().order;
     var keep = dataRows_(sh, HEAD_ELEVES.length).filter(function (r) {
       return String(r[0]).trim() && !names[String(r[0]).trim()];
@@ -1251,7 +1256,7 @@ function importEleves_(prof, req) {
     var last = sh.getLastRow();
     if (last > 1) sh.getRange(2, 1, last - 1, HEAD_ELEVES.length).clearContent();
     sh.getRange(2, 1, rows.length, HEAD_ELEVES.length).setNumberFormat('@').setValues(rows.map(function (r) {
-      return [String(r[0]), String(r[1]), String(r[2]), String(r[3])];
+      return [String(r[0]), String(r[1]), String(r[2]), String(r[3]), String(r[4] == null ? '' : r[4])];
     }));
     return { ok: true, eleves: total, classes: Object.keys(names).length,
              nouvelles: Object.keys(names).filter(function (c) { return before.indexOf(c) < 0; }) };
@@ -2759,7 +2764,9 @@ function inscrire_(prof, req) {
     });
     if (dup) throw new Error('Ce code Massar est déjà inscrit (' + dup + ').');
     var n = all.byClass[classe].reduce(function (m, st) { return Math.max(m, st.n); }, 0) + 1;
-    appendT_(sheet_(ss_(), SHEET_ELEVES, HEAD_ELEVES), [classe, String(n), name, massar]);
+    var shEl = sheet_(ss_(), SHEET_ELEVES, HEAD_ELEVES);
+    ensureHeaders_(shEl, HEAD_ELEVES);
+    appendT_(shEl, [classe, String(n), name, massar, txt_(req.ar, 80)]);
     appendT_(sheetT_(SHEET_MOUV, HEAD_MOUV), [Utilities.getUuid(), date, 'Inscription', classe, String(n), name, massar,
       txt_(req.motif, 200), txt_(req.etab, 120), '', 'Validé', nowStr_(), prof.name, prof.name]);
     return { ok: true, classe: classe, n: n, name: name };
@@ -2892,10 +2899,10 @@ function setup() {
     var ex = [];
     ['2BACL-1', '2BACL-2', '2BACL-3'].forEach(function (c, ci) {
       for (var n = 1; n <= 3; n++) {
-        ex.push([c, n, 'Élève exemple ' + (ci + 1) + '-' + n, 'X00000000' + (ci * 3 + n)]);
+        ex.push([c, n, 'Élève exemple ' + (ci + 1) + '-' + n, 'X00000000' + (ci * 3 + n), '']);
       }
     });
-    eleves.getRange(2, 1, ex.length, 4).setNumberFormat('@').setValues(ex);
+    eleves.getRange(2, 1, ex.length, 5).setNumberFormat('@').setValues(ex);
     eleves.getRange(2, 2, ex.length, 1).setNumberFormat('0');
   }
 

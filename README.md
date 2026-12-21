@@ -188,6 +188,7 @@ node tests/profs-mouv.test.js   # cambiar el horario desde la cuadrícula, profe
 node tests/rapport-censeur.test.js  # el censeur envía al director el estado del cuaderno de textes
 node tests/contacts.test.js       # contactos de los padres: alta, importación, llamar / WhatsApp
 node tests/certificat.test.js      # el profesor envía el certificado médico; la dirección lo ve y lo valida
+node tests/recherche-arabe.test.js  # nombres en árabe y francés: importación Massar y búsqueda
 node tests/server.js 8080    # probar la app a mano en http://localhost:8080
                              # códigos: prof1234, prof5678, admin999
 ```
@@ -429,3 +430,11 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - El director ve en Aujourd'hui los **mensajes que el censeur (u otro miembro) envía a los profesores**, con « Lu » / « Non lu ».
 - Compte muestra la versión de la **aplicación** y la del **Apps Script**. Si Apps Script está atrasado, el director ve un aviso rojo en su pantalla.
 - **Colores de los avisos para el profesor**: ⚠ **Urgent** en **rojo** (arriba del todo), 📌 **Note ministérielle / Note interne** en **azul**, 📘 Rappel cahier en naranja, 📣 Avis normal en amarillo. Quien escribe (director o censeur) elige el tipo con los botones de colores.
+
+## Nombres en árabe y en francés (v1.31)
+
+- La hoja « Élèves » tiene una 5ª columna **« Nom (arabe) »** (opcional).
+- Al **importar la lista de Massar**, la app reconoce sola las columnas de nombre en francés (Nom, Prénom) y en árabe (النسب، الاسم). Si la lista solo está en árabe, el nombre árabe pasa a ser el nombre principal.
+- El **buscador** (dirección y surveillance) encuentra al alumno escribiendo su apellido **en francés o en árabe**, con o sin acentos, vocales o hamza (« الادريسي » encuentra « الإدريسي »). Salen los dos nombres.
+- Al **inscribir** un alumno nuevo se puede escribir también su nombre en árabe.
+- Las listas ya importadas no tienen el nombre árabe: hay que **volver a importar** la lista de Massar de cada clase (Importer) para añadirlo.

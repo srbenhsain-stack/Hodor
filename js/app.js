@@ -285,13 +285,14 @@
 
   /** Une feuille → un ou plusieurs blocs (un par classe). */
   function elBlocks(sheet) {
-    var rows = sheet.rows.filter(function (r) { return r; }), head = -1, map = { n: -1, nom: -1, prenom: -1, massar: -1, classe: -1 };
+    var rows = sheet.rows.filter(function (r) { return r; }), head = -1, map = { n: -1, nom: -1, prenom: -1, massar: -1, classe: -1, names: [] };
     for (var r = 0; r < Math.min(25, rows.length) && head < 0; r++) {
       var keys = (rows[r] || []).map(elHeadKey);
       var found = keys.filter(Boolean).length;
       if (found >= 2 || keys.indexOf('massar') >= 0) {
         head = r;
         keys.forEach(function (k, i) {
+          if (k === 'full' || k === 'nom' || k === 'prenom') map.names.push({ i: i, k: k });
           if (k === 'full') k = 'nom';
           if (k && map[k] < 0) map[k] = i;
         });
@@ -337,18 +338,52 @@
     return [base];
   }
 
+  var AR_RE = /[\u0600-\u06FF]/;
+
+  /**
+   * Colonnes de noms : les listes Massar ont souvent le nom en arabe ET en français.
+   * Chaque colonne de nom est classée selon l'écriture de son contenu : latin → nom principal, arabe → nom en arabe.
+   */
+  function elNameCols(b) {
+    var m = b.map, body = b.rows.slice(b.head + 1);
+    var cols = (m.names || []).slice();
+    [['nom', m.nom], ['prenom', m.prenom]].forEach(function (x) {
+      if (x[1] >= 0 && !cols.some(function (c) { return c.i === x[1]; })) cols.push({ i: x[1], k: x[0] });
+    });
+    var rank = { full: 0, nom: 0, prenom: 1 };
+    cols.sort(function (a, b2) { return rank[a.k] - rank[b2.k] || a.i - b2.i; });
+    var lat = [], ar = [];
+    cols.forEach(function (c) {
+      var vals = body.map(function (x) { return String(x[c.i] == null ? '' : x[c.i]).trim(); }).filter(Boolean);
+      if (!vals.length) return;
+      var nAr = vals.filter(function (v) { return AR_RE.test(v); }).length;
+      (nAr > vals.length / 2 ? ar : lat).push(c.i);
+    });
+    // en-tête complet (nom et prénom) d'une écriture : on ne garde que lui pour cette écriture
+    function only(list) {
+      var full = cols.filter(function (c) { return c.k === 'full' && list.indexOf(c.i) >= 0; })[0];
+      return full ? [full.i] : list.slice(0, 2);
+    }
+    return { lat: only(lat), ar: only(ar) };
+  }
+
   function elStudents(b) {
-    var out = [], m = b.map, seq = 0;
+    var out = [], m = b.map, seq = 0, nc = elNameCols(b);
     b.rows.slice(b.head + 1).forEach(function (x) {
       var get = function (i) { return i >= 0 ? String(x[i] == null ? '' : x[i]).trim() : ''; };
-      var name = [get(m.nom), get(m.prenom)].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+      var join = function (l) { return l.map(get).filter(Boolean).join(' ').replace(/\s+/g, ' '); };
+      var lat = join(nc.lat), ar = join(nc.ar);
+      var name = lat || ar;
+      if (!nc.lat.length && !nc.ar.length) name = [get(m.nom), get(m.prenom)].filter(Boolean).join(' ').replace(/\s+/g, ' ');
       if (!name) return;
       var n;
       if (m.n >= 0) {
         n = Number(get(m.n).replace(/[^\d]/g, ''));
         if (!get(m.n) || !(n > 0)) return; // ligne de titre ou de total
       } else n = ++seq;
-      out.push({ n: n, name: name, massar: get(m.massar).toUpperCase() });
+      var st = { n: n, name: name, massar: get(m.massar).toUpperCase() };
+      if (lat && ar) st.ar = ar;
+      out.push(st);
     });
     return out;
   }
@@ -393,7 +428,7 @@
         }).join('') + '</div>' +
         err.map(function (e) { return '<p class="imp-err">⚠ ' + esc(e) + '</p>'; }).join('') +
         (st.length ? '<table class="imp-prev"><tr><th>N°</th><th>Nom et prénom</th><th>Code Massar</th></tr>' + prev.map(function (s) {
-          return s ? '<tr><td>' + s.n + '</td><td>' + esc(s.name) + '</td><td>' + esc(s.massar) + '</td></tr>' : '<tr><td colspan="3" class="muted">…</td></tr>';
+          return s ? '<tr><td>' + s.n + '</td><td>' + esc(s.name) + (s.ar ? '<br><span dir="rtl">' + esc(s.ar) + '</span>' : '') + '</td><td>' + esc(s.massar) + '</td></tr>' : '<tr><td colspan="3" class="muted">…</td></tr>';
         }).join('') + '</table>' : '') + '</div>';
     }).join('');
     html += '<p class="imp-sum">' + nbC + ' classe(s) · ' + nbE + ' élèves' + (bad ? ' — <span class="imp-err">' + bad + ' à corriger</span>' : '') + '</p>' +
@@ -436,7 +471,7 @@
     if (ev.target.hasAttribute('data-inc')) b.include = ev.target.checked;
     if (ev.target.hasAttribute('data-cl')) b.classe = ev.target.value.replace(/\s+/g, '').toUpperCase();
     var k = ev.target.getAttribute('data-map');
-    if (k) b.map[k] = Number(ev.target.value);
+    if (k) { b.map[k] = Number(ev.target.value); if (k === 'nom' || k === 'prenom') b.map.names = []; }
     renderImpEleves();
   }
 
@@ -4553,11 +4588,11 @@
     if (!confirm('Inscrire « ' + name + ' » en ' + classe + ' ?')) return;
     var btn = $('insBtn');
     btn.disabled = true;
-    api('inscrire', { classe: classe, name: name, massar: $('insMassar').value.trim(), date: $('insDate').value, etab: $('insEtab').value.trim(),
+    api('inscrire', { classe: classe, name: name, ar: $('insAr').value.trim(), massar: $('insMassar').value.trim(), date: $('insDate').value, etab: $('insEtab').value.trim(),
       motif: motifText('insMotif', 'insDetail') })
       .then(function (r) {
         toast(r.name + ' inscrit(e) en ' + r.classe + ' · N° ' + r.n + ' ✓', 'ok', 4000);
-        $('insName').value = ''; $('insMassar').value = ''; $('insEtab').value = ''; $('insMotif').value = ''; $('insDetail').value = '';
+        $('insName').value = ''; $('insAr').value = ''; $('insMassar').value = ''; $('insEtab').value = ''; $('insMotif').value = ''; $('insDetail').value = '';
         return refreshProfile(false).then(loadMouvements);
       }).catch(function (err) { toast(err.message, 'err', 5000); })
       .finally(function () { btn.disabled = false; });
@@ -4622,7 +4657,10 @@
   /* ================================================================ */
 
   function foldTxt(x) {
-    return String(x || '').normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    // accents et voyelles arabes ignorés ; أ إ آ = ا, ة = ه, ى = ي (on trouve l'élève même si l'orthographe varie)
+    return String(x || '').normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '')
+      .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627').replace(/\u0629/g, '\u0647').replace(/\u0649/g, '\u064a')
+      .toLowerCase().replace(/\s+/g, ' ').trim();
   }
 
   function onElSearch() {
@@ -4632,13 +4670,14 @@
     ((state.profile && state.profile.classes) || []).forEach(function (c) {
       var wholeClass = c.name.toUpperCase() === cq;
       c.students.forEach(function (st) {
-        var hay = foldTxt(st.name + ' ' + (st.massar || '') + ' ' + c.name);
+        var hay = foldTxt(st.name + ' ' + (st.ar || '') + ' ' + (st.massar || '') + ' ' + c.name);
         if (wholeClass || words.every(function (w) { return hay.indexOf(w) >= 0; })) out.push({ c: c.name, st: st });
       });
     });
     var more = out.length > 40;
     box.innerHTML = out.length ? out.slice(0, 40).map(function (x) {
-      return '<li data-c="' + esc(x.c) + '" data-n="' + x.st.n + '"><b>' + esc(x.st.name) + '</b><span>' + esc(x.c) + ' · N° ' + x.st.n +
+      return '<li data-c="' + esc(x.c) + '" data-n="' + x.st.n + '"><b>' + esc(x.st.name) + '</b>' +
+        (x.st.ar ? '<b class="el-ar" dir="rtl">' + esc(x.st.ar) + '</b>' : '') + '<span>' + esc(x.c) + ' · N° ' + x.st.n +
         (x.st.massar ? ' · ' + esc(x.st.massar) : '') + '</span></li>';
     }).join('') + (more ? '<li class="muted small">… ' + (out.length - 40) + ' autres : précisez la recherche.</li>' : '')
       : '<li class="muted small">Aucun élève trouvé.</li>';
@@ -5490,7 +5529,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { billetHtml: billetHtml, computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, version: VERSION };
+  self.Hodor = { billetHtml: billetHtml, computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, elBlocks: elBlocks, elStudents: elStudents, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
