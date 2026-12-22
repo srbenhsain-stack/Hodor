@@ -450,7 +450,8 @@
         </div>
         <button id="cahBtn" type="button" class="btn-primary btn-block">Afficher le cahier de textes</button>
         <div id="cahFilter" class="chips cah-filter">
-          <button type="button" class="chip-btn sel" data-f="tous">Tout</button>
+          <button type="button" class="chip-btn sel" data-f="liste">Liste</button>
+          <button type="button" class="chip-btn" data-f="tous">Détail</button>
           <button type="button" class="chip-btn" data-f="aviser">À viser</button>
           <button type="button" class="chip-btn" data-f="vises">Visés</button>
           <button type="button" class="chip-btn" data-f="incomplets">Incomplets</button>
@@ -633,9 +634,19 @@
       </div>
 
       <div id="dirProfs" class="dir-pane hidden">
-      <div class="seg seg2" id="profSeg" role="tablist">
+      <div class="seg seg3" id="profSeg" role="tablist">
         <button type="button" class="seg-btn active" data-prs="liste">👩‍🏫 Professeurs</button>
+        <button type="button" class="seg-btn" data-prs="classes">🏫 Classes</button>
         <button type="button" class="seg-btn" data-prs="suivi">📊 Suivi (cahier, appels)</button>
+      </div>
+      <div id="profsClasses" class="hidden">
+        <div class="card">
+          <h3>🏫 Répartition des classes · توزيع الأقسام</h3>
+          <p class="muted small">Choisissez une classe, puis cochez ses professeurs : c'est enregistré tout de suite.
+            Les classes de l'emploi du temps sont ajoutées automatiquement (🕘).</p>
+          <div id="rpClasses" class="chips"></div>
+          <div id="rpOut"></div>
+        </div>
       </div>
       <div id="profsListe">
       <div id="adminCard" class="card">

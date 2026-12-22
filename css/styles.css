@@ -1038,3 +1038,27 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
   .msr-tab td.nt { width: 16%; text-align: center; font-weight: 700; }
   .msr-sig { display: flex; justify-content: space-between; margin-top: 14px; }
 }
+/* cahier de textes : liste simple en couleurs (censeur) */
+.cl-leg { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.cl-l { border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+.cl-list { display: flex; flex-direction: column; gap: 6px; }
+.cl-row { display: flex; justify-content: space-between; gap: 8px; align-items: center; border-radius: 12px; padding: 8px 10px; border-left: 6px solid; }
+.cl-m { display: flex; flex-direction: column; min-width: 0; }
+.cl-m span, .cl-m small { font-size: 12.5px; }
+.cl-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .85; }
+.cl-r { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.cl-st { font-weight: 700; font-size: 13px; text-align: right; }
+.cl-st small { display: block; font-weight: 500; font-size: 11px; }
+.cl-btns { display: flex; gap: 6px; }
+.cl-b { width: 40px; height: 36px; border-radius: 10px; border: 2px solid currentColor; background: #fff; font-size: 18px; font-weight: 800; cursor: pointer; }
+.cl-b.ok { color: #1e40af; } .cl-b.inc { color: #2563eb; }
+.cl-b.on { background: #1e40af; color: #fff; border-color: #fff; }
+.cl-row.rouge, .cl-l.rouge { background: #fee2e2; color: #991b1b; border-color: #dc2626; }
+.cl-row.jaune, .cl-l.jaune { background: #fef9c3; color: #854d0e; border-color: #eab308; }
+.cl-row.clair, .cl-l.clair { background: #dbeafe; color: #1e3a8a; border-color: #60a5fa; }
+.cl-row.fonce, .cl-l.fonce { background: #1e40af; color: #fff; border-color: #172554; }
+/* répartition des classes */
+.rp-list { display: flex; flex-direction: column; gap: 4px; }
+.rp-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid #e2e8f0; }
+.rp-item.on { background: #e0f2fe; border-color: #7dd3fc; font-weight: 600; }
+.rp-item input { width: 20px; height: 20px; }

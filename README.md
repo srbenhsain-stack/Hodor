@@ -478,3 +478,11 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Los datos de la cabecera (académie, direction, établissement) están en `config.js`.
 - Una **foto** no se puede leer de forma fiable: usar el PDF de Massar.
 - Prueba: `node tests/massar-feuille.test.js` (nombres y códigos inventados).
+
+## Cahier de textes en lista y reparto de clases (v1.36)
+
+- **Censeur → Cahier**: vista « Liste » (por defecto): una línea por sesión, en colores: 🟥 no visado · 🟨 no al día (sin rellenar) · 🔹 incompleto · 🟦 visado completo. Botones ✔ (visado completo) y ◐ (incompleto, el profesor recibe la observación). « Détail » muestra el contenido completo.
+- El **censeur** solo ve el horario en Importer; ya no ve Rapports (comportamiento de los alumnos), ni listas de alumnos, ausencias o notas.
+- **Director → Profs → 🏫 Classes**: elegir una clase y marcar sus profesores (se guarda al momento). Las clases del horario se añaden solas.
+- Añadir un alumno: Direction → **Inscriptions** → « Nouvelle inscription ».
+- Prueba: `node tests/cahier-liste.test.js`.

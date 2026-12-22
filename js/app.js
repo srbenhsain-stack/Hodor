@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.35.0';
+  var VERSION = '1.36.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1444,6 +1444,7 @@
   function showScreen(name) {
     if ((name === 'Appel' || name === 'Notes' || name === 'Jour') && isStaff()) name = 'Direction';
     if (name === 'Suivi' && state.profile && !canSuivi()) name = isStaff() ? 'Direction' : 'Jour';
+    if (name === 'Rapports' && state.profile && role() === 'censeur') name = 'Direction';
     ['Login', 'Code', 'Jour', 'Appel', 'Suivi', 'Rapports', 'Notes', 'Direction', 'Compte'].forEach(function (s) {
       $('screen' + s).classList.toggle('hidden', s !== name);
     });
@@ -2867,7 +2868,7 @@
     box.classList.remove('hidden');
   }
 
-  var cah = { res: null, filter: 'tous' };
+  var cah = { res: null, filter: 'liste' };
 
   function cahKey(c) { return c.date + '|' + c.seance + '|' + c.classe; }
 
@@ -2886,8 +2887,8 @@
     var entries = res.entries || [], missing = res.missing || [];
     var aviser = entries.filter(function (c) { return !c.vise; });
     var incompl = entries.filter(function (c) { return c.etat === 'Incomplet'; });
-    var nb = { tous: entries.length, aviser: aviser.length, vises: entries.length - aviser.length, incomplets: incompl.length, vides: missing.length };
-    var LBL = { tous: 'Tout', aviser: 'À viser', vises: 'Visés', incomplets: 'Incomplets', vides: 'Non remplis' };
+    var nb = { liste: entries.length + missing.length, tous: entries.length, aviser: aviser.length, vises: entries.length - aviser.length, incomplets: incompl.length, vides: missing.length };
+    var LBL = { liste: 'Liste', tous: 'Détail', aviser: 'À viser', vises: 'Visés', incomplets: 'Incomplets', vides: 'Non remplis' };
     Array.prototype.forEach.call($('cahFilter').children, function (b) {
       var f = b.getAttribute('data-f');
       b.classList.toggle('sel', f === cah.filter);
@@ -2910,7 +2911,9 @@
     }).sort(function (x, y) { return (x.etat === 'À jour') - (y.etat === 'À jour') || x.name.localeCompare(y.name); }) }) :
       '<p class="muted">Aucun appel sur cette période.</p>');
 
-    if (cah.filter === 'vides') {
+    if (cah.filter === 'liste') {
+      html = cahListe(entries, missing) + html;
+    } else if (cah.filter === 'vides') {
       html += '<h3>Séances sans cahier de textes</h3>' + (missing.length ? missing.map(function (c) {
         return '<div class="cah-card vide">' + grid(c) + '<div class="cah-st no">❌ Non rempli · <span dir="rtl">لم يُملأ</span></div></div>';
       }).join('') : '<p class="muted">Toutes les séances sont remplies. 👍</p>');
@@ -2940,6 +2943,44 @@
     }
     box.innerHTML = html;
     renderRcCard();
+  }
+
+  /**
+   * Vue simple : toutes les séances dans une seule liste, une ligne chacune, en couleur :
+   * jaune = pas à jour (non rempli), rouge = non visé, bleu foncé = visé complet, bleu clair = incomplet.
+   */
+  var CAH_ST = {
+    jaune: ['🟨', 'Pas à jour', 'غير محيَّن'], rouge: ['🟥', 'Non visé', 'غير مؤشَّر'],
+    clair: ['🔹', 'Incomplet', 'غير مكتمل'], fonce: ['🟦', 'Visé · complet', 'مؤشَّر ومكتمل']
+  };
+  function cahStatut(c) {
+    if (c.vide) return 'jaune';
+    if (c.etat === 'Incomplet') return 'clair';
+    if (!c.vise) return 'rouge';
+    return 'fonce';
+  }
+  function cahListe(entries, missing) {
+    var rows = entries.concat(missing.map(function (m) { return Object.assign({ vide: true }, m); }))
+      .sort(function (a, b) { return (b.date + b.seance).localeCompare(a.date + a.seance) || a.classe.localeCompare(b.classe); });
+    var count = { jaune: 0, rouge: 0, clair: 0, fonce: 0 };
+    rows.forEach(function (c) { count[cahStatut(c)]++; });
+    var leg = '<div class="cl-leg">' + ['rouge', 'jaune', 'clair', 'fonce'].map(function (k) {
+      return '<span class="cl-l ' + k + '">' + CAH_ST[k][1] + ' <b>' + count[k] + '</b></span>';
+    }).join('') + '</div>';
+    var aviser = entries.filter(function (c) { return !c.vise && c.etat !== 'Incomplet'; }).length;
+    return '<div class="list-head"><h3>Cahier de textes · دفتر النصوص</h3>' +
+      (aviser ? '<button type="button" class="btn-small" data-cah="allc">✔ Tout viser complet (' + aviser + ')</button>' : '') + '</div>' + leg +
+      (rows.length ? '<div class="cl-list">' + rows.map(function (c) {
+        var st = cahStatut(c), k = esc(cahKey(c)), j = (jourOf(c.date) || '').slice(0, 3);
+        return '<div class="cl-row ' + st + '"><div class="cl-m"><b>' + esc(c.prof || '—') + '</b><span>' + esc(c.matiere || '') + '</span>' +
+          '<small>' + esc(j) + (j ? '. ' : '') + fmtDate(c.date).slice(0, 5) + ' · ' + esc(c.seance.slice(0, 5)) + ' · <b>' + esc(c.classe) + '</b></small>' +
+          (c.vide ? '' : '<small class="cl-txt">' + esc(c.contenu) + '</small>') + '</div>' +
+          '<div class="cl-r"><span class="cl-st">' + CAH_ST[st][1] + '<small>' + CAH_ST[st][2] + '</small></span>' +
+          (c.vide ? '' : '<span class="cl-btns"><button type="button" class="cl-b ok' + (st === 'fonce' ? ' on' : '') + '" data-cah="vc" data-k="' + k + '" title="Visé complet">✔</button>' +
+            '<button type="button" class="cl-b inc' + (st === 'clair' ? ' on' : '') + '" data-cah="vi" data-k="' + k + '" title="Incomplet">◐</button></span>') +
+          '</div></div>';
+      }).join('') + '</div>' : '<p class="muted">Aucune séance sur cette période.</p>') +
+      '<p class="muted small">✔ = visé complet · ◐ = incomplet (le professeur est prévenu). « Détail » montre le contenu complet de chaque séance.</p>';
   }
 
   /* ---------- Rapport du censeur au directeur ---------- */
@@ -3254,10 +3295,20 @@
     var act = b.getAttribute('data-cah'), entries = cah.res.entries;
     var find = function (k) { return entries.filter(function (c) { return cahKey(c) === k; })[0]; };
     var items, body;
-    if (act === 'all') {
-      var todo = entries.filter(function (c) { return !c.vise; });
-      if (!confirm('Viser les ' + todo.length + ' séance(s) affichées ?')) return;
-      items = todo; body = { vise: true };
+    if (act === 'all' || act === 'allc') {
+      var todo = entries.filter(function (c) { return !c.vise && (act === 'all' || c.etat !== 'Incomplet'); });
+      if (!confirm('Viser ' + (act === 'allc' ? 'complet ' : '') + 'les ' + todo.length + ' séance(s) affichées ?')) return;
+      items = todo; body = act === 'allc' ? { vise: true, etat: 'Complet' } : { vise: true };
+    } else if (act === 'vc' || act === 'vi') {
+      var cc = find(b.getAttribute('data-k'));
+      if (!cc) return;
+      items = [cc];
+      if (act === 'vc') body = { vise: true, etat: 'Complet' };
+      else {
+        var add2 = prompt('Incomplet : que doit ajouter le professeur ? (facultatif)', cc.remarque || '');
+        if (add2 == null) return;
+        body = { vise: true, etat: 'Incomplet', remarque: add2.trim() };
+      }
     } else {
       var c = find(b.getAttribute('data-k'));
       if (!c) return;
@@ -3295,7 +3346,7 @@
         p.incomplets = mine.filter(function (c) { return c.etat === 'Incomplet'; }).length;
       });
       renderCahier();
-      toast(act === 'etat' ? (body.etat ? '✔ ' + body.etat : 'État retiré') : act === 'rem' ? 'Remarque enregistrée' : body.vise ? '✅ Visé' : 'Visa retiré');
+      toast(act === 'vc' || act === 'allc' ? '✅ Visé complet' : act === 'vi' ? '◐ Incomplet : le professeur est prévenu' : act === 'etat' ? (body.etat ? '✔ ' + body.etat : 'État retiré') : act === 'rem' ? 'Remarque enregistrée' : body.vise ? '✅ Visé' : 'Visa retiré');
     }).catch(function (err) { b.disabled = false; alert(err.message || err); });
   }
 
@@ -3855,12 +3906,59 @@
     }
   }
 
+  /** Répartition : une classe → ses professeurs (cases à cocher, enregistrement immédiat). */
+  function openRepartition() {
+    $('rpOut').innerHTML = '<p class="muted">Chargement…</p>';
+    api('profs').then(function (res) {
+      state.profsData = res;
+      var cls = res.classes || [];
+      if (!state.rpClasse || cls.indexOf(state.rpClasse) < 0) state.rpClasse = cls[0] || '';
+      renderRepartition();
+    }).catch(function (err) { dirError($('rpOut'), err); });
+  }
+
+  function renderRepartition() {
+    var res = state.profsData, c = state.rpClasse;
+    if (!res) return;
+    $('rpClasses').innerHTML = (res.classes || []).map(function (x) {
+      var n = res.profs.filter(function (p) { return p.role === 'prof' && (p.classes.indexOf(x) >= 0 || (p.edtClasses || []).indexOf(x) >= 0); }).length;
+      return '<button type="button" class="chip-btn' + (x === c ? ' sel' : '') + '" data-rpc="' + esc(x) + '">' + esc(x) + ' <small>' + n + '</small></button>';
+    }).join('') || '<p class="muted">Importez d\'abord les listes d\'élèves (tuile Importer).</p>';
+    if (!c) { $('rpOut').innerHTML = ''; return; }
+    var profs = res.profs.filter(function (p) { return p.role === 'prof'; })
+      .sort(function (a, b) { return (a.matiere || '').localeCompare(b.matiere || '') || a.name.localeCompare(b.name); });
+    var mat = '';
+    $('rpOut').innerHTML = '<p><b>' + esc(c) + '</b> · ' + profs.filter(function (p) { return p.classes.indexOf(c) >= 0 || (p.edtClasses || []).indexOf(c) >= 0; }).length +
+      ' professeur(s)</p><div class="rp-list">' + profs.map(function (p) {
+        var edt = (p.edtClasses || []).indexOf(c) >= 0, on = p.classes.indexOf(c) >= 0 || edt;
+        var h = (p.matiere || 'Sans matière') !== mat ? '<p class="niv-title">' + esc(mat = p.matiere || 'Sans matière') + '</p>' : '';
+        return h + '<label class="rp-item' + (on ? ' on' : '') + '"><input type="checkbox" data-rpr="' + p.row + '"' + (on ? ' checked' : '') + (edt ? ' disabled' : '') + '> ' +
+          esc(p.name) + (edt ? ' <small>🕘 emploi du temps</small>' : '') + '</label>';
+      }).join('') + '</div>';
+  }
+
+  function onRepartition(ev) {
+    var i = ev.target;
+    if (!i.hasAttribute || !i.hasAttribute('data-rpr')) return;
+    var p = state.profsData.profs.filter(function (x) { return String(x.row) === i.getAttribute('data-rpr'); })[0], c = state.rpClasse;
+    if (!p) return;
+    var classes = p.classes.filter(function (x) { return x !== '*' && x !== c; });
+    if (i.checked) classes.push(c);
+    i.disabled = true;
+    api('saveProf', { row: p.row, origName: p.name, name: p.name, matiere: p.matiere || '', role: p.role, classes: classes }).then(function () {
+      p.classes = classes;
+      toast((i.checked ? '✓ ' + c + ' donnée à ' : c + ' retirée à ') + p.name, 'ok');
+      renderRepartition();
+    }).catch(function (err) { i.checked = !i.checked; i.disabled = false; toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 4000); });
+  }
+
   function setProfSeg(p) {
     state.profSeg = p;
     document.querySelectorAll('#profSeg [data-prs]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-prs') === p); });
     $('profsListe').classList.toggle('hidden', p !== 'liste');
+    $('profsClasses').classList.toggle('hidden', p !== 'classes');
     $('dirEquipe').classList.toggle('hidden', p !== 'suivi');
-    if (p === 'suivi') openEquipe(); else loadProfs();
+    if (p === 'suivi') openEquipe(); else if (p === 'classes') openRepartition(); else loadProfs();
   }
 
   function setParPane(p) {
@@ -4198,6 +4296,10 @@
     $('elSearchBox').classList.toggle('hidden', !canSuivi());
     $('feuilleBox').classList.toggle('hidden', !canSuivi());
     $('impPrCard').classList.toggle('hidden', role() !== 'directeur');
+    // censeur : emploi du temps seulement (les élèves, leurs absences et leurs notes ne le concernent pas)
+    $('impElCard').classList.toggle('hidden', role() === 'censeur');
+    $('expElBtn').classList.toggle('hidden', role() === 'censeur');
+    document.querySelector('.tab[data-tab="Rapports"]').classList.toggle('hidden', role() === 'censeur');
     $('dashAbsBox').classList.toggle('hidden', !canSuivi());
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
     $('dirTitle').textContent = ROLE_TAB[role()] === 'Censeur' ? 'Censeur · الناظر' :
@@ -5742,6 +5844,11 @@
       state.dashAll = b.getAttribute('data-sect') === 'all';
       renderDashboard(state.dashRes);
     });
+    $('profsClasses').addEventListener('click', function (ev) {
+      var chip = ev.target.closest && ev.target.closest('[data-rpc]');
+      if (chip) { state.rpClasse = chip.getAttribute('data-rpc'); renderRepartition(); }
+    });
+    $('profsClasses').addEventListener('change', onRepartition);
     $('profSeg').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-prs]');
       if (b) setProfSeg(b.getAttribute('data-prs'));
