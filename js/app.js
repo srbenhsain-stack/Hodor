@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.44.0';
+  var VERSION = '1.44.1';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -4491,7 +4491,15 @@
   /** Volet Professeurs : liste (comptes, mutations) ou suivi (cahier de textes, appels). */
   /** Classes : pour un professeur (ses classes) ou un surveillant général (son secteur). */
   function pmRoleSync() {
-    var r = $('pmRole').value;
+    var r = $('pmRole').value, p = state.editProf;
+    // la matière ne concerne que les professeurs
+    $('pmMatiereWrap').classList.toggle('hidden', r !== 'prof');
+    $('pmNewWrap').classList.toggle('hidden', !!p || r !== 'prof');   // arrivée / poste repris : professeurs seulement
+    $('pmTitle').textContent = p ? 'Modifier : ' + p.name : r === 'prof' ? 'Nouveau professeur' : 'Nouveau compte : ' + $('pmRole').selectedOptions[0].textContent.replace(/ \(.*\)/, '');
+    $('pmName').placeholder = r === 'surveillant' ? 'Ex. : Surveillant général 2 (ou son nom)' : r === 'prof' ? 'Ex. : Mohamed Benali' : 'Nom et prénom';
+    $('pmRoleHelp').classList.toggle('hidden', r !== 'surveillant');
+    $('pmRoleHelp').innerHTML = '👮 Il peut y avoir plusieurs surveillants généraux : créez un compte pour chacun (ex. « Surveillant général 2 ») ' +
+      'et cochez ci-dessous <b>son secteur</b>. Chacun voit d\'abord ses classes ; sans case cochée, il suit tout le lycée.';
     $('pmClassesWrap').classList.toggle('hidden', r !== 'prof' && r !== 'surveillant');
     $('pmClassesWrap').querySelector('span').textContent = r === 'surveillant' ? 'Secteur (classes suivies)' : 'Classes';
     if ((state.profsData && state.profsData.classes || []).length) {
@@ -5425,10 +5433,10 @@
       '🔒 Le directeur donnera son code provisoire à ce professeur.';
     $('pmCodeLabel').textContent = p ? 'Nouveau code provisoire (si oubli)' : 'Code provisoire';
     $('pmCodeHelp').textContent = p ? 'Laissez vide pour ne pas changer son code.' :
-      'À communiquer au professeur. Il devra le changer à sa première connexion.';
+      'À donner en main propre à la personne. Elle devra le changer à sa première connexion.';
     $('pmDelete').classList.toggle('hidden', !p || p.self);
     $('pmDepart').classList.toggle('hidden', !p || p.self || p.role !== 'prof');
-    $('pmNewWrap').classList.toggle('hidden', !!p);
+    $('pmNewWrap').classList.toggle('hidden', !!p || $('pmRole').value !== 'prof');
     $('pmEtab').value = ''; $('pmDate').value = today();
     var vac = (state.profsData && state.profsData.vacants) || [];
     $('pmReprend').innerHTML = '<option value="">— Aucun (nouveau poste) —</option>' + vac.map(function (v) {
@@ -5458,7 +5466,7 @@
     if (!estDir) code = '';
     if (!p && !code && estDir) { $('pmError').textContent = 'Indiquez un code provisoire (bouton « Proposer »).'; return; }
     var body = {
-      name: $('pmName').value.trim(), matiere: $('pmMatiere').value.trim(), role: role, classes: classes
+      name: $('pmName').value.trim(), matiere: role === 'prof' ? $('pmMatiere').value.trim() : '', role: role, classes: classes
     };
     if (code) body.profCode = code;
     if (p) { body.row = p.row; body.origName = p.name; }

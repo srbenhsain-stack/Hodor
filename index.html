@@ -870,7 +870,7 @@
       <h3 id="pmTitle">Professeur</h3>
       <label class="field"><span>Nom et prénom</span>
         <input id="pmName" type="text" required placeholder="Ex. : Mohamed Benali"></label>
-      <label class="field"><span>Matière</span>
+      <label class="field" id="pmMatiereWrap"><span>Matière</span>
         <select id="pmMatiere">
           <option value="">— Choisir —</option>
           <option value="Langue Arabe">Langue Arabe</option>
@@ -887,7 +887,8 @@
           <option value="Sport et EPS">Sport et EPS</option>
         </select></label>
       <label class="field"><span>Rôle</span>
-        <select id="pmRole"><option value="prof">Professeur</option><option value="directeur">Directeur</option><option value="censeur">Censeur</option><option value="surveillant">Surveillant général</option></select></label>
+        <select id="pmRole"><option value="prof">Professeur</option><option value="directeur">Directeur</option><option value="censeur">Censeur</option><option value="surveillant">Surveillant général (1, 2…)</option></select></label>
+      <p id="pmRoleHelp" class="muted small hidden"></p>
       <div class="field" id="pmClassesWrap"><span>Classes</span><small id="pmClassesHelp" class="muted"></small><div id="pmClasses" class="checks"></div></div>
       <p id="pmCodeNote" class="muted hidden"></p>
       <label class="field" id="pmCodeWrap"><span id="pmCodeLabel">Code provisoire</span>
