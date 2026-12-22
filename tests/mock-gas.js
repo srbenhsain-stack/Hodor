@@ -124,7 +124,7 @@ function createGas(opts) {
           createFile(blob) {
             const fid = 'file-' + Object.keys(files).length;
             const file = { id: fid, blob, name: blob.name, getId: () => fid, getUrl: () => 'https://drive.google.com/file/d/' + fid + '/view',
-              setName(n) { file.name = n; return file; }, getBlob: () => blob, getMimeType: () => blob.type, getName: () => file.name };
+              setName(n) { file.name = n; return file; }, setTrashed(t) { file.trashed = !!t; return file; }, getBlob: () => blob, getMimeType: () => blob.type, getName: () => file.name };
             files[fid] = file;
             return file;
           } };

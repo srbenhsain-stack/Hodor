@@ -688,6 +688,32 @@ test('avis : types, message personnel, accusés de lecture ; suivi de l\'équipe
   assert.match(call(g, { action: 'equipe', code: 'prof5678', from: '2026-09-01', to: today }).error, /direction/);
 });
 
+test('avis : note ministérielle jointe (PDF ou photo), ouverte par les destinataires seulement', () => {
+  const g = createGas();
+  seed(g);
+  const today = call(g, { action: 'login', code: 'admin999' }).today;
+  const pdf = Buffer.from('%PDF-1.4 note').toString('base64');
+  assert.match(call(g, { action: 'saveAvis', code: 'admin999', message: 'x', pour: 'Professeurs', fichier: { type: 'text/html', name: 'a.html', data: pdf } }).error, /PDF ou photo/);
+  assert.ok(call(g, { action: 'saveAvis', code: 'admin999', message: 'Note 45/26 : examens normalisés', pour: 'Professeurs',
+    type: 'Note ministérielle', date: today, fichier: { type: 'application/pdf', name: 'Note 45-26.pdf', data: pdf } }).ok);
+  assert.ok(call(g, { action: 'saveAvis', code: 'admin999', message: 'Réunion', pour: 'Prof:M. Test', date: today,
+    fichier: { type: 'image/jpeg', name: 'photo.jpg', data: pdf } }).ok);
+  const av = call(g, { action: 'login', code: 'prof5678' }).avis;
+  const note = av.filter(a => a.type === 'Note ministérielle')[0];
+  assert.strictEqual(note.fichier, 'Note 45-26.pdf');
+  assert.strictEqual(note.fid, undefined);
+  const f = call(g, { action: 'avisFichier', code: 'prof5678', id: note.id });
+  assert.strictEqual(f.type, 'application/pdf');
+  assert.strictEqual(Buffer.from(f.data, 'base64').toString(), '%PDF-1.4 note');
+  const perso = call(g, { action: 'avis', code: 'admin999' }).avis.filter(a => a.pour === 'Prof:M. Test')[0];
+  assert.strictEqual(perso.fichier, 'photo.jpg');
+  assert.match(call(g, { action: 'avisFichier', code: 'prof5678', id: perso.id }).error, /destinée/);
+  assert.ok(call(g, { action: 'avisFichier', code: 'prof1234', id: perso.id }).ok);
+  const fid = g.ss.getSheetByName('Avis').data.filter(r => r[0] === note.id)[0][8];
+  assert.ok(call(g, { action: 'deleteAvis', code: 'admin999', id: note.id }).ok);
+  assert.strictEqual(g.ctx.DriveApp.__files[fid].trashed, true);
+});
+
 test('contrôle du jour : tâches des professeurs, de la surveillance, du censeur et de la direction', () => {
   const g = createGas();
   seed(g);

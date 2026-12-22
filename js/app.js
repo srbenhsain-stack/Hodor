@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.32.0';
+  var VERSION = '1.33.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -2165,7 +2165,8 @@
       var t = a.type || 'Avis', perso = String(a.pour || '').indexOf('Prof:') === 0;
       return '<div class="notice avis' + avisClass(t) + '"><div><span class="av-kind">' + (AVIS_ICON[t] || '📣') + ' ' +
         esc(perso ? (t === 'Avis' ? 'Message personnel' : t + ' · message personnel') : t) + '</span>' + esc(a.message) +
-        '<small>' + esc(a.par) + ' · ' + fmtDate(a.date) + '</small></div>' +
+        '<small>' + esc(a.par) + ' · ' + fmtDate(a.date) + '</small>' +
+        (a.fichier ? '<button type="button" class="btn-outline av-doc" data-avfile="' + esc(a.id) + '">📄 Ouvrir la note jointe</button>' : '') + '</div>' +
         '<button type="button" class="btn-link av-ok" data-avis="' + esc(a.id) + '">Lu ✓</button></div>';
     }).join('');
     box.classList.toggle('hidden', !list.length || !state.profile);
@@ -2184,10 +2185,12 @@
     }
     api('avis').then(function (res) {
       var t = today();
+      state.avisDir = res.avis;
       box.innerHTML = res.avis.length ? res.avis.map(function (a) {
         var fini = a.jusqua && a.jusqua < t, lus = a.lus || [];
         return '<div class="card avis-item' + avisClass(a.type) + (fini ? ' past' : '') + '">' +
           '<span class="av-kind">' + (AVIS_ICON[a.type] || '📣') + ' ' + esc(a.type || 'Avis') + '</span><p>' + esc(a.message) + '</p>' +
+          (a.fichier ? '<button type="button" class="btn-outline av-doc" data-avfile="' + esc(a.id) + '">📄 ' + esc(a.fichier) + '</button>' : '') +
           '<div class="row"><span class="muted small">' + esc(avisPourLabel(a.pour)) + ' · ' + fmtDate(a.date) +
           (a.jusqua ? ' → ' + fmtDate(a.jusqua) : '') + ' · ' + esc(a.par) + (fini ? ' · terminé' : '') + '</span>' +
           '<button type="button" class="btn-link" data-delavis="' + esc(a.id) + '">Supprimer</button></div>' +
@@ -2215,12 +2218,37 @@
       if (!$('avProf').value) { toast('Choisissez le professeur.', 'warn'); return; }
       pour = 'Prof:' + $('avProf').value;
     }
-    sendAvis({ message: msg, pour: pour, type: avisType(), date: $('avDu').value || today(), jusqua: $('avAu').value })
+    var o = { message: msg, pour: pour, type: avisType(), date: $('avDu').value || today(), jusqua: $('avAu').value };
+    if (state.avFile) o.fichier = { type: state.avFile.type, name: state.avFile.name, data: state.avFile.data };
+    $('avBtn').disabled = true;
+    sendAvis(o)
       .then(function () {
         $('avMsg').value = '';
+        clearAvFile();
         toast('Publié ✓', 'ok');
         loadAvis();
-      }).catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+      }).catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); })
+      .finally(function () { $('avBtn').disabled = false; });
+  }
+
+  function clearAvFile() {
+    state.avFile = null;
+    $('avFile').value = '';
+    $('avFileLbl').textContent = '📎 Joindre la note (PDF ou photo) · إرفاق المذكرة';
+    $('avPreview').innerHTML = '';
+  }
+
+  function onAvFile() {
+    var f = $('avFile').files[0];
+    state.avFile = null;
+    if (!f) { clearAvFile(); return; }
+    $('avFileLbl').textContent = 'Préparation…';
+    readCertFile(f).then(function (r) {
+      state.avFile = r;
+      $('avFileLbl').textContent = '✓ ' + (r.type === 'application/pdf' ? 'PDF joint' : 'Photo jointe') + ' · changer';
+      $('avPreview').innerHTML = (r.preview ? '<img class="ce-prev" alt="Aperçu" src="' + r.preview + '">' : '<p class="small">📄 ' + esc(r.name) + '</p>') +
+        '<button type="button" class="btn-link" id="avFileDel">Retirer la pièce jointe</button>';
+    }).catch(function (err) { clearAvFile(); toast(err.message, 'err', 4000); });
   }
 
   /* ---------- Équipe : suivi des professeurs (censeur, directeur) ---------- */
@@ -2787,6 +2815,29 @@
       box.innerHTML = /Action inconnue|pas à jour/.test(err.message || '') ?
         '<p class="warn-text small">🩺 Les certificats ne peuvent pas s\'afficher : Apps Script n\'est pas à jour.</p>' : '';
     });
+  }
+
+  /** Affiche dans l'application un fichier gardé dans Drive (photo ou PDF). */
+  function showDoc(title, action, id, note) {
+    $('cmTitle').textContent = title;
+    $('cmBody').innerHTML = '<p class="muted">Chargement…</p>';
+    $('certModal').classList.remove('hidden');
+    api(action, { id: id }).then(function (f) {
+      var bin = atob(f.data), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      if (state.certUrl) URL.revokeObjectURL(state.certUrl);
+      state.certUrl = URL.createObjectURL(new Blob([arr], { type: f.type }));
+      $('cmBody').innerHTML = (/^image\//.test(f.type) ? '<img class="cm-img" alt="' + esc(title) + '" src="' + state.certUrl + '">' :
+        '<p>📄 ' + esc(f.name) + '</p>') +
+        '<p><a class="btn-outline btn-block cm-open" href="' + state.certUrl + '" target="_blank" download="' + esc(f.name) + '">' +
+        (/pdf/.test(f.type) ? 'Ouvrir le PDF' : 'Télécharger') + '</a></p>' + (note ? '<p class="small muted">' + esc(note) + '</p>' : '');
+    }).catch(function (err) { $('cmBody').innerHTML = '<p class="error">' + esc(err.network ? 'Connexion nécessaire pour ouvrir la pièce jointe.' : err.message) + '</p>'; });
+  }
+
+  function showAvisFichier(id) {
+    var a = ((state.profile && state.profile.avis) || []).concat(state.avisDir || []).filter(function (x) { return x.id === id; })[0];
+    showDoc(a ? (a.type || 'Avis') + ' · ' + fmtDate(a.date) : 'Pièce jointe', 'avisFichier', id,
+      isStaff() ? 'Aussi dans votre Google Drive : dossier « Hodor · Notes ministérielles et avis ».' : '');
   }
 
   function showCertif(id) {
@@ -3625,6 +3676,8 @@
 
   function bindRoles() {
     $('avisBox').addEventListener('click', function (ev) {
+      var fb = ev.target.closest && ev.target.closest('[data-avfile]');
+      if (fb) { showAvisFichier(fb.getAttribute('data-avfile')); return; }
       var id = ev.target.getAttribute('data-avis');
       if (!id) return;
       var seen = readJSON(LS.avisVus, []);
@@ -3634,6 +3687,8 @@
       api('avisLu', { id: id }).catch(function () {});
     });
     $('avBtn').addEventListener('click', onAvisPublish);
+    $('avFile').addEventListener('change', onAvFile);
+    $('avPreview').addEventListener('click', function (ev) { if (ev.target.id === 'avFileDel') clearAvFile(); });
     $('avTypes').addEventListener('click', function (ev) {
       var b = ev.target.closest('.av-type');
       if (!b) return;
@@ -3644,6 +3699,8 @@
     $('eqAllBtn').addEventListener('click', onEquipeAll);
     $('eqOut').addEventListener('click', onEquipeClick);
     $('avList').addEventListener('click', function (ev) {
+      var fb = ev.target.closest && ev.target.closest('[data-avfile]');
+      if (fb) { showAvisFichier(fb.getAttribute('data-avfile')); return; }
       var id = ev.target.getAttribute('data-delavis');
       if (id && confirm('Supprimer cet avis ?')) {
         api('deleteAvis', { id: id }).then(function () { loadAvis(); refreshProfile(false); })

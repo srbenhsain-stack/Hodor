@@ -1003,3 +1003,7 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .msg-item.amber { border-left-color: #d97706; }
 /* v1.31 — nom en arabe dans la recherche d'élève */
 .el-ar { display: block; font-weight: 600; text-align: right; }
+/* pièce jointe des avis (notes ministérielles) */
+.av-file-in { margin: 0 0 8px; }
+.av-doc { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 12px; min-height: 0; font-size: 14px; font-weight: 700; }
+#avPreview img { max-width: 160px; max-height: 200px; border: 1px solid var(--border); border-radius: 8px; display: block; margin: 6px 0; }

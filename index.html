@@ -478,6 +478,9 @@
             <button type="button" class="av-type red" data-avt="Urgent">⚠ Urgent</button>
             <button type="button" class="av-type amber" data-avt="Rappel cahier">📘 Rappel cahier</button>
           </div>
+          <label class="cert-file av-file-in"><input id="avFile" type="file" accept="image/*,application/pdf">
+            <span id="avFileLbl">📎 Joindre la note (PDF ou photo) · إرفاق المذكرة</span></label>
+          <div id="avPreview"></div>
           <div class="selectors">
             <label class="field"><span>Pour</span><select id="avPour"><option value="Tous">Tout le monde</option><option value="Professeurs">Tous les professeurs</option><option value="Administration">Administration</option><option value="__prof">Un professeur…</option></select></label>
             <label class="field hidden" id="avProfWrap"><span>Professeur</span><select id="avProf"></select></label>

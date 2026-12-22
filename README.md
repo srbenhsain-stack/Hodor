@@ -445,3 +445,11 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - **Équipe** ya no es una casilla aparte: está dentro de **Profs**, en la pestaña « 📊 Suivi (cahier, appels) ». La pestaña « 👩‍🏫 Professeurs » es la lista de siempre (altas, mutaciones, contraseñas).
 - **Importer** (listas Massar, horario y archivo del año) sigue siendo una casilla de Direction.
 - **Contacts des parents** se mantiene (casilla Parents).
+
+## Notes ministérielles jointes (v1.33)
+
+- En **Direction → Avis**, la direction o el censeur pueden adjuntar la nota (PDF o foto) con « 📎 Joindre la note ».
+- El profesor ve el aviso en Accueil con el botón « 📄 Ouvrir la note jointe » y la abre dentro de la app.
+- Solo la abren los destinatarios del aviso. Los archivos se guardan en la carpeta privada de Drive « Hodor · Notes ministérielles et avis » (no compartirla). Al borrar el aviso, el archivo va a la papelera.
+- Hay que actualizar Apps Script (nueva versión) y aceptar de nuevo el permiso de Drive si Google lo pide.
+- Prueba: `node tests/avis-piece-jointe.test.js`.

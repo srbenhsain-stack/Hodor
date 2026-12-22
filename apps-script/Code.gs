@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.32.0';
+var API_VERSION = '1.33.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -62,7 +62,7 @@ function isVise_(v) { return String(v).indexOf('Visé') === 0; }
 var HEAD_CONVOC = ['ID', 'Créée le', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Détail',
                    'Date RDV', 'Heure RDV', 'Statut', 'Note', 'Par'];
 var HEAD_ENTREE = ['ID', 'Date', 'Heure', 'Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Motif', 'Par', 'Enregistré le', 'Matière'];
-var HEAD_AVIS = ['ID', 'Date', 'Pour', 'Message', 'Par', 'Jusqu\'au', 'Type'];
+var HEAD_AVIS = ['ID', 'Date', 'Pour', 'Message', 'Par', 'Jusqu\'au', 'Type', 'Pièce jointe', 'ID fichier'];
 var SHEET_AVIS_LUS = 'Avis lus';
 var HEAD_AVIS_LUS = ['ID avis', 'Professeur', 'Lu le'];
 var TYPES_AVIS = ['Avis', 'Note ministérielle', 'Note interne', 'Urgent', 'Rappel cahier'];
@@ -177,6 +177,7 @@ function doPost(e) {
       case 'saveAvis':     return json_(saveAvis_(prof, req));
       case 'deleteAvis':   return json_(deleteAvis_(prof, req));
       case 'avisLu':       return json_(avisLu_(prof, req));
+      case 'avisFichier':  return json_(avisFichier_(prof, req));
       case 'equipe':       return json_(equipe_(prof, req));
       case 'fiche':        return json_(fiche_(prof, req));
       case 'controle':     return json_(controle_(prof, req));
@@ -2501,7 +2502,8 @@ function readAvis_() {
   if (!sh) return [];
   return dataRows_(sh, HEAD_AVIS.length).map(function (r) {
     return { id: String(r[0]), date: cellDate_(r[1]), pour: String(r[2]) || 'Tous', message: String(r[3]),
-             par: String(r[4]), jusqua: cellDate_(r[5]), type: TYPES_AVIS.indexOf(String(r[6])) >= 0 ? String(r[6]) : 'Avis' };
+             par: String(r[4]), jusqua: cellDate_(r[5]), type: TYPES_AVIS.indexOf(String(r[6])) >= 0 ? String(r[6]) : 'Avis',
+             fichier: String(r[7] == null ? '' : r[7]), fid: String(r[8] == null ? '' : r[8]) };
   }).filter(function (a) { return a.id && a.message; });
 }
 
@@ -2512,7 +2514,39 @@ function avisPour_(prof) {
     if (a.date > today || (a.jusqua && a.jusqua < today)) return false;
     if (a.pour.indexOf('Prof:') === 0) return normName_(a.pour.slice(5)) === normName_(prof.name);
     return a.pour === 'Tous' || (a.pour === 'Professeurs' ? prof.role === 'prof' : isStaff_(prof));
-  }).sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 15);
+  }).sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 15).map(avisPublic_);
+}
+
+/** Avis renvoyé à l'application : sans l'identifiant Drive de la pièce jointe. */
+function avisPublic_(a) {
+  var o = {};
+  Object.keys(a).forEach(function (k) { if (k !== 'fid') o[k] = a[k]; });
+  return o;
+}
+
+/** Dossier Drive privé des pièces jointes des avis (notes ministérielles, notes internes…). */
+function avisFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('AVIS_FOLDER_ID');
+  if (id) {
+    try { return DriveApp.getFolderById(id); } catch (e) { /* dossier supprimé : on le recrée */ }
+  }
+  var f = DriveApp.createFolder('Hodor · Notes ministérielles et avis');
+  f.setDescription('Pièces jointes des avis publiés depuis l\'application Hodor. Dossier privé : ne pas partager.');
+  props.setProperty('AVIS_FOLDER_ID', f.getId());
+  return f;
+}
+
+/** Contenu de la pièce jointe d'un avis : pour la direction et pour les destinataires de l'avis. */
+function avisFichier_(prof, req) {
+  var id = String(req.id || '');
+  var a = readAvis_().filter(function (x) { return x.id === id; })[0];
+  if (!a || !a.fid) throw new Error('Pièce jointe introuvable.');
+  var dest = a.pour === 'Tous' || (a.pour === 'Professeurs' ? prof.role === 'prof' : a.pour.indexOf('Prof:') === 0 ?
+    normName_(a.pour.slice(5)) === normName_(prof.name) : isStaff_(prof));
+  if (!dest && GESTION_PROFS.indexOf(prof.role) < 0) throw new Error('Cette pièce jointe ne vous est pas destinée.');
+  var blob = DriveApp.getFileById(a.fid).getBlob();
+  return { ok: true, type: blob.getContentType(), name: blob.getName(), data: Utilities.base64Encode(blob.getBytes()) };
 }
 
 function readAvisLus_() {
@@ -2527,7 +2561,7 @@ function listAvis_(prof) {
   requireRole_(prof, GESTION_PROFS);
   var lus = {};
   readAvisLus_().forEach(function (x) { (lus[x.id] = lus[x.id] || []).push({ prof: x.prof, le: x.le }); });
-  return { ok: true, avis: readAvis_().map(function (a) { a.lus = lus[a.id] || []; return a; })
+  return { ok: true, avis: readAvis_().map(function (a) { a = avisPublic_(a); a.lus = lus[a.id] || []; return a; })
     .sort(function (a, b) { return b.date.localeCompare(a.date); }) };
 }
 
@@ -2568,8 +2602,19 @@ function saveAvis_(prof, req) {
   lock.waitLock(30000);
   try {
     var sh = sheetT_(SHEET_AVIS, HEAD_AVIS);
+    ensureHeaders_(sh, HEAD_AVIS);
     var id = Utilities.getUuid();
-    appendT_(sh, [id, date, pour, message, prof.name, jusqua, type]);
+    var fname = '', fid = '';
+    if (req.fichier) {
+      var f = req.fichier, ftype = String(f.type || ''), data = String(f.data || '');
+      if (TYPES_CERTIF.indexOf(ftype) < 0) throw new Error('Pièce jointe : PDF ou photo (JPG, PNG) seulement.');
+      if (!data || data.length > 8 * 1024 * 1024) throw new Error('Pièce jointe vide ou trop lourde (maximum 6 Mo).');
+      var ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf' }[ftype];
+      fname = (txt_(f.name, 80).replace(/\.[a-z0-9]{2,4}$/i, '') || (type + ' ' + date)) + ext;
+      var file = avisFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(data), ftype, fname));
+      fid = file.getId();
+    }
+    appendT_(sh, [id, date, pour, message, prof.name, jusqua, type, fname, fid]);
     return { ok: true, id: id };
   } finally {
     lock.releaseLock();
@@ -2584,6 +2629,8 @@ function deleteAvis_(prof, req) {
     var sh = ss_().getSheetByName(SHEET_AVIS);
     var row = sh ? rowById_(sh, 1, req.id) : 0;
     if (!row) throw new Error('Avis introuvable.');
+    var fid = String(sh.getRange(row, 9).getValues()[0][0] || '');
+    if (fid) { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) { /* déjà supprimé */ } }
     sh.deleteRows(row, 1);
     return { ok: true };
   } finally {
