@@ -326,6 +326,9 @@ const APPELS = [
   const segsN = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
   if (segsN.join() !== 'Jour,Profs,Edt,Cal,Cahier,Avis,Import') throw new Error('volets censeur : ' + segsN);
   await page.click('.seg-btn[data-dir="Cahier"]');
+  await page.waitForSelector('#cahOut .cl-row');
+  await shot('19-censeur-cahier-liste', true);
+  await page.click('#cahFilter [data-f="tous"]');
   await page.waitForSelector('#cahOut .cah-card');
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.click('.cah-box.visa');
