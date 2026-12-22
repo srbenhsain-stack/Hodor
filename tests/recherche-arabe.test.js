@@ -38,7 +38,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
       return { classe: b.classe, st: self.Hodor.elStudents(b) };
     });
     assert.strictEqual(st.classe, 'TCS-7');
-    assert.deepStrictEqual(st.st[0], { n: 1, name: 'Alaoui Karim', massar: 'R100000001', ar: 'العلوي كريم' });
+    assert.deepStrictEqual(st.st[0], { n: 1, name: 'Alaoui Karim', massar: 'R100000001', ar: 'العلوي كريم', prenomAr: 'كريم' });
     assert.strictEqual(st.st[2].name, 'El Idrissi Youssef');
     // liste uniquement en arabe : le nom arabe devient le nom principal
     const onlyAr = await page.evaluate(() => {

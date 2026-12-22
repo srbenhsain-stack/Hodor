@@ -12,5 +12,6 @@ self.HODOR_CONFIG = {
   // En-tête des feuilles de notes au modèle Massar (مطبوع نقط المراقبة المستمرة)
   ACADEMIE_AR: 'الدار البيضاء - سطات',
   DIRECTION_AR: 'عمالة مقاطعات عين السبع الحي المحمدي',
-  ETAB_AR: 'البارودي'
+  ETAB_AR: 'البارودي',
+  COMMUNE_AR: 'عين السبع (المقاطعة)'
 };

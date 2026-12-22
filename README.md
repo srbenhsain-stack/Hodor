@@ -500,3 +500,11 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Formatos: **Excel (.xlsx), CSV, PDF** en cuadrícula (días × horas; la asignatura escrita en la casilla se ignora). En cuadrícula, el nombre del profesor se elige en una lista y se reconoce aunque esté escrito distinto (« Test » → « M. Test »).
 - **Foto o papel**: « ✏️ Saisir à la main »: eliges el profesor, ves la foto o el PDF arriba y, día por día, eliges la **clase** en una lista y escribes la **sala** en su propia casilla (v1.38.1). En Excel: « 2BL-1 / 12 » (la barra separa clase y sala). Las casillas con error salen en rojo con el motivo.
 - `.xls` antiguo: guardarlo como .xlsx.
+
+## Listas « لائحة التلاميذ » como Massar (v1.39)
+
+- Import: la lista de alumnos de Massar (ر.ت · الرمز · النسب · الإسم · النوع · تاريخ الإزدياد · مكان الازدياد), con la clase leída en « القسم ». Se guardan también el sexo, la fecha y el lugar de nacimiento (columnas nuevas de la hoja Élèves, solo en la Google Sheet).
+- Export (Importer → Exporter): « Listes d'élèves (Excel) » sale con el mismo modelo, una hoja por clase, de derecha a izquierda. « 🖨 لائحة التلاميذ (Massar) » imprime una página por clase (o todas).
+- Estos datos (nacimiento, lugar) solo los ven la dirección y los surveillants; nunca llegan al móvil de los profesores.
+- `config.js`: `COMMUNE_AR` para la línea « الجماعة ».
+- Prueba: `node tests/listes-massar.test.js` (alumnos ficticios).

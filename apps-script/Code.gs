@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.38.1';
+var API_VERSION = '1.39.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -48,7 +48,7 @@ var TYPES_DEPART_PROF = ['Mutation', 'Retraite', 'Démission', 'Autre'];
 var VACANT = 'Poste vacant · ';
 function isVacant_(name) { return String(name || '').indexOf(VACANT) === 0; }
 
-var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Nom (arabe)'];
+var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Nom (arabe)', 'Sexe', 'Date de naissance', 'Lieu de naissance', 'Prénom (arabe)'];
 var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
 var HEAD_VAC = ['Du', 'Au', 'Libellé'];
 var HEAD_MOTIFS = ['Motif'];
@@ -149,6 +149,7 @@ function doPost(e) {
       case 'bilan':        return json_(bilan_(prof, req));
       case 'bilanSheet':   return json_(bilanSheet_(prof, req));
       case 'importEleves': return json_(importEleves_(prof, req));
+      case 'listesEleves': return json_(listesEleves_(prof));
       case 'importEdt':    return json_(importEdt_(prof, req));
       case 'archiver':     return json_(archiver_(prof, req));
       case 'notesClasse':  return json_(notesClasse_(prof, req));
@@ -677,7 +678,7 @@ function checkTarget_(t, row, origName) {
   if (p.rawName !== String(origName || '').trim()) throw new Error('La liste a changé. Actualisez-la puis recommencez.');
 }
 
-function readStudents_(withGone) {
+function readStudents_(withGone, details) {
   var ss = ss_();
   var sh = ss && ss.getSheetByName(SHEET_ELEVES);
   var out = { order: [], byClass: {} };
@@ -692,6 +693,7 @@ function readStudents_(withGone) {
     var st = { n: n, name: String(r[2]).trim(), massar: String(r[3]).trim() };
     var ar = String(r[4] == null ? '' : r[4]).trim();
     if (ar) st.ar = ar; // nom en arabe (facultatif) : recherche en arabe ou en français
+    if (details) { st.sexe = String(r[5] == null ? '' : r[5]).trim(); st.naissance = cellDate_(r[6]) || String(r[6] == null ? '' : r[6]).trim(); st.lieu = String(r[7] == null ? '' : r[7]).trim(); st.prenomAr = String(r[8] == null ? '' : r[8]).trim(); }
     out.byClass[c].push(st);
   });
   out.order.forEach(function (c) {
@@ -1298,7 +1300,7 @@ function importEleves_(prof, req) {
       if (seen[n]) throw new Error(classe + ' : le N° ' + n + ' apparaît deux fois.');
       if (!name) throw new Error(classe + ' : nom manquant pour le N° ' + n + '.');
       seen[n] = true;
-      add.push([classe, n, name, massar, ar]);
+      add.push([classe, n, name, massar, ar, txt_(st.sexe, 10), txt_(st.naissance, 20), txt_(st.lieu, 80), txt_(st.prenomAr, 60)]);
       total++;
     });
   });
@@ -1316,13 +1318,23 @@ function importEleves_(prof, req) {
     var last = sh.getLastRow();
     if (last > 1) sh.getRange(2, 1, last - 1, HEAD_ELEVES.length).clearContent();
     sh.getRange(2, 1, rows.length, HEAD_ELEVES.length).setNumberFormat('@').setValues(rows.map(function (r) {
-      return [String(r[0]), String(r[1]), String(r[2]), String(r[3]), String(r[4] == null ? '' : r[4])];
+      return HEAD_ELEVES.map(function (h, i) { return String(r[i] == null ? '' : r[i]); });
     }));
     return { ok: true, eleves: total, classes: Object.keys(names).length,
              nouvelles: Object.keys(names).filter(function (c) { return before.indexOf(c) < 0; }) };
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Listes complètes (sexe, date et lieu de naissance) pour imprimer « لائحة التلاميذ ».
+ * Réservé à la direction et aux surveillants : ces détails ne partent jamais sur le téléphone des professeurs.
+ */
+function listesEleves_(prof) {
+  requireRole_(prof, GESTION_ELEVES);
+  var all = readStudents_(false, true);
+  return { ok: true, annee: anneeScolaire_(), classes: all.order.map(function (c) { return { name: c, students: all.byClass[c] }; }) };
 }
 
 /** Directeur / censeur : importe l'emploi du temps. check = vérifier sans écrire ; mode = 'remplacer' ou 'ajouter'. */

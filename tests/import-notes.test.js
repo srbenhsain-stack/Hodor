@@ -96,7 +96,7 @@ function xlsxFile(name, sheets) {
   await page.waitForFunction(() => window.Hodor && true);
   const el = gas.ss.getSheetByName('Élèves').data.filter(r => r[0] === 'TCS-1');
   assert.strictEqual(el.length, 12);
-  assert.deepStrictEqual(el[0].map(String), ['TCS-1', '1', 'Nom1 Prenom1', 'Z100000001', '']);
+  assert.deepStrictEqual(el[0].slice(0, 5).map(String), ['TCS-1', '1', 'Nom1 Prenom1', 'Z100000001', '']);
   ok('listes Massar (.xlsx compressé, en-têtes arabes) importées : TCS-1 (12), TCS-2 (9)');
 
   // 2. emploi du temps : CSV, jours/heures normalisés, noms de profs approximatifs

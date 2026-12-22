@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.38.1';
+  var VERSION = '1.39.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -421,7 +421,7 @@
 
   function normHead(s) {
     return String(s == null ? '' : s).toLowerCase().normalize('NFD')
-      .replace(/[\u0300-\u036f\u064b-\u065f\u0640]/g, '').replace(/[:：*]/g, '').replace(/\s+/g, ' ').trim();
+      .replace(/[\u0300-\u036f\u064b-\u065f\u0640]/g, '').replace(/[\u0622\u0623\u0625]/g, '\u0627').replace(/[:：*]/g, '').replace(/\s+/g, ' ').trim();
   }
 
   function colLabel(rows, head, i) {
@@ -433,7 +433,8 @@
 
   var EL_FIELDS = [
     { k: 'n', label: 'N°' }, { k: 'nom', label: 'Nom (ou nom et prénom)' },
-    { k: 'prenom', label: 'Prénom' }, { k: 'massar', label: 'Code Massar' }
+    { k: 'prenom', label: 'Prénom' }, { k: 'massar', label: 'Code Massar' },
+    { k: 'sexe', label: 'Sexe (facultatif)' }, { k: 'naissance', label: 'Date de naissance (facult.)' }, { k: 'lieu', label: 'Lieu de naissance (facult.)' }
   ];
 
   function elHeadKey(h) {
@@ -445,7 +446,19 @@
     if (/^(nom|nom de famille|النسب|الاسم العائلي|العائلي)$/.test(h)) return 'nom';
     if (/^(prenom|الاسم|الاسم الشخصي|الشخصي)$/.test(h)) return 'prenom';
     if (/^(classe|groupe|القسم|الفصل)$/.test(h)) return 'classe';
+    if (/^(sexe|genre|النوع|الجنس)$/.test(h)) return 'sexe';
+    if (/(date de naissance|^ne le|^nee? le|تاريخ الازدياد|تاريخ الولادة|تاريخ الميلاد)/.test(h)) return 'naissance';
+    if (/(lieu de naissance|مكان الازدياد|مكان الولادة|مكان الميلاد)/.test(h)) return 'lieu';
     return '';
+  }
+
+  /** « 2006-11-20 », « 20/11/2006 », nombre de jours Excel → AAAA-MM-JJ. */
+  function normNaissance(v) {
+    var t = String(v == null ? '' : v).trim(), m;
+    if (/^\d{5}(\.\d+)?$/.test(t)) { var d = new Date(Date.UTC(1899, 11, 30) + Math.round(Number(t)) * 864e5); return d.toISOString().slice(0, 10); }
+    if ((m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/.exec(t))) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+    if ((m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/.exec(t))) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    return t.slice(0, 20);
   }
 
   function guessClasse(rows, upto, sheetName) {
@@ -466,7 +479,8 @@
 
   /** Une feuille → un ou plusieurs blocs (un par classe). */
   function elBlocks(sheet) {
-    var rows = sheet.rows.filter(function (r) { return r; }), head = -1, map = { n: -1, nom: -1, prenom: -1, massar: -1, classe: -1, names: [] };
+    var rows = sheet.rows.filter(function (r) { return r; }), head = -1,
+      map = { n: -1, nom: -1, prenom: -1, massar: -1, classe: -1, sexe: -1, naissance: -1, lieu: -1, names: [] };
     for (var r = 0; r < Math.min(25, rows.length) && head < 0; r++) {
       var keys = (rows[r] || []).map(elHeadKey);
       var found = keys.filter(Boolean).length;
@@ -564,6 +578,12 @@
       } else n = ++seq;
       var st = { n: n, name: name, massar: get(m.massar).toUpperCase() };
       if (lat && ar) st.ar = ar;
+      // liste en arabe avec النسب et الإسم séparés : on garde le prénom pour réimprimer les deux colonnes
+      var pc = nc.ar.filter(function (i) { return i === m.prenom; })[0];
+      if (pc != null && nc.ar.length > 1 && get(pc)) st.prenomAr = get(pc);
+      if (m.sexe >= 0) st.sexe = get(m.sexe);
+      if (m.naissance >= 0) st.naissance = normNaissance(get(m.naissance));
+      if (m.lieu >= 0) st.lieu = get(m.lieu);
       out.push(st);
     });
     return out;
@@ -581,7 +601,7 @@
     return list.map(function (st) {
       var o = by[st.massar];
       if (!o || st.ar || !AR_RE.test(st.name) || AR_RE.test(o.name)) return st;
-      return { n: st.n, name: o.name, massar: st.massar, ar: /^Élève /.test(st.name) ? (o.ar || '') : st.name };
+      return Object.assign({}, st, { name: o.name, ar: /^Élève /.test(st.name) ? (o.ar || '') : st.name });
     });
   }
 
@@ -695,18 +715,78 @@
     ]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
+  /** Listes complètes (avec sexe et naissance) : direction et surveillants seulement. */
+  function listesCompletes() {
+    return api('listesEleves', {}).catch(function () {
+      return { classes: (state.profile && state.profile.classes) || [], annee: CFG.YEAR || '' };
+    }).then(function (res) {
+      var order = byNiveau(res.classes.map(function (c) { return c.name; })).reduce(function (a, g) { return a.concat(g.classes); }, []);
+      res.classes = order.map(function (n) { return res.classes.filter(function (c) { return c.name === n; })[0]; });
+      res.annee = String(res.annee || CFG.YEAR || '').replace('-', '/');
+      return res;
+    });
+  }
+
+  /** Nom et prénom d'un élève : la liste Massar sépare النسب (nom) et الإسم (prénom). */
+  function nomPrenomAr(st) {
+    var full = String(st.ar || (AR_RE.test(st.name) ? st.name : '') || st.name).trim().replace(/\s+/g, ' ');
+    var p = String(st.prenomAr || '').trim().replace(/\s+/g, ' ');
+    if (p && full.length > p.length && full.slice(-p.length) === p) return { nom: full.slice(0, -p.length).trim(), prenom: p };
+    var t = full.split(' ');
+    return { nom: t[0] || '', prenom: t.slice(1).join(' ') };
+  }
+
+  var LST_COLS = ['ر.ت', 'الرمز', 'النسب', 'الإسم', 'النوع', 'تاريخ الإزدياد', 'مكان الازدياد'];
+
+  /** Excel « لائحة التلاميذ » identique à Massar : une feuille par classe, de droite à gauche. */
   function onExpEleves() {
-    var classes = (state.profile && state.profile.classes) || [];
-    if (!classes.length) { toast('Aucune classe.', 'warn'); return; }
-    var H = function (v) { return { v: v, s: 2 }; };
-    var sheets = byNiveau(classes.map(function (c) { return c.name; })).reduce(function (a, g) { return a.concat(g.classes); }, [])
-      .map(function (name) {
-        var c = classes.filter(function (x) { return x.name === name; })[0];
-        var rows = [[H('N°'), H('Nom et prénom'), H('Code Massar')]];
-        c.students.forEach(function (s) { rows.push([{ v: s.n, s: 6 }, { v: s.name, s: 3 }, { v: s.massar || '', s: 3 }]); });
-        return { name: name.slice(0, 31), rows: rows, widths: [6, 34, 16], freeze: { row: 1, col: 0 } };
+    var btn = $('expElBtn');
+    btn.disabled = true;
+    listesCompletes().then(function (res) {
+      btn.disabled = false;
+      if (!res.classes.length) { toast('Aucune classe.', 'warn'); return; }
+      var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; }, B = function (v) { return { v: v, s: 1 }; };
+      var sheets = res.classes.map(function (c) {
+        var rows = [[], ['', H('لائحة التلاميذ'), H(''), H(''), H(''), H('')], [],
+          [B('الأكاديمية:'), CFG.ACADEMIE_AR || '', '', '', B('الجماعة:'), CFG.COMMUNE_AR || ''],
+          [B('المديرية الإقليمية :'), CFG.DIRECTION_AR || '', '', '', B('المؤسسة:'), CFG.ETAB_AR || ''],
+          [B('المستوى :'), niveauAr(c.name), '', '', B('السنة الدراسية:'), res.annee],
+          [B('القسم :'), c.name], [],
+          LST_COLS.map(H)];
+        c.students.forEach(function (st) {
+          var np = nomPrenomAr(st);
+          rows.push([C(st.n), C(st.massar || ''), C(np.nom), C(np.prenom), C(st.sexe || ''), C(st.naissance || ''), C(st.lieu || '')]);
+        });
+        return { name: c.name.slice(0, 31), rows: rows, widths: [6, 14, 16, 16, 8, 14, 32], rtl: true, merges: ['B2:F2', 'B4:D4', 'B5:D5', 'B6:D6'],
+                 freeze: { row: 9, col: 0 } };
       });
-    downloadBlob('Listes_eleves_' + today() + '.xlsx', HodorXLSX.build(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      downloadBlob('Listes_eleves_' + today() + '.xlsx', HodorXLSX.build(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }).catch(function (err) { btn.disabled = false; toast(err.message || err, 'err'); });
+  }
+
+  /** Impression des listes au format Massar (une page par classe). */
+  function printListes() {
+    var sel = $('expElClasse').value;
+    listesCompletes().then(function (res) {
+      var list = res.classes.filter(function (c) { return !sel || c.name === sel; });
+      if (!list.length) { toast('Aucune classe.', 'warn'); return; }
+      var kv = function (k, v) { return '<td class="k">' + k + '</td><td class="v">' + esc(v) + '</td>'; };
+      $('printArea').innerHTML = list.map(function (c) {
+        return '<div class="lst" dir="rtl"><div class="lst-top"><div>المملكة المغربية<br>وزارة التربية الوطنية والتعليم الأولي والرياضة</div>' +
+          '<div class="lst-t">لائحة التلاميذ</div></div>' +
+          '<table class="lst-info"><tr>' + kv('الأكاديمية:', CFG.ACADEMIE_AR || '') + kv('الجماعة:', CFG.COMMUNE_AR || '') + '</tr>' +
+          '<tr>' + kv('المديرية الإقليمية :', CFG.DIRECTION_AR || '') + kv('المؤسسة:', CFG.ETAB_AR || '') + '</tr>' +
+          '<tr>' + kv('المستوى :', niveauAr(c.name)) + kv('السنة الدراسية:', res.annee) + '</tr>' +
+          '<tr>' + kv('القسم :', c.name) + '<td></td><td></td></tr></table>' +
+          '<table class="lst-tab"><thead><tr>' + LST_COLS.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          c.students.map(function (st) {
+            var np = nomPrenomAr(st);
+            return '<tr><td>' + st.n + '</td><td dir="ltr">' + esc(st.massar || '') + '</td><td>' + esc(np.nom) + '</td><td>' + esc(np.prenom) + '</td><td>' +
+              esc(st.sexe || '') + '</td><td dir="ltr">' + esc(st.naissance || '') + '</td><td>' + esc(st.lieu || '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>';
+      }).join('');
+      setTimeout(function () { window.print(); }, 50);
+    }).catch(function (err) { toast(err.message || err, 'err'); });
   }
 
   /* ---------- Emploi du temps ---------- */
@@ -1247,6 +1327,7 @@
       $(id).textContent = n ? '✓ ' + txt : '○ ' + vide;
     };
     var cls = (state.profile && state.profile.classes) || [];
+    $('expElClasse').innerHTML = '<option value="">Toutes les classes</option>' + cls.map(function (c) { return '<option>' + esc(c.name) + '</option>'; }).join('');
     var nbE = cls.reduce(function (t, c) { return t + (c.students || []).length; }, 0);
     set('impElStat', nbE, cls.length + ' classe(s) · ' + nbE + ' élèves dans Hodor', 'À faire : aucune liste d\'élèves');
     api('edt', {}).then(function (res) {
@@ -1731,6 +1812,7 @@
     $('msSave').addEventListener('click', onSaisieSave);
     $('msPhoto').addEventListener('change', onSaisiePhoto);
     $('expElBtn').addEventListener('click', onExpEleves);
+    $('expElPrint').addEventListener('click', printListes);
     $('expEdtBtn').addEventListener('click', onExpEdt);
     $('archBtn').addEventListener('click', onArchiver);
     $('nClasse').addEventListener('change', loadNotes);
@@ -4616,6 +4698,7 @@
     // censeur : emploi du temps seulement (les élèves, leurs absences et leurs notes ne le concernent pas)
     $('impElCard').classList.toggle('hidden', role() === 'censeur');
     $('expElBtn').classList.toggle('hidden', role() === 'censeur');
+    $('expElPrintRow').classList.toggle('hidden', role() === 'censeur');
     document.querySelector('.tab[data-tab="Rapports"]').classList.toggle('hidden', role() === 'censeur');
     $('dashAbsBox').classList.toggle('hidden', !canSuivi());
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';

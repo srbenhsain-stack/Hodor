@@ -1090,3 +1090,19 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .ms-row .ms-salle { flex: 0 0 72px; width: 72px; }
 .ms-photo img { width: 100%; max-height: 45vh; object-fit: contain; background: #f8fafc; border-radius: 8px; margin: 6px 0; touch-action: pinch-zoom; }
 .ms-photo iframe { width: 100%; height: 420px; border: 0; margin: 6px 0; }
+/* لائحة التلاميذ au modèle Massar */
+#expElClasse { flex: 1; min-width: 0; }
+@media print {
+  #printArea .lst { direction: rtl; font-family: "Noto Sans Arabic", Arial, sans-serif; font-size: 10pt; page-break-after: always; }
+  #printArea .lst:last-child { page-break-after: auto; }
+  .lst-top { display: flex; justify-content: space-between; align-items: flex-end; font-size: 9pt; margin-bottom: 8px; }
+  .lst-t { flex: 1; margin: 0 40px; text-align: center; font-size: 15pt; font-weight: 700; border: 1.5px solid #000; padding: 6px; }
+  .lst-info { width: 100%; margin: 6px 0 10px; border-collapse: collapse; }
+  .lst-info td { padding: 2px 4px; }
+  .lst-info .k { width: 15%; white-space: nowrap; }
+  .lst-info .v { width: 35%; font-weight: 600; }
+  .lst-tab { width: 100%; border-collapse: collapse; }
+  .lst-tab th, .lst-tab td { border: 1px solid #000; padding: 2px 5px; }
+  .lst-tab th { background: #d9d9d9; }
+  .lst-tab td:first-child { text-align: center; width: 28px; }
+}

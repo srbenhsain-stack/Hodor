@@ -583,7 +583,7 @@ test('import : listes d\'élèves (Massar) et emploi du temps', () => {
     { classe: 'TCS-9', students: [{ n: 1, name: 'Amrani  Sara', massar: 'r130000001', ar: 'سارة  العمراني' }, { n: 2, name: 'Bennani Ali', massar: 'R130000002' }] }] });
   assert.ok(r.ok && r.eleves === 2 && r.nouvelles[0] === 'TCS-9', JSON.stringify(r));
   const el = gas.ss.getSheetByName('Élèves').data.filter(x => x[0] === 'TCS-9');
-  assert.deepStrictEqual(el[0], ['TCS-9', '1', 'Amrani Sara', 'R130000001', 'سارة العمراني']);
+  assert.deepStrictEqual(el[0].slice(0, 5), ['TCS-9', '1', 'Amrani Sara', 'R130000001', 'سارة العمراني']);
   assert.strictEqual(gas.ss.getSheetByName('Élèves').data[0][4], 'Nom (arabe)');
   const tcs = call(gas, { action: 'login', code: 'admin999' }).classes.filter(c => c.name === 'TCS-9')[0].students;
   assert.strictEqual(tcs[0].ar, 'سارة العمراني');
