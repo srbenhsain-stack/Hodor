@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.41.0';
+  var VERSION = '1.42.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1032,7 +1032,10 @@
   }
   function loadEdtProfs() {
     return api('edt', {}).then(function (res) {
-      state.edtProfs = (res.profs || []).filter(function (p) { return !p.role || p.role === 'prof'; }).map(function (p) { return p.name; });
+      var pr = (res.profs || []).filter(function (p) { return !p.role || p.role === 'prof'; });
+      state.edtProfs = pr.map(function (p) { return p.name; });
+      state.edtHor = {};
+      pr.forEach(function (p) { if (p.horaire) state.edtHor[p.name] = p.horaire; });
       state.edtList = res.edt || [];
       return res;
     });
@@ -1060,7 +1063,7 @@
     loadEdtProfs().then(function () {
       var cur = $('msProf').value;
       $('msProf').innerHTML = '<option value="">— Choisir le professeur —</option>' + state.edtProfs.slice().sort(function (a, b) { return a.localeCompare(b); })
-        .map(function (n) { return '<option value="' + esc(n) + '"' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+        .map(function (n) { return '<option value="' + esc(n) + '"' + (n === cur ? ' selected' : '') + '>' + ((state.edtHor || {})[n] ? '📎 ' : '') + esc(n) + '</option>'; }).join('');
       var cl = ((state.profile && state.profile.classes) || []).map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('');
       $('msClasses').innerHTML = cl;
       renderSaisieEdt();
@@ -1135,6 +1138,55 @@
     }).catch(function (err) { $('msSave').disabled = false; toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000); });
   }
 
+  /* ---------- Le professeur envoie son emploi du temps ---------- */
+
+  function initMyHoraire() {
+    var show = role() === 'prof';
+    $('myHorCard').classList.toggle('hidden', !show);
+    if (!show) return;
+    $('myHorStat').textContent = '';
+    api('horaireFichier', {}).then(function (res) {
+      $('myHorStat').innerHTML = res.none ? '<span class="warn-text">Pas encore envoyé.</span>' : '✅ Envoyé le ' + esc(fmtStamp(res.le)) + ' — <a href="#" id="myHorVoir">voir</a>';
+      state.myHor = res.none ? null : res;
+    }).catch(function () { /* hors ligne */ });
+  }
+
+  function onMyHoraire() {
+    var f = this.files && this.files[0], input = this;
+    if (!f) return;
+    $('myHorStat').textContent = 'Envoi…';
+    readCertFile(f).then(function (x) {
+      return api('deposerHoraire', { fichier: { type: x.type, name: x.name, data: x.data } });
+    }).then(function () {
+      toast('✅ Emploi du temps envoyé à la direction', 'ok');
+      initMyHoraire();
+    }).catch(function (err) {
+      $('myHorStat').innerHTML = '<span class="imp-err">' + esc(err.network ? 'Connexion nécessaire.' : err.message) + '</span>';
+    }).then(function () { input.value = ''; });
+  }
+
+  /** Affiche un fichier (base64) dans la zone fixe au-dessus de la grille de saisie. */
+  function showMsFile(type, b64, label) {
+    if (state.msPhotoUrl) URL.revokeObjectURL(state.msPhotoUrl);
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    state.msPhotoUrl = URL.createObjectURL(new Blob([u], { type: type }));
+    $('msPhotoBox').innerHTML = (label ? '<p class="ms-ph-l">' + label + '</p>' : '') + (/pdf/.test(type)
+      ? '<iframe src="' + state.msPhotoUrl + '" title="Emploi du temps"></iframe>'
+      : '<img src="' + state.msPhotoUrl + '" alt="Emploi du temps">');
+  }
+
+  function loadMsHoraire() {
+    var p = $('msProf').value;
+    $('msPhotoBox').innerHTML = '';
+    if (!p) return;
+    api('horaireFichier', { prof: p }).then(function (res) {
+      if ($('msProf').value !== p) return;
+      if (res.none) { $('msPhotoBox').innerHTML = '<p class="muted small">Ce professeur n\'a pas envoyé son emploi du temps.</p>'; return; }
+      showMsFile(res.type, res.data, '📎 Envoyé par ' + esc(p) + ' le ' + esc(fmtStamp(res.le)));
+    }).catch(function () { /* hors ligne */ });
+  }
+
   function onSaisiePhoto() {
     var f = this.files && this.files[0];
     if (!f) return;
@@ -1142,6 +1194,7 @@
     state.msPhotoUrl = URL.createObjectURL(f);
     $('msPhotoBox').innerHTML = /pdf/.test(f.type) ? '<iframe src="' + state.msPhotoUrl + '" title="Emploi du temps"></iframe>'
       : '<img src="' + state.msPhotoUrl + '" alt="Emploi du temps">';
+    this.value = '';
   }
 
   /** La vérification se lance toute seule : il ne reste qu'à appuyer sur « Importer ». */
@@ -1857,7 +1910,13 @@
     $('impElModel').addEventListener('click', onImpElModel);
     $('impEdtModel').addEventListener('click', onImpEdtModel);
     $('msOpen').addEventListener('toggle', function () { if (this.open) openSaisieEdt(); });
-    $('msProf').addEventListener('change', renderSaisieEdt);
+    $('msProf').addEventListener('change', function () { renderSaisieEdt(); loadMsHoraire(); });
+    $('myHorFile').addEventListener('change', onMyHoraire);
+    $('myHorStat').addEventListener('click', function (ev) {
+      if (ev.target.id !== 'myHorVoir' || !state.myHor) return;
+      ev.preventDefault();
+      showDoc('Mon emploi du temps', 'horaireFichier', '');
+    });
     $('msGrid').addEventListener('click', function (ev) {
       var d = ev.target.closest && ev.target.closest('[data-msday]');
       if (!d) return;
@@ -1921,6 +1980,7 @@
     if (name === 'Rapports') openRapports();
     if (name === 'Notes') openNotes();
     if (name === 'Jour') renderJour();
+    if (name === 'Compte') initMyHoraire();
     window.scrollTo(0, 0);
   }
 
@@ -5404,10 +5464,10 @@
 
   function onProfDelete() {
     var p = state.editProf;
-    if (!p || !confirm('Supprimer ' + p.name + ' ? Son code ne fonctionnera plus. Les absences déjà enregistrées sont conservées.')) return;
-    api('deleteProf', { row: p.row, origName: p.name }).then(function () {
+    if (!p || !confirm('Supprimer ' + p.name + ' ?\n• Son code ne fonctionnera plus.\n• Ses cours sont retirés de l\'emploi du temps.\n• Les absences déjà enregistrées sont conservées.')) return;
+    api('deleteProf', { row: p.row, origName: p.name }).then(function (res) {
       closeProfModal();
-      toast('Professeur supprimé', 'ok');
+      toast('Professeur supprimé' + (res && res.cours ? ' (' + res.cours + ' cours retirés de l\'emploi du temps)' : ''), 'ok');
       loadProfs();
     }).catch(function (err) {
       $('pmError').textContent = err.network ? 'Pas de connexion.' : err.message;

@@ -1117,3 +1117,10 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .rap-box:disabled { opacity: .5; }
 .rap-item.arch { opacity: .7; }
 .rap-arch summary { cursor: pointer; color: #475569; margin: 8px 0; font-weight: 600; }
+/* emploi du temps envoyé : reste visible pendant la saisie */
+.ms-photo { position: sticky; top: 84px; z-index: 5; background: #fff; border-radius: 10px; box-shadow: 0 4px 12px rgba(15,23,42,.12); }
+.ms-photo:empty { display: none; }
+.ms-photo img { max-height: 34vh; overflow: auto; }
+.ms-photo iframe { height: 34vh; }
+.ms-ph-l { margin: 0; padding: 6px 8px 0; font-size: 12px; font-weight: 700; color: #0369a1; }
+.ms-photo:has(p.muted:only-child) { position: static; box-shadow: none; }

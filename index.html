@@ -572,8 +572,9 @@
           <div id="impEdtOut"></div>
           <details class="imp-paste ms-card" id="msOpen"><summary>✏️ Saisir à la main (photo, papier…) · professeur par professeur</summary>
             <label class="field"><span>Professeur</span><select id="msProf"></select></label>
-            <label class="btn-outline file-btn">📷 Afficher la photo ou le PDF de l'horaire<input id="msPhoto" type="file" accept="image/*,.pdf" hidden></label>
+            <label class="btn-outline file-btn">📷 Afficher une autre photo ou un PDF<input id="msPhoto" type="file" accept="image/*,.pdf" hidden></label>
             <div id="msPhotoBox" class="ms-photo"></div>
+            <p class="muted small">📎 = le professeur a envoyé son emploi du temps : il s'affiche tout seul en haut, et reste visible pendant la saisie.</p>
             <p class="muted small">Pour chaque heure : choisissez la <b>classe</b> dans la liste, puis écrivez la <b>salle</b> à côté. « — » = pas de cours.</p>
             <datalist id="msClasses"></datalist>
             <div id="msGrid"></div>
@@ -794,6 +795,12 @@
       <div id="myEdtCard" class="card hidden">
         <h3>Mon emploi du temps</h3>
         <div id="myEdt"></div>
+      </div>
+      <div id="myHorCard" class="card hidden">
+        <h3>📤 Envoyer mon emploi du temps</h3>
+        <p class="muted small">Photo ou PDF de votre emploi du temps : la direction le recopie dans Hodor. Un nouvel envoi remplace l'ancien.</p>
+        <p id="myHorStat" class="small"></p>
+        <label class="btn-primary file-btn imp-big">📷 Photo ou PDF<input id="myHorFile" type="file" accept="image/*,.pdf" hidden></label>
       </div>
       <div class="card">
         <h3>Envois en attente</h3>

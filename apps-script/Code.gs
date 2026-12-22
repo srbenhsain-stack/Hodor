@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.41.0';
+var API_VERSION = '1.42.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -35,6 +35,8 @@ var TYPES_DEPART = ['Abandon', 'Transfert', 'Autre'];
 var SHEET_MVPROF = 'Mouvements profs';
 var SHEET_RAPCENS = 'Rapports du censeur';
 var SHEET_CERTIF = 'Certificats profs';
+var SHEET_HORAIRES = 'Horaires déposés';
+var HEAD_HORAIRES = ['Professeur', 'Déposé le', 'Fichier', 'ID fichier', 'Type', 'Nom du fichier'];
 var HEAD_CERTIF = ['ID', 'Déposé le', 'Professeur', 'Du', 'Au', 'Motif', 'Fichier', 'ID fichier', 'Statut', 'Traité par', 'Traité le', 'Remarque'];
 var MOTIFS_CERTIF = ['Certificat médical', 'Congé de maladie', 'Convocation officielle', 'Autre justificatif'];
 var TYPES_CERTIF = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -140,6 +142,8 @@ function doPost(e) {
       case 'profs':      return json_(listProfs_(prof));
       case 'saveProf':   return json_(saveProf_(prof, req));
       case 'deleteProf': return json_(deleteProf_(prof, req));
+      case 'deposerHoraire': return json_(deposerHoraire_(prof, req));
+      case 'horaireFichier': return json_(horaireFichier_(prof, req));
       case 'edt':        return json_(listEdt_(prof));
       case 'saveEdt':    return json_(saveEdt_(prof, req));
       case 'deleteEdt':  return json_(deleteEdt_(prof, req));
@@ -665,7 +669,13 @@ function deleteProf_(prof, req) {
     var cible = t.profs.filter(function (p) { return p.row === row; })[0];
     if (cible && cible.role !== 'prof' && prof.role !== 'directeur') throw new Error('Seul le directeur peut supprimer ce compte.');
     t.sh.deleteRows(row, 1);
-    return { ok: true };
+    // ses cours disparaissent aussi de l'emploi du temps (les absences déjà faites restent)
+    var cours = 0, shE = ss_().getSheetByName(SHEET_EDT);
+    if (shE && shE.getLastRow() > 1 && cible) {
+      var data = shE.getRange(2, 1, shE.getLastRow() - 1, HEAD_EDT.length).getValues(), me = normName_(cible.rawName);
+      for (var d = data.length - 1; d >= 0; d--) if (normName_(String(data[d][3])) === me) { shE.deleteRow(d + 2); cours++; }
+    }
+    return { ok: true, cours: cours };
   } finally {
     lock.releaseLock();
   }
@@ -892,9 +902,13 @@ function listEdt_(prof) {
       e.matiere = mat[normName_(e.prof)] || '';
       return e;
     }),
-    profs: t.profs.filter(function (p) { return p.rawName; }).map(function (p) {
-      return { name: p.rawName, matiere: p.matiere, role: p.role };
-    }),
+    profs: (function () {
+      var dep = {};
+      readHoraires_().forEach(function (h) { dep[normName_(h.prof)] = h.le; });
+      return t.profs.filter(function (p) { return p.rawName; }).map(function (p) {
+        return { name: p.rawName, matiere: p.matiere, role: p.role, horaire: dep[normName_(p.rawName)] || '' };
+      });
+    })(),
     classes: readStudents_().order,
     jours: JOURS,
     seances: SEANCES
@@ -2118,6 +2132,62 @@ function readCertifs_() {
              motif: String(r[5]), url: String(r[6]), fileId: String(r[7]), statut: String(r[8]) || 'Reçu',
              par: String(r[9]), le: String(r[10]), remarque: String(r[11]) };
   }).filter(function (c) { return c.id; });
+}
+
+/* ---------- Emploi du temps envoyé par le professeur (photo ou PDF) ---------- */
+
+function horairesFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('HORAIRES_FOLDER_ID');
+  if (id) {
+    try { return DriveApp.getFolderById(id); } catch (e) { /* dossier supprimé : on le recrée */ }
+  }
+  var f = DriveApp.createFolder('Hodor · Emplois du temps des professeurs');
+  f.setDescription('Emplois du temps envoyés depuis Hodor (photo ou PDF). Dossier privé : ne pas partager.');
+  props.setProperty('HORAIRES_FOLDER_ID', f.getId());
+  return f;
+}
+
+function readHoraires_() {
+  var sh = ss_() && ss_().getSheetByName(SHEET_HORAIRES);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_HORAIRES.length).map(function (r, i) {
+    return { row: i + 2, prof: String(r[0]), le: String(r[1]), url: String(r[2]), fid: String(r[3]), type: String(r[4]), name: String(r[5]) };
+  }).filter(function (h) { return h.prof && h.fid; });
+}
+
+/** Le professeur envoie la photo ou le PDF de son emploi du temps ; le nouvel envoi remplace l'ancien. */
+function deposerHoraire_(prof, req) {
+  var f = req.fichier || {}, type = String(f.type || '');
+  if (TYPES_CERTIF.indexOf(type) < 0) throw new Error('Format non accepté : photo (JPG, PNG) ou PDF.');
+  var data = String(f.data || '');
+  if (!data || data.length > 8 * 1024 * 1024) throw new Error('Fichier vide ou trop lourd (maximum 6 Mo).');
+  var ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf' }[type];
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var file = horairesFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(data), type, 'Emploi du temps - ' + prof.name + ext));
+    var sh = sheetT_(SHEET_HORAIRES, HEAD_HORAIRES), me = normName_(prof.name);
+    var old = readHoraires_().filter(function (h) { return normName_(h.prof) === me; });
+    var line = [prof.name, nowStr_(), file.getUrl(), file.getId(), type, txt_(f.name, 120)];
+    if (old.length) {
+      try { DriveApp.getFileById(old[0].fid).setTrashed(true); } catch (e) { /* déjà supprimé */ }
+      sh.getRange(old[0].row, 1, 1, HEAD_HORAIRES.length).setNumberFormat('@').setValues([line]);
+    } else appendT_(sh, line);
+    return { ok: true, le: line[1] };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Le fichier de l'emploi du temps d'un professeur : lui-même, ou la direction (directeur, censeur). */
+function horaireFichier_(prof, req) {
+  var who = String(req.prof || prof.name);
+  if (normName_(who) !== normName_(prof.name)) requireRole_(prof, GESTION_PROFS);
+  var h = readHoraires_().filter(function (x) { return normName_(x.prof) === normName_(who); })[0];
+  if (!h) return { ok: true, none: true };
+  var blob = DriveApp.getFileById(h.fid).getBlob();
+  return { ok: true, type: h.type, name: h.name, le: h.le, data: Utilities.base64Encode(blob.getBytes()) };
 }
 
 /** Un professeur (ou un membre de la direction) dépose un certificat : photo ou PDF. */

@@ -522,3 +522,9 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Archivado: desaparece de la lista de Rapports del director y de los avisos; sigue en la ficha, en « Rapports archivés », y se puede « rétablir ». No se borra nada.
 - En la lista de Rapports: filtro « En cours » por defecto; « Archivé » para ver los archivados.
 - Prueba: `node tests/rapport-fiche.test.js`.
+
+## Suprimir un profesor · horario enviado por el profesor (v1.42)
+
+- Suprimir: Direction → Profs → tocar el profesor → « Supprimer ce professeur » (directeur o censeur). Sus cursos se quitan también del horario; las ausencias ya registradas se conservan.
+- El profesor, en « Compte » → « 📤 Envoyer mon emploi du temps », envía una foto o un PDF (Drive privado « Hodor · Emplois du temps des professeurs »; un nuevo envío reemplaza el anterior).
+- En Importer → saisie à la main, los profesores que han enviado su horario llevan 📎; al elegirlos, el archivo aparece solo y queda fijo arriba mientras se rellena la cuadrícula.

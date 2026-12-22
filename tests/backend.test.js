@@ -1011,6 +1011,27 @@ test('importEdt : par défaut, seuls les professeurs du fichier sont remplacés 
   assert.deepStrictEqual(edt(), ['Lundi|08:00-09:00|2BACL-3|Mme Essai']);
 });
 
+test('emploi du temps envoyé par le professeur ; professeur supprimé = ses cours retirés', () => {
+  const g = createGas();
+  seed(g);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64').toString('base64');
+  assert.match(call(g, { action: 'deposerHoraire', code: 'prof5678', fichier: { type: 'text/html', data: 'AA' } }).error, /Format/);
+  assert.ok(call(g, { action: 'deposerHoraire', code: 'prof5678', fichier: { type: 'image/png', name: 'h.png', data: png } }).ok);
+  assert.ok(call(g, { action: 'deposerHoraire', code: 'prof5678', fichier: { type: 'image/png', name: 'h2.png', data: png } }).ok);
+  assert.strictEqual(g.ss.getSheetByName('Horaires déposés').data.length, 2);   // remplacé, pas doublé
+  assert.strictEqual(call(g, { action: 'horaireFichier', code: 'prof5678' }).data, png);
+  assert.ok(call(g, { action: 'horaireFichier', code: 'admin999', prof: 'Mme Essai' }).data);
+  assert.ok(call(g, { action: 'horaireFichier', code: 'prof1234', prof: 'Mme Essai' }).error);   // pas un autre prof
+  assert.ok(call(g, { action: 'importEdt', code: 'admin999', mode: 'remplacer', rows: [
+    { jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-3', prof: 'Mme Essai' },
+    { jour: 'Mardi', seance: '08:00-09:00', classe: '2BACL-1', prof: 'M. Test' }] }).ok);
+  const t = call(g, { action: 'profs', code: 'admin999' }).profs.find(p => p.name === 'Mme Essai');
+  const r = call(g, { action: 'deleteProf', code: 'admin999', row: t.row, origName: t.name });
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(r.cours, 1);
+  assert.deepStrictEqual(g.ss.getSheetByName('Emploi du temps').data.slice(1).map(x => x[3]), ['M. Test']);
+});
+
 test('version : Code.gs annonce la même version que l\'application', () => {
   const appVer = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8').match(/var VERSION = '([\d.]+)'/)[1];
   assert.strictEqual(call(gas, { action: 'login', code: 'admin999' }).api, appVer);

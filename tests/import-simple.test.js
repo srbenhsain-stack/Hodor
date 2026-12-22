@@ -100,13 +100,36 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'hodor-grid-'));
       'Mardi|09:00-10:00|2BACL-1|M. Test|Labo', 'Mercredi|08:00-09:00|2BACL-2|M. Test|', 'Samedi|11:00-12:00|2BACL-1|Mme Essai|1']);
     ok('PDF lu : « Test » reconnu comme M. Test, matière ignorée ; Mme Essai n\'a pas bougé');
 
-    // saisie à la main (depuis une photo)
+    // le professeur envoie la photo de son emploi du temps (Compte)
+    g.ss.getSheetByName('Professeurs').data.forEach(r => { if (r[1] === 'Mme Essai') r[5] = 'Oui'; });
+    const pp2 = await ctx.newPage();
+    await pp2.goto(BASE);
+    await pp2.evaluate(() => localStorage.clear());
+    await pp2.goto(BASE);
+    await pp2.fill('#codeInput', 'prof5678');
+    await pp2.click('#loginBtn');
+    await pp2.waitForSelector('#tabbar:not(.hidden)');
+    await pp2.click('.tab[data-tab="Compte"]');
+    await pp2.waitForSelector('#myHorCard:not(.hidden)');
+    await pp2.waitForFunction(() => /Pas encore/.test(document.getElementById('myHorStat').textContent));
+    const png = await pp2.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 300; const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 600, 300); x.fillStyle = '#000'; x.font = '28px sans-serif';
+      x.fillText('Horaire (exemple) : Jeudi 10h 2BACL-3 Labo', 10, 60); return c.toDataURL('image/png').split(',')[1]; });
+    await pp2.setInputFiles('#myHorFile', { name: 'horaire.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await pp2.waitForFunction(() => /Envoyé le/.test(document.getElementById('myHorStat').textContent));
+    await pp2.screenshot({ path: path.join(SHOTS, 'import-simple-3-prof-envoie.png') });
+    await pp2.close();
+    assert.strictEqual(g.ss.getSheetByName('Horaires déposés').data.length, 2);
+    ok('le professeur envoie la photo de son emploi du temps depuis « Compte »');
+
+    // saisie à la main : la photo du professeur s'affiche toute seule, fixée en haut
     await page.click('#msOpen summary');
     await page.waitForSelector('#msProf option[value="Mme Essai"]', { state: 'attached' });
+    assert.match(await page.$eval('#msProf option[value="Mme Essai"]', o => o.textContent), /📎/);
     await page.selectOption('#msProf', 'Mme Essai');
-    await page.setInputFiles('#msPhoto', { name: 'photo.png', mimeType: 'image/png',
-      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
     await page.waitForSelector('#msPhotoBox img');
+    assert.match(await page.textContent('#msPhotoBox'), /Envoyé par Mme Essai/);
+    assert.strictEqual(await page.$eval('#msPhotoBox', e => getComputedStyle(e).position), 'sticky');
     const cell = (j, se) => '#msGrid select[data-j="' + j + '"][data-s="' + se + '"]';
     const salle = (j, se) => '#msGrid .ms-row:has(select[data-j="' + j + '"][data-s="' + se + '"]) [data-salle]';
     assert.strictEqual(await page.inputValue(cell('Jeudi', '10:00-11:00')), '2BACL-3');
