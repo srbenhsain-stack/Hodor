@@ -1062,3 +1062,12 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .rp-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid #e2e8f0; }
 .rp-item.on { background: #e0f2fe; border-color: #7dd3fc; font-weight: 600; }
 .rp-item input { width: 20px; height: 20px; }
+/* import en 3 étapes */
+.imp-step { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--c, #1e40af); color: #fff; font-size: 16px; margin-right: 6px; vertical-align: middle; }
+.imp-stat { margin: 4px 0 8px; font-weight: 700; font-size: 14px; }
+.imp-stat:empty { display: none; }
+.imp-stat.done { color: #15803d; }
+.imp-stat.todo { color: #c2410c; }
+.imp-big { display: block; text-align: center; padding: 14px; font-size: 16px; }
+.export-row .imp-big { flex: 1.4; }
+.imp-help summary { cursor: pointer; color: #475569; font-size: 14px; margin-top: 8px; }

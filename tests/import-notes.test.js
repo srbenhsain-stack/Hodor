@@ -118,6 +118,7 @@ function xlsxFile(name, sheets) {
   ok('emploi du temps vérifié puis importé (3 cours, 1 ligne refusée)');
 
   // 3. modèles et exports
+  await page.evaluate(() => document.querySelectorAll('#dirImport details').forEach(d => { d.open = true; }));
   for (const id of ['#impElModel', '#impEdtModel', '#expElBtn', '#expEdtBtn']) {
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click(id)]);
     const buf = fs.readFileSync(await dl.path());

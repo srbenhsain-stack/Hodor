@@ -486,3 +486,10 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - **Director → Profs → 🏫 Classes**: elegir una clase y marcar sus profesores (se guarda al momento). Las clases del horario se añaden solas.
 - Añadir un alumno: Direction → **Inscriptions** → « Nouvelle inscription ».
 - Prueba: `node tests/cahier-liste.test.js`.
+
+## Importer más fácil (v1.37)
+
+- Importer en **3 pasos numerados**: ① Alumnos (fichero Massar, Excel o PDF) · ② Profesores · ③ Horario. Cada paso dice en verde lo ya hecho y en naranja lo que falta.
+- **Horario en cuadrícula**, como en papel: « Modèle à remplir » descarga un Excel con **una hoja por profesor** ya nombrada (días × sesiones). En cada casilla: clase y sala, p. ej. « TCS-1 Salle 3 ». Casilla vacía = sin clase.
+- Al elegir el fichero, la verificación se hace sola: solo queda pulsar « 2. Importer ». La lista antigua (una línea por clase) sigue funcionando.
+- Prueba: `node tests/import-simple.test.js`.

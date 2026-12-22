@@ -513,15 +513,16 @@
 
       <div id="dirImport" class="dir-pane hidden">
         <div class="card imp-card" id="impElCard" style="--c:var(--t-blue)">
-          <h3>👩‍🎓 Listes d'élèves · لوائح التلاميذ</h3>
-          <p class="muted small">Fichier Excel (.xlsx) ou CSV exporté de Massar, ou copier-coller des cellules.
-            Une feuille = une classe ; colonnes reconnues : N°, Nom, Prénom (ou Nom et prénom), Code Massar.
-            Accepte aussi la <b>feuille de notes Massar</b> (« مطبوع نقط المراقبة المستمرة ») en PDF ou Excel.
-            Chaque classe importée <b>remplace</b> son ancienne liste ; les autres classes ne changent pas.</p>
-          <div class="export-row">
-            <label class="btn-outline file-btn">📂 Choisir un fichier<input id="impElFile" type="file" accept=".xlsx,.csv,.txt,.pdf" hidden></label>
+          <h3><span class="imp-step">1</span> Élèves · التلاميذ</h3>
+          <p class="imp-stat" id="impElStat"></p>
+          <p class="muted small">Le fichier tel qu'il sort de <b>Massar</b> : Excel ou PDF (feuille de notes). Plusieurs classes d'un coup.</p>
+          <label class="btn-primary file-btn imp-big">📂 Choisir le fichier Massar<input id="impElFile" type="file" accept=".xlsx,.csv,.txt,.pdf" hidden></label>
+          <details class="imp-help"><summary>ℹ Aide · modèle</summary>
+            <p class="muted small">Une feuille = une classe ; colonnes reconnues : N°, Nom, Prénom (ou Nom et prénom), Code Massar, nom en arabe.
+              Chaque classe importée <b>remplace</b> son ancienne liste ; les autres classes ne changent pas.
+              Pour un seul élève : tuile <b>Inscriptions</b>.</p>
             <button id="impElModel" type="button" class="btn-outline">⬇ Modèle Excel</button>
-          </div>
+          </details>
           <details class="imp-paste"><summary>… ou coller les cellules</summary>
             <label class="field"><span>Classe</span><input id="impElPasteClasse" type="text" placeholder="ex. TCS-1" autocapitalize="characters"></label>
             <textarea id="impElPaste" rows="5" placeholder="N°&#9;Nom&#9;Prénom&#9;Code Massar"></textarea>
@@ -531,14 +532,17 @@
         </div>
 
         <div class="card imp-card" id="impPrCard" style="--c:var(--t-violet)">
-          <h3>👩‍🏫 Liste des professeurs · لائحة الأساتذة</h3>
-          <p class="muted small">Une ligne par personne : Nom, Prénom, Matière, Classes (ex. « 1BAC-1, TCS-2 »), Rôle (vide = professeur).
-            Chaque compte reçoit un code provisoire <b>initiale + nom @ 01, 02…</b> (ex. mbenali@01), à changer à la première connexion.
-            Les noms déjà présents sont ignorés. Les classes peuvent aussi venir de l'emploi du temps.</p>
+          <h3><span class="imp-step">2</span> Professeurs · الأساتذة</h3>
+          <p class="imp-stat" id="impPrStat"></p>
+          <p class="muted small">Un Excel : Nom, Prénom, Matière (Classes facultatif). Les comptes et les codes sont créés d'un coup.</p>
           <div class="export-row">
-            <label class="btn-outline file-btn">📂 Choisir un fichier<input id="impPrFile" type="file" accept=".xlsx,.csv,.txt" hidden></label>
-            <button id="impPrModel" type="button" class="btn-outline">⬇ Modèle Excel</button>
+            <label class="btn-primary file-btn imp-big">📂 Choisir le fichier<input id="impPrFile" type="file" accept=".xlsx,.csv,.txt" hidden></label>
+            <button id="impPrModel" type="button" class="btn-outline">⬇ Modèle à remplir</button>
           </div>
+          <details class="imp-help"><summary>ℹ Aide</summary>
+            <p class="muted small">Colonnes : Nom, Prénom, Matière, Classes (ex. « 1BAC-1, TCS-2 »), Rôle (vide = professeur).
+              Code provisoire <b>initiale + nom @ 01, 02…</b> (ex. mbenali@01), à changer à la première connexion. Les noms déjà présents sont ignorés.</p>
+          </details>
           <details class="imp-paste"><summary>… ou coller les cellules</summary>
             <textarea id="impPrPaste" rows="5" placeholder="Nom&#9;Prénom&#9;Matière&#9;Classes&#9;Rôle"></textarea>
             <button id="impPrPasteBtn" type="button" class="btn-outline btn-fill">Lire le texte collé</button>
@@ -547,13 +551,18 @@
         </div>
 
         <div class="card imp-card" id="impEdtCard" style="--c:var(--t-cyan)">
-          <h3>🕘 Emploi du temps · استعمال الزمن</h3>
-          <p class="muted small">Une ligne par cours : Jour, Séance (ex. 08:00-09:00 ou 8h-9h), Classe, Professeur, Salle.
-            Les classes et les professeurs doivent déjà exister dans Hodor.</p>
+          <h3><span class="imp-step">3</span> Emploi du temps · استعمال الزمن</h3>
+          <p class="imp-stat" id="impEdtStat"></p>
+          <p class="muted small">Téléchargez le modèle : il contient déjà <b>vos classes et vos professeurs</b>. Remplissez une ligne par cours, puis choisissez-le.</p>
           <div class="export-row">
-            <label class="btn-outline file-btn">📂 Choisir un fichier<input id="impEdtFile" type="file" accept=".xlsx,.csv,.txt" hidden></label>
-            <button id="impEdtModel" type="button" class="btn-outline">⬇ Modèle Excel</button>
+            <button id="impEdtModel" type="button" class="btn-outline">⬇ Modèle à remplir</button>
+            <label class="btn-primary file-btn imp-big">📂 Choisir le fichier<input id="impEdtFile" type="file" accept=".xlsx,.csv,.txt" hidden></label>
           </div>
+          <details class="imp-help"><summary>ℹ Aide</summary>
+            <p class="muted small">Colonnes : Jour, Séance (ex. 08:00-09:00 ou 8h-9h), Classe, Professeur, Salle.
+              Faites d'abord les étapes 1 et 2 : les classes et les professeurs doivent exister. Les classes et salles de chaque professeur se remplissent toutes seules.
+              Un horaire en photo ou en PDF : envoyez-le pour qu'il soit recopié dans le modèle.</p>
+          </details>
           <details class="imp-paste"><summary>… ou coller les cellules</summary>
             <textarea id="impEdtPaste" rows="5" placeholder="Jour&#9;Séance&#9;Classe&#9;Professeur&#9;Salle"></textarea>
             <button id="impEdtPasteBtn" type="button" class="btn-outline btn-fill">Lire le texte collé</button>

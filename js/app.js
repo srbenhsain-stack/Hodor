@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.36.0';
+  var VERSION = '1.37.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -587,9 +587,9 @@
       toast(res.eleves + ' élèves importés ✓', 'ok', 3500);
       $('impElOut').innerHTML = '<p class="imp-ok">✓ ' + res.eleves + ' élèves, ' + res.classes + ' classe(s) importés.' +
         (res.nouvelles.length ? ' Nouvelles classes : ' + esc(res.nouvelles.join(', ')) + '.' : '') + '</p>' +
-        '<p class="muted small">Pensez à donner ces classes aux professeurs (rubrique Profs) et à importer l\'emploi du temps.</p>';
+        '<p class="muted small">Étape suivante : ② les professeurs, puis ③ l\'emploi du temps.</p>';
       state.impEl = null;
-      refreshProfile(false);
+      refreshProfile(false).then(impStatus, impStatus);
     }).catch(function (err) {
       ev.target.disabled = false;
       toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000);
@@ -675,7 +675,48 @@
     return s;
   }
 
+  var JOURS_FR = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+  function isJour(v) { return JOURS_FR.indexOf(normJour(v)) >= 0; }
+  function isSeanceTxt(v) { return /^\d{2}:\d{2}-\d{2}:\d{2}$/.test(normSeance(v)); }
+  function cellTxt(v) { return String(v == null ? '' : v).trim(); }
+
+  /**
+   * Emploi du temps en grille, comme sur papier : une feuille par professeur,
+   * jours × séances (dans un sens ou dans l'autre), case = « classe salle » (ex. « TCS-1 Salle 3 »).
+   * Le professeur est le nom de la feuille, ou une case « Professeur : … » en haut.
+   */
+  function edtGrid(sheet, rows) {
+    var prof = '', hr = -1, hc = -1, daysInRow = true;
+    for (var r = 0; r < Math.min(12, rows.length); r++) {
+      var row = rows[r] || [];
+      row.forEach(function (v) {
+        var m = /^(?:prof(?:esseur)?|enseignant|الأستاذ|الاستاذ|الأستاذة)\s*[:：]\s*(.+)$/i.exec(cellTxt(v));
+        if (m && !prof) prof = m[1].trim();
+      });
+      if (hr < 0 && row.filter(isJour).length >= 3) { hr = r; daysInRow = true; }
+      if (hr < 0 && row.filter(isSeanceTxt).length >= 3) { hr = r; daysInRow = false; }
+    }
+    if (hr < 0) return null;
+    var head = rows[hr], out = [];
+    for (var i = hr + 1; i < rows.length; i++) {
+      var x = rows[i] || [], lab = -1;
+      for (var c = 0; c < x.length && lab < 0; c++) if (daysInRow ? isSeanceTxt(x[c]) : isJour(x[c])) lab = c;
+      if (lab < 0) continue;
+      head.forEach(function (h, c) {
+        if (c === lab || !(daysInRow ? isJour(h) : isSeanceTxt(h))) return;
+        var t = cellTxt(x[c]).replace(/\s*[\n\/|,;]\s*/g, ' ').replace(/\s+/g, ' ');
+        if (!t || /^[-—–x.]+$/i.test(t)) return;
+        var m = /^(\S+)(?:\s+(.*))?$/.exec(t);
+        out.push({ jour: normJour(daysInRow ? h : x[lab]), seance: normSeance(daysInRow ? x[lab] : h), classe: m[1].toUpperCase(),
+                   salle: (m[2] || '').trim(), where: sheet.name + ', ligne ' + (i + 1) });
+      });
+    }
+    return { sheet: sheet.name, rows: rows, grid: true, prof: prof || sheet.name.trim(), cours: out, head: hr, map: {}, include: true };
+  }
+
   function edtBlock(sheet) {
+    var g0 = edtGrid(sheet, sheet.rows.filter(function (r) { return r; }));
+    if (g0) return g0;
     var rows = sheet.rows.filter(function (r) { return r; }), head = -1, map = { jour: -1, seance: -1, classe: -1, prof: -1, salle: -1 };
     for (var r = 0; r < Math.min(25, rows.length) && head < 0; r++) {
       var keys = (rows[r] || []).map(edtHeadKey);
@@ -689,6 +730,7 @@
   }
 
   function edtRows(b) {
+    if (b.grid) return b.cours.map(function (c) { return Object.assign({}, c, { prof: b.prof }); });
     var m = b.map, out = [];
     b.rows.slice(b.head + 1).forEach(function (x, i) {
       var get = function (k) { return m[k] >= 0 ? String(x[m[k]] == null ? '' : x[m[k]]).trim() : ''; };
@@ -721,9 +763,10 @@
       return '<div class="imp-block' + (b.include ? '' : ' off') + '" data-b="' + i + '">' +
         '<div class="imp-head"><label><input type="checkbox" data-inc' + (b.include ? ' checked' : '') + '> ' + esc(b.sheet) + '</label>' +
         '<b>' + rows.length + ' cours</b></div>' +
+        (b.grid ? '<label class="field"><span>Professeur (grille)</span><input type="text" data-gprof value="' + esc(b.prof) + '"></label>' :
         '<div class="imp-map">' + EDT_FIELDS.map(function (f) {
           return '<label>' + esc(f.label) + '<select data-map="' + f.k + '">' + opts(b.map[f.k]) + '</select></label>';
-        }).join('') + '</div>' +
+        }).join('') + '</div>') +
         (rows.length ? '<table class="imp-prev"><tr><th>Jour</th><th>Séance</th><th>Classe</th><th>Professeur</th><th>Salle</th></tr>' +
           rows.slice(0, 4).map(function (r) {
             return '<tr><td>' + esc(r.jour) + '</td><td>' + esc(r.seance) + '</td><td>' + esc(r.classe) + '</td><td>' + esc(r.prof) + '</td><td>' + esc(r.salle) + '</td></tr>';
@@ -742,9 +785,16 @@
     var blocks = sheets.filter(function (s) { return s.rows.some(function (r) { return r && r.join('').trim(); }); }).map(edtBlock);
     if (!blocks.length) throw new Error('Le fichier est vide.');
     // feuilles sans en-tête reconnu (ex. « Aide ») : décochées
-    if (blocks.some(function (b) { return b.head >= 0; })) blocks.forEach(function (b) { b.include = b.head >= 0; });
+    if (blocks.some(function (b) { return b.head >= 0; })) blocks.forEach(function (b) { b.include = b.head >= 0 && (!b.grid || b.cours.length > 0); });
     state.impEdt = blocks;
     renderImpEdt();
+    autoCheckEdt();
+  }
+
+  /** La vérification se lance toute seule : il ne reste qu'à appuyer sur « Importer ». */
+  function autoCheckEdt() {
+    var b = $('impEdtCheck');
+    if (b && !b.disabled) b.click();
   }
 
   function onImpEdtChange(ev) {
@@ -753,9 +803,11 @@
     if (!blk || !state.impEdt) return;
     var b = state.impEdt[Number(blk.getAttribute('data-b'))];
     if (ev.target.hasAttribute('data-inc')) b.include = ev.target.checked;
+    if (ev.target.hasAttribute('data-gprof')) b.prof = ev.target.value.trim();
     var k = ev.target.getAttribute('data-map');
     if (k) b.map[k] = Number(ev.target.value);
     renderImpEdt();
+    autoCheckEdt();
   }
 
   function onImpEdtClick(ev) {
@@ -780,6 +832,7 @@
         out.innerHTML = '<p class="imp-ok">✓ ' + res.imported + ' cours importés' + (res.skipped ? ' (' + res.skipped + ' ligne(s) ignorée(s))' : '') + '.</p>';
         $('impEdtGo').disabled = true;
         toast('Emploi du temps importé ✓', 'ok');
+        setTimeout(impStatus, 800);
         state.edtAdmin = null; state.edtAll = null;
         refreshProfile(false);
       }
@@ -789,25 +842,43 @@
     });
   }
 
+  /** Modèle en grille : une feuille par professeur (déjà nommée), jours × séances, case = « classe salle ». */
   function onImpEdtModel() {
     var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; };
-    var go = api('edt', {}).catch(function () { return { profs: [] }; });
+    var go = api('edt', {}).catch(function () { return { profs: [], edt: [] }; });
     go.then(function (res) {
-      var rows = [EDT_FIELDS.map(function (f) { return H(f.label === 'Séance / heure' ? 'Séance' : f.label); })];
-      [['Lundi', '08:00-09:00', 'TCS-1', 'Nom du professeur', 'Salle 1'], ['Lundi', '09:00-10:00', 'TCS-1', 'Nom du professeur', 'Salle 1']]
-        .forEach(function (r) { rows.push(r.map(C)); });
       var classes = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
-      var profs = (res.profs || []).filter(function (p) { return !p.role || p.role === 'prof'; }).map(function (p) { return p.name + (p.matiere ? ' (' + p.matiere + ')' : ''); });
-      var seances = Array.prototype.map.call($('selSeance').options, function (o) { return o.value; });
-      var jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-      var aide = [[H('Jours'), H('Séances'), H('Classes'), H('Professeurs')]];
-      for (var i = 0; i < Math.max(jours.length, seances.length, classes.length, profs.length); i++) {
-        aide.push([C(jours[i] || ''), C(seances[i] || ''), C(classes[i] || ''), C(profs[i] || '')]);
-      }
-      downloadBlob('Modele_emploi_du_temps.xlsx', HodorXLSX.build([
-        { name: 'Emploi du temps', rows: rows, widths: [12, 14, 12, 28, 12], freeze: { row: 1, col: 0 } },
-        { name: 'Aide', rows: aide, widths: [12, 14, 14, 36], freeze: { row: 1, col: 0 } }
-      ]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      var seances = Array.prototype.map.call($('selSeance').options, function (o) { return o.value; }).filter(isSeanceTxt);
+      if (!seances.length) seances = ['08:00-09:00', '09:00-10:00', '10:00-11:00', '11:00-12:00', '14:00-15:00', '15:00-16:00', '16:00-17:00', '17:00-18:00'];
+      var profs = (res.profs || []).filter(function (p) { return !p.role || p.role === 'prof'; });
+      var used = {}, sheets = [];
+      var sheetName = function (n) {
+        var b = String(n).replace(/[\\\/?*\[\]:]/g, ' ').trim().slice(0, 31) || 'Prof', k = b, i = 2;
+        while (used[k.toLowerCase()]) k = b.slice(0, 28) + ' ' + i++;
+        used[k.toLowerCase()] = true;
+        return k;
+      };
+      var grid = function (name, matiere, fill) {
+        var rows = [[H('Professeur : ' + name)], [C(matiere ? 'Matière : ' + matiere : 'Écrivez dans chaque case : classe puis salle (ex. TCS-1 Salle 3)')], [],
+          [H('Séance')].concat(JOURS_FR.map(H))];
+        seances.forEach(function (se) {
+          rows.push([H(se)].concat(JOURS_FR.map(function (j) { return C(fill ? fill(j, se) : ''); })));
+        });
+        return rows;
+      };
+      var edt = res.edt || [];
+      profs.forEach(function (p) {
+        sheets.push({ name: sheetName(p.name), rows: grid(p.name, p.matiere, function (j, se) {
+          var c = edt.filter(function (e) { return e.prof === p.name && e.jour === j && e.seance === se; })[0];
+          return c ? c.classe + (c.salle ? ' ' + c.salle : '') : '';
+        }), widths: [14, 16, 16, 16, 16, 16, 16], freeze: { row: 4, col: 1 } });
+      });
+      if (!sheets.length) sheets.push({ name: 'Nom du professeur', rows: grid('Nom du professeur', '', function (j, se) {
+        return j === 'Lundi' && se === seances[0] ? (classes[0] || 'TCS-1') + ' Salle 1' : '';
+      }), widths: [14, 16, 16, 16, 16, 16, 16], freeze: { row: 4, col: 1 } });
+      sheets.push({ name: 'Aide', rows: [[H('Classes')]].concat(classes.map(function (c) { return [C(c)]; })).concat([[],
+        [C('Une feuille = un professeur. Case = classe puis salle, ex. « TCS-1 Salle 3 ». Case vide = pas de cours.')]]), widths: [70] });
+      downloadBlob('Modele_emploi_du_temps.xlsx', HodorXLSX.build(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     });
   }
 
@@ -955,6 +1026,23 @@
     $('archCard').classList.toggle('hidden', role() !== 'directeur');
     if (!$('archDate').value) $('archDate').value = schoolYearStart();
     $('archDate').max = today();
+    impStatus();
+  }
+
+  /** Où en est-on ? une ligne verte (fait) ou orange (à faire) sous chaque étape. */
+  function impStatus() {
+    var set = function (id, n, txt, vide) {
+      $(id).className = 'imp-stat ' + (n ? 'done' : 'todo');
+      $(id).textContent = n ? '✓ ' + txt : '○ ' + vide;
+    };
+    var cls = (state.profile && state.profile.classes) || [];
+    var nbE = cls.reduce(function (t, c) { return t + (c.students || []).length; }, 0);
+    set('impElStat', nbE, cls.length + ' classe(s) · ' + nbE + ' élèves dans Hodor', 'À faire : aucune liste d\'élèves');
+    api('edt', {}).then(function (res) {
+      var np = (res.profs || []).filter(function (p) { return !p.role || p.role === 'prof'; }).length, nc = (res.edt || []).length;
+      set('impPrStat', np, np + ' professeur(s) dans Hodor', 'À faire : aucun professeur');
+      set('impEdtStat', nc, nc + ' cours dans l\'emploi du temps', 'À faire : emploi du temps vide');
+    }).catch(function () { /* hors ligne : pas d'état */ });
   }
 
   /* ---------- Archive ---------- */
