@@ -743,9 +743,11 @@ test('deux surveillants généraux : secteur de classes attribué par le directe
   assert.deepStrictEqual(s1.prof.secteur, ['2BACL-1', '2BACL-2']);
   assert.deepStrictEqual(s2.prof.secteur, ['2BACL-3']);
   assert.deepStrictEqual(call(g, { action: 'login', code: 'surv3-2027' }).prof.secteur, []);
-  // chacun garde l'accès à toutes les classes (remplacement du collègue absent)
-  assert.strictEqual(s1.classes.length, s2.classes.length);
-  assert.ok(s1.classes.length >= 3);
+  // chacun ne reçoit que son secteur ; sans secteur : tout le lycée
+  assert.deepStrictEqual(s1.classes.map(c => c.name), ['2BACL-1', '2BACL-2']);
+  assert.deepStrictEqual(s2.classes.map(c => c.name), ['2BACL-3']);
+  assert.ok(call(g, { action: 'login', code: 'surv3-2027' }).classes.length >= 3);
+  assert.match(call(g, { action: 'retardEntree', code: 'surv2-2027', classe: '2BACL-1', n: 1 }).error, /secteur/);
   const lst = call(g, { action: 'profs', code: 'admin999' }).profs.filter(p => p.name === 'Surveillant Deux')[0];
   assert.deepStrictEqual(lst.classes, ['2BACL-3']);
   assert.deepStrictEqual(call(g, { action: 'login', code: 'admin999' }).prof.secteur, []);

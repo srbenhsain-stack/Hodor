@@ -889,6 +889,10 @@
       <label class="field"><span>Rôle</span>
         <select id="pmRole"><option value="prof">Professeur</option><option value="directeur">Directeur</option><option value="censeur">Censeur</option><option value="surveillant">Surveillant général (1, 2…)</option></select></label>
       <p id="pmRoleHelp" class="muted small hidden"></p>
+      <div class="field hidden" id="pmSectMode"><span>Ce surveillant général suit</span>
+        <div class="seg seg2"><label class="seg-btn"><input type="radio" name="pmSect" value="tout" hidden> Tout le lycée</label>
+          <label class="seg-btn"><input type="radio" name="pmSect" value="choix" hidden> Classes choisies</label></div>
+        <small class="muted">Avec « Classes choisies », il ne voit et ne gère <b>que</b> ces classes. Seul le directeur peut changer ce choix.</small></div>
       <div class="field" id="pmClassesWrap"><span>Classes</span><small id="pmClassesHelp" class="muted"></small><div id="pmClasses" class="checks"></div></div>
       <p id="pmCodeNote" class="muted hidden"></p>
       <label class="field" id="pmCodeWrap"><span id="pmCodeLabel">Code provisoire</span>

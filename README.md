@@ -538,3 +538,9 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 - Import → paso 1 → « 🗑 Effacer la liste d'une classe »: elegir la clase y volver a escribir su nombre. Las ausencias se conservan. Reimportar una clase ya reemplaza su lista.
 - Listas con columnas Nom / Prénom separadas: se guarda el prénom (nueva columna « Prénom » en la hoja Élèves). La búsqueda muestra primero los que empiezan por el **nombre de familia** (« MARMAR Youssef ») y luego los prénoms (« ALAMI Maria »).
+
+## Surveillants: sólo su sector (v1.45)
+
+- En la ficha de un surveillant général el director elige **« Tout le lycée »** o **« Classes choisies »**.
+- Con clases elegidas, el surveillant **sólo ve y gestiona esas clases**: el servidor no le envía nada de las demás y rechaza cualquier acción sobre otra clase. Ya no hay botón « Toutes les classes ».
+- Sólo el director puede cambiar el sector.

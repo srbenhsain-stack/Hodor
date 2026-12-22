@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.44.1';
+  var VERSION = '1.45.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -4489,6 +4489,11 @@
   }
 
   /** Volet Professeurs : liste (comptes, mutations) ou suivi (cahier de textes, appels). */
+  function pmSectTout() {
+    var x = document.querySelector('input[name="pmSect"]:checked');
+    return !x || x.value === 'tout';
+  }
+
   /** Classes : pour un professeur (ses classes) ou un surveillant général (son secteur). */
   function pmRoleSync() {
     var r = $('pmRole').value, p = state.editProf;
@@ -4500,10 +4505,15 @@
     $('pmRoleHelp').classList.toggle('hidden', r !== 'surveillant');
     $('pmRoleHelp').innerHTML = '👮 Il peut y avoir plusieurs surveillants généraux : créez un compte pour chacun (ex. « Surveillant général 2 ») ' +
       'et cochez ci-dessous <b>son secteur</b>. Chacun voit d\'abord ses classes ; sans case cochée, il suit tout le lycée.';
-    $('pmClassesWrap').classList.toggle('hidden', r !== 'prof' && r !== 'surveillant');
+    $('pmSectMode').classList.toggle('hidden', r !== 'surveillant');
+    var tout = r === 'surveillant' && pmSectTout();
+    Array.prototype.forEach.call(document.querySelectorAll('#pmSectMode .seg-btn'), function (l) {
+      l.classList.toggle('active', l.querySelector('input').checked);
+    });
+    $('pmClassesWrap').classList.toggle('hidden', (r !== 'prof' && r !== 'surveillant') || tout);
     $('pmClassesWrap').querySelector('span').textContent = r === 'surveillant' ? 'Secteur (classes suivies)' : 'Classes';
     if ((state.profsData && state.profsData.classes || []).length) {
-      $('pmClassesHelp').textContent = r === 'surveillant' ? 'Secteur : cochez les classes suivies par ce surveillant général. Aucune case = toutes les classes.'
+      $('pmClassesHelp').textContent = r === 'surveillant' ? 'Cochez les classes de ce surveillant général : il ne verra que celles-ci.'
         : 'Cochez ses classes. Celles de l\'emploi du temps sont ajoutées automatiquement.';
     }
   }
@@ -5412,10 +5422,12 @@
     var dirOnly = role() !== 'directeur';
     Array.prototype.forEach.call($('pmRole').options, function (o) { o.disabled = dirOnly && o.value !== 'prof' && o.value !== $('pmRole').value; });
     $('pmRole').disabled = dirOnly && !!p && p.role !== 'prof';
+    var sectChoix = !!(p && p.role === 'surveillant' && p.classes.length && p.classes.indexOf('*') < 0);
+    document.querySelector('input[name="pmSect"][value="' + (sectChoix ? 'choix' : 'tout') + '"]').checked = true;
     pmRoleSync();
     $('pmClassesHelp').innerHTML = !all.length ? '⚠ Aucune classe pour l\'instant : importez d\'abord les listes d\'élèves (tuile <b>Importer</b>), ' +
         'ou enregistrez le professeur maintenant : il recevra ses classes à l\'import de l\'emploi du temps.'
-      : $('pmRole').value === 'surveillant' ? 'Secteur : cochez les classes suivies par ce surveillant général. Aucune case = toutes les classes.'
+      : $('pmRole').value === 'surveillant' ? 'Cochez les classes de ce surveillant général : il ne verra que celles-ci.'
       : 'Cochez ses classes. Celles de l\'emploi du temps sont ajoutées automatiquement.';
     $('pmClassesHelp').classList.toggle('warn-text', !all.length);
     $('pmClasses').innerHTML = byNiveau(all).map(function (g) {
@@ -5457,7 +5469,10 @@
     ev.preventDefault();
     var p = state.editProf;
     var role = $('pmRole').value;
-    var classes = role !== 'prof' && role !== 'surveillant' ? ['*'] :
+    if (role === 'surveillant' && !pmSectTout() && !$('pmClasses').querySelector('input:checked')) {
+      $('pmError').textContent = 'Cochez au moins une classe, ou choisissez « Tout le lycée ».'; return;
+    }
+    var classes = (role !== 'prof' && role !== 'surveillant') || (role === 'surveillant' && pmSectTout()) ? ['*'] :
       Array.prototype.map.call($('pmClasses').querySelectorAll('input:checked'), function (i) { return i.value; });
     var code = $('pmCode').value.trim();
     $('pmError').textContent = '';
@@ -6005,11 +6020,11 @@
 
   function renderDashboard(res) {
     state.dashRes = res;
-    var sect = secteur(), all = !sect.length || state.dashAll;
-    $('dashSect').innerHTML = sect.length ? '<div class="seg seg2"><button type="button" class="seg-btn' + (all ? '' : ' active') +
-      '" data-sect="mine">Mon secteur (' + sect.length + ' classe' + (sect.length > 1 ? 's' : '') + ')</button><button type="button" class="seg-btn' + (all ? ' active' : '') +
-      '" data-sect="all">Toutes les classes</button></div>' : '';
-    if (!all) res = Object.assign({}, res, { slots: res.slots.filter(function (x) { return sect.indexOf(x.classe) >= 0; }) });
+    var sect = secteur();
+    // secteur fixé par le directeur : le serveur n'envoie que ces classes
+    $('dashSect').innerHTML = sect.length ? '<p class="notice small" id="dashSectInfo">🔒 Votre secteur : <b>' + sect.map(esc).join(', ') +
+      '</b> (' + sect.length + ' classe' + (sect.length > 1 ? 's' : '') + ', choisies par le directeur)</p>' : '';
+    if (sect.length) res = Object.assign({}, res, { slots: res.slots.filter(function (x) { return sect.indexOf(x.classe) >= 0; }) });
     var isToday = res.date === today();
     var now = nowMinutes();
     var done = 0, todo = 0, abs = 0;
@@ -6670,6 +6685,7 @@
     $('pmDelete').addEventListener('click', onProfDelete);
     $('pmSuggest').addEventListener('click', function () { $('pmCode').value = suggestCode($('pmName').value); });
     $('pmRole').addEventListener('change', pmRoleSync);
+    $('pmSectMode').addEventListener('change', pmRoleSync);
     $('queueList').addEventListener('click', function (ev) {
       var id = ev.target.getAttribute && ev.target.getAttribute('data-del');
       if (!id || !confirm('Supprimer cet envoi en attente ? Il ne sera jamais envoyé.')) return;

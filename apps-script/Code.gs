@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.44.1';
+var API_VERSION = '1.45.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -133,6 +133,11 @@ function doPost(e) {
       Utilities.sleep(800); // ralentit les essais de codes au hasard
       return json_({ ok: false, auth: false, error: 'Code incorrect.' });
     }
+    SECTEUR_ = secteurOf_(prof);
+    // surveillant à secteur : il ne gère que ses classes
+    if (SECTEUR_ && req.classe && !SECTEUR_[String(req.classe).trim()]) {
+      return json_({ ok: false, error: 'Classe hors de votre secteur : ' + req.classe + '. Seul le directeur peut modifier votre secteur.' });
+    }
     switch (req.action) {
       case 'login':   return json_(login_(prof));
       case 'session': return json_(getSession_(prof, req));
@@ -208,6 +213,8 @@ function doPost(e) {
     }
   } catch (err) {
     return json_({ ok: false, error: String((err && err.message) || err) });
+  } finally {
+    SECTEUR_ = null;
   }
 }
 
@@ -726,6 +733,8 @@ function edtClassesOf_(name, edt) {
 }
 
 function allowedClasses_(prof, students) {
+  var sect = secteurOf_(prof);
+  if (sect) return students.order.filter(function (c) { return sect[c]; });
   if (isStaff_(prof) || prof.classes.indexOf('*') >= 0) return students.order.slice();
   var edt = readEdt_();
   var own = prof.classes.concat(edtClassesOf_(prof.name, edt)).filter(function (c, i, a) {
@@ -788,7 +797,43 @@ function deleteSessionRows_(sh, date, seance, classe) {
 /* Outils                                                              */
 /* ------------------------------------------------------------------ */
 
+/** Secteur du surveillant connecté (null = tout le lycée) : rien d'une autre classe ne sort du serveur. */
+var SECTEUR_ = null;
+
+function secteurOf_(prof) {
+  if (prof.role !== 'surveillant' || prof.classes.indexOf('*') >= 0) return null;
+  var s = {};
+  prof.classes.forEach(function (c) { if (c) s[c] = true; });
+  return Object.keys(s).length ? s : null;
+}
+
+/** Retire des réponses tout ce qui porte une classe hors du secteur (listes, compteurs, fiches…). */
+function filtreSecteur_(x, sect) {
+  if (Array.isArray(x)) {
+    return x.filter(function (e) {
+      if (e && typeof e === 'object' && !Array.isArray(e)) {
+        if (typeof e.classe === 'string' && e.classe && !sect[e.classe]) return false;
+        if (typeof e.name === 'string' && Array.isArray(e.students) && !sect[e.name]) return false;
+      }
+      return true;
+    }).map(function (e) { return filtreSecteur_(e, sect); });
+  }
+  if (x && typeof x === 'object' && !(x instanceof Date)) {
+    var o = {};
+    Object.keys(x).forEach(function (k) {
+      var v = x[k];
+      // listes de noms de classes (menus) : seulement celles du secteur
+      if (k === 'classes' && Array.isArray(v) && v.every(function (c) { return typeof c === 'string'; })) {
+        o[k] = v.filter(function (c) { return c === '*' || sect[c]; });
+      } else o[k] = filtreSecteur_(v, sect);
+    });
+    return o;
+  }
+  return x;
+}
+
 function json_(obj) {
+  if (SECTEUR_ && obj && obj.ok !== false) obj = filtreSecteur_(obj, SECTEUR_);
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }

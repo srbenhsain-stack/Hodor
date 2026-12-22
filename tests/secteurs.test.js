@@ -43,6 +43,9 @@ const SHOTS = path.join(__dirname, 'screenshots');
     const item = page.locator('#profList .prof-item', { hasText: name });
     await item.locator('button', { hasText: 'Modifier' }).first().click();
     await page.waitForSelector('#profModal:not(.hidden)');
+    assert.ok(await page.isHidden('#pmMatiere'));
+    assert.ok(await page.isHidden('#pmClassesWrap'));               // « Tout le lycée » par défaut
+    await page.click('#pmSectMode label:has(input[value="choix"])');
     assert.ok(await page.isVisible('#pmClassesWrap'));
     assert.match(await page.textContent('#pmClassesWrap'), /Secteur/);
     for (const c of classes) await page.check('#pmClasses input[value="' + c + '"]');
@@ -61,20 +64,24 @@ const SHOTS = path.join(__dirname, 'screenshots');
     ok('le directeur attribue un secteur à chaque surveillant général');
 
     await login('surv222');
-    await page.waitForSelector('#dashSect [data-sect]');
+    await page.waitForSelector('#dashSectInfo');
+    assert.match(await page.textContent('#dashSectInfo'), /2BACL-3/);
     await page.waitForSelector('#dashList .slot');
     let txt = await page.textContent('#dashList');
     assert.match(txt, /2BACL-3/);
     assert.doesNotMatch(txt, /2BACL-1/);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: path.join(SHOTS, 'secteurs-1-surveillant2.png') });
-    await page.click('#dashSect [data-sect="all"]');
-    assert.match(await page.textContent('#dashList'), /2BACL-1/);
+    assert.strictEqual(await page.$$('#dashSect [data-sect]').then(x => x.length), 0);   // plus de bouton « Toutes les classes »
+    // le serveur refuse les autres classes et ne les envoie pas
+    assert.match(call(g, { action: 'retardEntree', code: 'surv222', classe: '2BACL-1', n: 1 }).error, /secteur/);
+    assert.deepStrictEqual(call(g, { action: 'login', code: 'surv222' }).classes.map(c => c.name), ['2BACL-3']);
+    assert.doesNotMatch(JSON.stringify(call(g, { action: 'dashboard', code: 'surv222' })), /2BACL-1/);
     await page.click('.tab[data-tab="Suivi"]');
     assert.strictEqual(await page.inputValue('#repNiveau'), '__sect');
     const cls = await page.$$eval('#repClasse option', o => o.map(x => x.value).filter(Boolean));
     assert.deepStrictEqual(cls, ['2BACL-3']);
-    ok('le surveillant 2 voit son secteur (et peut afficher toutes les classes)');
+    ok('le surveillant 2 ne voit et ne gère que son secteur (le serveur refuse les autres classes)');
 
     await login('cens111');
     assert.ok(await page.isHidden('.tab[data-tab="Suivi"]'));
