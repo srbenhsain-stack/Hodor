@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.40.1';
+var API_VERSION = '1.41.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -78,7 +78,7 @@ var GESTION_ELEVES = ['directeur', 'surveillant']; // justifications, convocatio
 var TYPES_COMPORT = ['Bavardage', 'Téléphone', 'Insolence', 'Refus de travailler', 'Triche', 'Violence',
                      'Matériel oublié', 'Retards répétés', 'Autre', 'Positif'];
 var GRAVITES = ['Léger', 'Moyen', 'Grave'];
-var STATUTS_RAPPORT = ['Nouveau', 'Vu', 'Traité'];
+var STATUTS_RAPPORT = ['Nouveau', 'Vu', 'Traité', 'Archivé'];
 var STATUTS_CONVOC = ['À envoyer', 'Envoyée', 'Venu', 'Non venu', 'Annulée'];
 var POUR_AVIS = ['Tous', 'Professeurs', 'Administration'];
 var HEAD_CONGES = ['Professeur', 'Du', 'Au', 'Motif', 'Remplaçant'];

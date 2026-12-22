@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.40.1';
+  var VERSION = '1.41.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3193,8 +3193,21 @@
 
   function gravClass(g) { return g === 'Grave' ? 'absent' : g === 'Moyen' ? 'retard' : g === 'Positif' ? 'ok' : 'info'; }
 
+  /** Dans la fiche de l'élève : cases « Traité » et « Archiver » en un geste. */
+  function rapportFicheActions(r) {
+    if (!can('traiter')) return '';
+    var id = esc(r.id), tr = r.statut === 'Traité' || r.statut === 'Archivé';
+    return '<div class="rap-fa">' +
+      '<button type="button" class="rap-box' + (tr ? ' on' : '') + '" data-rapf="' + (tr ? 'Vu' : 'Traité') + '" data-id="' + id + '"' + (r.statut === 'Archivé' ? ' disabled' : '') + '>' +
+        (tr ? '☑' : '☐') + ' Traité</button>' +
+      (r.statut === 'Archivé'
+        ? '<button type="button" class="rap-box arch on" data-rapf="Traité" data-id="' + id + '">🗄 Archivé · rétablir</button>'
+        : '<button type="button" class="rap-box arch" data-rapf="Archivé" data-id="' + id + '">🗄 Archiver</button>') +
+      '</div>';
+  }
+
   function rapportHtml(r, actions) {
-    return '<div class="rap-item g-' + gravClass(r.gravite) + '">' +
+    return '<div class="rap-item g-' + gravClass(r.gravite) + (r.statut === 'Archivé' ? ' arch' : '') + '">' +
       '<div class="row"><b>' + esc(r.name) + '</b><span class="chip ' + gravClass(r.gravite) + '">' + esc(r.type) +
         (r.type !== 'Positif' ? ' · ' + esc(r.gravite) : '') + '</span></div>' +
       '<div class="muted small">' + esc(r.classe) + ' · N° ' + esc(r.n) + ' · ' + fmtDate(r.date) + ' ' + esc(r.heure) +
@@ -3203,9 +3216,12 @@
       (r.mesure && r.mesure !== 'Aucune' ? '<div class="muted small">Mesure : ' + esc(r.mesure) + '</div>' : '') +
       '<div class="rap-foot"><span class="tag st-' + esc(r.statut).toLowerCase() + '">' + esc(r.statut) + '</span>' +
         (r.suivi ? ' <span class="muted small">' + esc(r.suivi) + '</span>' : '') + '</div>' +
-      (actions && can('traiter') ? '<div class="hist-actions">' +
+      (actions === 'fiche' ? rapportFicheActions(r) : '') +
+      (actions === true && can('traiter') ? '<div class="hist-actions">' +
         (r.statut === 'Nouveau' ? '<button type="button" class="btn-link" data-rap="Vu" data-id="' + esc(r.id) + '">✓ Vu</button>' : '') +
-        (r.statut !== 'Traité' ? '<button type="button" class="btn-link" data-rap="Traité" data-id="' + esc(r.id) + '">Traité…</button>' : '') +
+        (r.statut !== 'Traité' && r.statut !== 'Archivé' ? '<button type="button" class="btn-link" data-rap="Traité" data-id="' + esc(r.id) + '">Traité…</button>' : '') +
+        (r.statut === 'Traité' ? '<button type="button" class="btn-link" data-rap="Archivé" data-id="' + esc(r.id) + '">🗄 Archiver</button>' : '') +
+        (r.statut === 'Archivé' ? '<button type="button" class="btn-link" data-rap="Traité" data-id="' + esc(r.id) + '" data-noprompt="1">↩ Désarchiver</button>' : '') +
         '<button type="button" class="btn-link" data-rapconv="' + esc(r.id) + '">✉ Convoquer</button>' +
         '<button type="button" class="btn-link" data-rapfiche="' + esc(r.id) + '">Fiche élève</button></div>' : '') +
     '</div>';
@@ -3213,7 +3229,7 @@
 
   function renderRapports() {
     var f = $('rFiltre').value;
-    var list = (state.rapports || []).filter(function (r) { return !f || r.statut === f; });
+    var list = (state.rapports || []).filter(function (r) { return f ? r.statut === f : r.statut !== 'Archivé'; });
     if (isStaff()) {
       var rank = function (r) { return (r.statut === 'Nouveau' ? 0 : 2) + (r.gravite === 'Grave' ? 0 : 1); };
       list = list.slice().sort(function (a, b) { return rank(a) - rank(b) || (b.date + b.heure).localeCompare(a.date + a.heure); });
@@ -3228,7 +3244,7 @@
     if ((id = t.getAttribute('data-id')) && t.getAttribute('data-rap')) {
       var statut = t.getAttribute('data-rap');
       var suivi = null;
-      if (statut === 'Traité') {
+      if (statut === 'Traité' && !t.getAttribute('data-noprompt')) {
         suivi = prompt('Suivi (facultatif) : ce qui a été fait', (find(id) || {}).suivi || '');
         if (suivi === null) return;
       }
@@ -4498,6 +4514,40 @@
   /* Fiche élève (historique + comportement + convocations)           */
   /* ================================================================ */
 
+  function ficheRapportsHtml(list) {
+    var actifs = list.filter(function (r) { return r.statut !== 'Archivé'; }), arch = list.filter(function (r) { return r.statut === 'Archivé'; });
+    var aTraiter = actifs.filter(function (r) { return r.statut !== 'Traité' && r.type !== 'Positif'; }).length;
+    return '<div id="hRaps"><h4 class="hist-t">Comportement (' + actifs.length + ')' + (aTraiter ? ' · <span class="bad-t">' + aTraiter + ' à traiter</span>' : '') + '</h4>' +
+      (actifs.length ? actifs.map(function (r) { return rapportHtml(r, 'fiche'); }).join('') : '<p class="muted small">Aucun rapport en cours.</p>') +
+      (arch.length ? '<details class="rap-arch"><summary>🗄 Rapports archivés (' + arch.length + ')</summary>' +
+        arch.map(function (r) { return rapportHtml(r, 'fiche'); }).join('') + '</details>' : '') + '</div>';
+  }
+
+  /** Traité / archivé depuis la fiche de l'élève. */
+  function onFicheRapport(ev) {
+    var b = ev.target.closest && ev.target.closest('[data-rapf]');
+    var h = state.hist;
+    if (!b || !h || !h.fiche) return;
+    var id = b.getAttribute('data-id'), statut = b.getAttribute('data-rapf');
+    var r = h.fiche.rapports.filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+    var suivi = null;
+    if (statut === 'Traité' && r.statut !== 'Archivé') {
+      suivi = prompt('Ce qui a été fait (facultatif)', r.suivi || '');
+      if (suivi === null) return;
+    }
+    if (statut === 'Archivé' && r.statut !== 'Traité' && !confirm('Archiver ce rapport ? Il sera aussi marqué traité et disparaîtra de la liste du directeur (il reste dans la fiche).')) return;
+    b.disabled = true;
+    api('traiterRapport', { id: id, statut: statut, suivi: suivi }).then(function () {
+      r.statut = statut;
+      if (suivi != null) r.suivi = suivi;
+      $('hRaps').outerHTML = ficheRapportsHtml(h.fiche.rapports);
+      (state.rapports || []).forEach(function (x) { if (x.id === id) { x.statut = statut; if (suivi != null) x.suivi = suivi; } });
+      toast(statut === 'Archivé' ? '🗄 Archivé : il ne s\'affiche plus chez le directeur' : statut === 'Traité' ? '✓ Traité' : 'Remis à traiter', 'ok');
+      loadRapAlert();
+    }).catch(function (err) { b.disabled = false; toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
+  }
+
   function loadFiche() {
     var h = state.hist;
     var box = $('hFiche');
@@ -4513,8 +4563,7 @@
           (res.contact ? '<small>' + contactLine(res.contact) + (res.contact.remarque ? ' · ' + esc(res.contact.remarque) : '') + '</small>' : '<small class="warn-text">Aucun contact enregistré</small>') +
           '</span><button type="button" class="btn-outline btn-small-x" id="hContactBtn">' + (res.contact ? '✎ Modifier' : '+ Ajouter') + '</button></div>' +
           (res.contact && res.contact.tel1 ? '<div class="pc-tels">' + telHtml(res.contact, st.name || '', h.classe) + '</div>' : '') + '</div>' : '') +
-        '<h4 class="hist-t">Comportement (' + res.rapports.length + ')</h4>' +
-        (res.rapports.length ? res.rapports.map(function (r) { return rapportHtml(r, false); }).join('') : '<p class="muted small">Aucun rapport.</p>') +
+        ficheRapportsHtml(res.rapports) +
         '<h4 class="hist-t">Retards à l\'entrée (' + res.entrees.length + ')</h4>' +
         (res.entrees.length ? res.entrees.map(function (e) {
           return '<div class="small">' + fmtDate(e.date) + ' à ' + esc(e.heure) + (e.motif ? ' · ' + esc(e.motif) : '') + '</div>';
@@ -4605,6 +4654,7 @@
     $('rSend').addEventListener('click', onRapportSend);
     $('rFiltre').addEventListener('change', renderRapports);
     $('rList').addEventListener('click', onRapportAction);
+    $('hFiche').addEventListener('click', onFicheRapport);
     $('hFiche').addEventListener('click', onRapportAction);
     $('cahBtn').addEventListener('click', loadCahier);
     $('bilBtn').addEventListener('click', function () { loadBilan().catch(function () {}); });

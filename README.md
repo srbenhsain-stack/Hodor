@@ -515,3 +515,10 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Filières (v1.40.1): Lettres et Sciences Humaines – Option Lettres / – Option Sciences Humaines (sin opción de idioma); Sciences Physiques (PC), SVT, Sciences Mathématiques A (SM-A) y B (SM-B), cada una con Option arabe / Option française. Códigos: 2BACSMA-1, 2BACSM-A-1, 2BACSMBF-2…
 - Se deduce del nombre de la clase: TCS / TCL / TCT, 1BACSEXP, 1BACSM, 1BACSE, 1BACL, 1BACSH, 2BACSVT, 2BACPC, 2BACSM, 2BACSE, 2BACL, 2BACSH. **Opción francesa** si el código lleva BIOF, FR o una F pegada a la filière (TCSF-1, 2BACPCF-2, 2BACSVT-BIOF-1); si no, opción árabe.
 - « ⬇ Listes (Excel) » y « 🖨 لائحة التلاميذ » exportan/imprimen exactamente las clases elegidas.
+
+## Rapports traités y archivados desde la ficha del alumno (v1.41)
+
+- En la ficha del alumno, cada rapport de comportamiento tiene dos botones: **☐ Traité** y **🗄 Archiver**.
+- Archivado: desaparece de la lista de Rapports del director y de los avisos; sigue en la ficha, en « Rapports archivés », y se puede « rétablir ». No se borra nada.
+- En la lista de Rapports: filtro « En cours » por defecto; « Archivé » para ver los archivados.
+- Prueba: `node tests/rapport-fiche.test.js`.

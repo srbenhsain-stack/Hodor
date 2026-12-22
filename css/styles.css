@@ -1108,3 +1108,12 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 }
 .exp-filtres { display: grid; grid-template-columns: 1fr; gap: 0; }
 .exp-filtres > p { grid-column: 1 / -1; margin: 0 0 4px; }
+/* rapport : traité / archivé depuis la fiche */
+.rap-fa { display: flex; gap: 8px; margin-top: 8px; }
+.rap-box { flex: 1; padding: 9px 8px; border-radius: 10px; border: 2px solid #16a34a; background: #fff; color: #15803d; font-weight: 700; font-size: 14px; cursor: pointer; }
+.rap-box.on { background: #16a34a; color: #fff; }
+.rap-box.arch { border-color: #64748b; color: #475569; }
+.rap-box.arch.on { background: #e2e8f0; color: #334155; }
+.rap-box:disabled { opacity: .5; }
+.rap-item.arch { opacity: .7; }
+.rap-arch summary { cursor: pointer; color: #475569; margin: 8px 0; font-weight: 600; }
