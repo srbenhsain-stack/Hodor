@@ -453,3 +453,11 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Solo la abren los destinatarios del aviso. Los archivos se guardan en la carpeta privada de Drive « Hodor · Notes ministérielles et avis » (no compartirla). Al borrar el aviso, el archivo va a la papelera.
 - Hay que actualizar Apps Script (nueva versión) y aceptar de nuevo el permiso de Drive si Google lo pide.
 - Prueba: `node tests/avis-piece-jointe.test.js`.
+
+## Dos surveillants generales y censeur (v1.34)
+
+- Cada **surveillant général** puede tener su **secteur** (sus clases). El director lo asigna en Profs → Modifier → rol « Surveillant général » → casillas « Secteur ». Sin ninguna casilla marcada = todas las clases.
+- El surveillant ve por defecto « Mon secteur » en Aujourd'hui y en Suivi, y puede pasar a « Toutes les classes » (por ejemplo si su compañero falta).
+- Para el **segundo surveillant**: Profs → « + Ajouter un professeur » → rol Surveillant général, código provisional y secteur.
+- El **censeur** ya no ve las ausencias de los alumnos (ni pestaña Suivi, ni buscador de alumnos, ni hoja de ausencias) ni las Notes CC.
+- Prueba: `node tests/secteurs.test.js`.

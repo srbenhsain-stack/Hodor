@@ -714,6 +714,24 @@ test('avis : note ministérielle jointe (PDF ou photo), ouverte par les destinat
   assert.strictEqual(g.ctx.DriveApp.__files[fid].trashed, true);
 });
 
+test('deux surveillants généraux : secteur de classes attribué par le directeur', () => {
+  const g = createGas();
+  seed(g);
+  assert.ok(call(g, { action: 'saveProf', code: 'admin999', name: 'Surveillant Un', role: 'surveillant', classes: ['2BACL-1', '2BACL-2'], profCode: 'surv1-2027' }).ok);
+  assert.ok(call(g, { action: 'saveProf', code: 'admin999', name: 'Surveillant Deux', role: 'surveillant', classes: ['2BACL-3'], profCode: 'surv2-2027' }).ok);
+  assert.ok(call(g, { action: 'saveProf', code: 'admin999', name: 'Surveillant Trois', role: 'surveillant', classes: [], profCode: 'surv3-2027' }).ok);
+  const s1 = call(g, { action: 'login', code: 'surv1-2027' }), s2 = call(g, { action: 'login', code: 'surv2-2027' });
+  assert.deepStrictEqual(s1.prof.secteur, ['2BACL-1', '2BACL-2']);
+  assert.deepStrictEqual(s2.prof.secteur, ['2BACL-3']);
+  assert.deepStrictEqual(call(g, { action: 'login', code: 'surv3-2027' }).prof.secteur, []);
+  // chacun garde l'accès à toutes les classes (remplacement du collègue absent)
+  assert.strictEqual(s1.classes.length, s2.classes.length);
+  assert.ok(s1.classes.length >= 3);
+  const lst = call(g, { action: 'profs', code: 'admin999' }).profs.filter(p => p.name === 'Surveillant Deux')[0];
+  assert.deepStrictEqual(lst.classes, ['2BACL-3']);
+  assert.deepStrictEqual(call(g, { action: 'login', code: 'admin999' }).prof.secteur, []);
+});
+
 test('contrôle du jour : tâches des professeurs, de la surveillance, du censeur et de la direction', () => {
   const g = createGas();
   seed(g);

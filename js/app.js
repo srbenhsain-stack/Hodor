@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.33.0';
+  var VERSION = '1.34.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -134,7 +134,7 @@
       name: res.prof.name, matiere: res.prof.matiere || '', role: res.prof.role,
       mustChange: !!res.prof.mustChange, classes: res.classes, edt: res.edt || [],
       vacances: res.vacances || [], motifs: res.motifs || null, avis: res.avis || [], updated: Date.now(),
-      api: res.api || ''
+      api: res.api || '', secteur: res.prof.secteur || []
     };
     writeJSON(LS.profile, state.profile);
   }
@@ -1135,7 +1135,7 @@
 
   function showScreen(name) {
     if ((name === 'Appel' || name === 'Notes' || name === 'Jour') && isStaff()) name = 'Direction';
-    if (name === 'Suivi' && state.profile && !isStaff()) name = 'Jour';
+    if (name === 'Suivi' && state.profile && !canSuivi()) name = isStaff() ? 'Direction' : 'Jour';
     ['Login', 'Code', 'Jour', 'Appel', 'Suivi', 'Rapports', 'Notes', 'Direction', 'Compte'].forEach(function (s) {
       $('screen' + s).classList.toggle('hidden', s !== name);
     });
@@ -1341,16 +1341,19 @@
     if (cur && hasClass(cur)) sel.value = cur;
 
     var niv = $('repNiveau'), ncur = niv.value;
-    niv.innerHTML = '<option value="">Tous</option>' +
+    var sect = secteur();
+    niv.innerHTML = (sect.length ? '<option value="__sect">Mon secteur</option>' : '') + '<option value="">Tous</option>' +
       groups.map(function (g) { return '<option value="' + esc(g.niveau) + '">' + esc(g.niveau) + '</option>'; }).join('');
-    if (ncur && groups.some(function (g) { return g.niveau === ncur; })) niv.value = ncur;
+    if (ncur && (ncur === '__sect' ? sect.length : groups.some(function (g) { return g.niveau === ncur; }))) niv.value = ncur;
+    else if (sect.length) niv.value = '__sect';
     fillRepClasses();
   }
 
   function fillRepClasses() {
     var names = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
-    var niv = $('repNiveau').value;
-    if (niv) names = names.filter(function (c) { return niveauOf(c) === niv; });
+    var niv = $('repNiveau').value, sect = secteur();
+    if (niv === '__sect') names = names.filter(function (c) { return sect.indexOf(c) >= 0; });
+    else if (niv) names = names.filter(function (c) { return niveauOf(c) === niv; });
     var rep = $('repClasse'), rcur = rep.value;
     rep.innerHTML = (names.length > 1 ? '<option value="">' + 'Toutes' + '</option>' : '') +
       names.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
@@ -1690,7 +1693,10 @@
     btn.textContent = 'Chargement…';
     var classe = $('repClasse').value, niv = $('repNiveau').value;
     api('report', { from: from, to: to, classe: classe }).then(function (res) {
-      var rows = niv && !classe ? res.rows.filter(function (r) { return niveauOf(r.classe) === niv; }) : res.rows;
+      var sect = secteur();
+      var rows = niv && !classe ? res.rows.filter(function (r) {
+        return niv === '__sect' ? sect.indexOf(r.classe) >= 0 : niveauOf(r.classe) === niv;
+      }) : res.rows;
       state.report = { from: from, to: to, classe: classe, niveau: niv, rows: rows };
       renderReport();
     }).catch(function (err) {
@@ -3530,6 +3536,17 @@
   }
 
   /** Volet Professeurs : liste (comptes, mutations) ou suivi (cahier de textes, appels). */
+  /** Classes : pour un professeur (ses classes) ou un surveillant général (son secteur). */
+  function pmRoleSync() {
+    var r = $('pmRole').value;
+    $('pmClassesWrap').classList.toggle('hidden', r !== 'prof' && r !== 'surveillant');
+    $('pmClassesWrap').querySelector('span').textContent = r === 'surveillant' ? 'Secteur (classes suivies)' : 'Classes';
+    if ((state.profsData && state.profsData.classes || []).length) {
+      $('pmClassesHelp').textContent = r === 'surveillant' ? 'Secteur : cochez les classes suivies par ce surveillant général. Aucune case = toutes les classes.'
+        : 'Cochez ses classes. Celles de l\'emploi du temps sont ajoutées automatiquement.';
+    }
+  }
+
   function setProfSeg(p) {
     state.profSeg = p;
     document.querySelectorAll('#profSeg [data-prs]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-prs') === p); });
@@ -3832,6 +3849,9 @@
   function isStaff() { return !!state.profile && role() !== 'prof'; }
   function can(what) { return isStaff() && (PERMS[what] || []).indexOf(role()) >= 0; }
   function isAdmin() { return isStaff(); }
+  /** Secteur du surveillant général (classes attribuées par le directeur) ; [] = toutes. */
+  function secteur() { return role() === 'surveillant' ? (state.profile.secteur || []) : []; }
+  function canSuivi() { return isStaff() && role() !== 'censeur'; }
   function canPane(name) {
     var b = document.querySelector('.seg-btn[data-dir="' + name + '"]');
     var r = b && b.getAttribute('data-roles');
@@ -3865,7 +3885,11 @@
     $('tabJour').classList.toggle('hidden', staff);
     $('tabNotes').classList.toggle('hidden', staff);
     // le décompte hebdomadaire / mensuel des absences est le travail de la surveillance, pas du professeur
-    document.querySelector('.tab[data-tab="Suivi"]').classList.toggle('hidden', !staff);
+    // absences des élèves : directeur et surveillants (pas le censeur ni les professeurs)
+    document.querySelector('.tab[data-tab="Suivi"]').classList.toggle('hidden', !canSuivi());
+    $('elSearchBox').classList.toggle('hidden', !canSuivi());
+    $('feuilleBox').classList.toggle('hidden', !canSuivi());
+    $('dashAbsBox').classList.toggle('hidden', !canSuivi());
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
     $('dirTitle').textContent = ROLE_TAB[role()] === 'Censeur' ? 'Censeur · الناظر' :
       ROLE_TAB[role()] === 'Surveillance' ? 'Surveillance générale · الحراسة العامة' : 'Direction · الإدارة';
@@ -4295,7 +4319,8 @@
       return ((a.role === 'prof') - (b.role === 'prof')) || a.name.localeCompare(b.name);
     });
     $('profList').innerHTML = list.map(function (p) {
-      var classes = p.role !== 'prof' || p.classes.indexOf('*') >= 0 ? 'Toutes les classes' :
+      var classes = p.role === 'surveillant' && p.classes.indexOf('*') < 0 && p.classes.length ? 'Secteur : ' + p.classes.join(', ') :
+        p.role !== 'prof' || p.classes.indexOf('*') >= 0 ? 'Toutes les classes' :
         p.classes.concat((p.edtClasses || []).map(function (c) { return c + ' (horaire)'; })).join(', ') || 'Aucune classe';
       return '<div class="prof-item"><div><b>' + esc(p.name) + (p.self ? ' <span class="muted small" style="display:inline">(vous)</span>' : '') + '</b>' +
         '<span class="muted small">' + (p.matiere ? esc(p.matiere) + ' · ' : '') + esc(classes) + '</span>' +
@@ -4338,15 +4363,15 @@
     var dirOnly = role() !== 'directeur';
     Array.prototype.forEach.call($('pmRole').options, function (o) { o.disabled = dirOnly && o.value !== 'prof' && o.value !== $('pmRole').value; });
     $('pmRole').disabled = dirOnly && !!p && p.role !== 'prof';
-    $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value !== 'prof');
-    $('pmClassesHelp').innerHTML = all.length
-      ? 'Cochez ses classes. Celles de l\'emploi du temps sont ajoutées automatiquement.'
-      : '⚠ Aucune classe pour l\'instant : importez d\'abord les listes d\'élèves (tuile <b>Importer</b>), ' +
-        'ou enregistrez le professeur maintenant : il recevra ses classes à l\'import de l\'emploi du temps.';
+    pmRoleSync();
+    $('pmClassesHelp').innerHTML = !all.length ? '⚠ Aucune classe pour l\'instant : importez d\'abord les listes d\'élèves (tuile <b>Importer</b>), ' +
+        'ou enregistrez le professeur maintenant : il recevra ses classes à l\'import de l\'emploi du temps.'
+      : $('pmRole').value === 'surveillant' ? 'Secteur : cochez les classes suivies par ce surveillant général. Aucune case = toutes les classes.'
+      : 'Cochez ses classes. Celles de l\'emploi du temps sont ajoutées automatiquement.';
     $('pmClassesHelp').classList.toggle('warn-text', !all.length);
     $('pmClasses').innerHTML = byNiveau(all).map(function (g) {
       return '<p class="niv-title">' + esc(g.niveau) + '</p>' + g.classes.map(function (c) {
-        var on = p && (p.classes.indexOf(c) >= 0 || p.classes.indexOf('*') >= 0);
+        var on = p && (p.classes.indexOf(c) >= 0 || (p.classes.indexOf('*') >= 0 && p.role === 'prof'));
         return '<label><input type="checkbox" value="' + esc(c) + '"' + (on ? ' checked' : '') + '> ' + esc(c) + '</label>';
       }).join('');
     }).join('');
@@ -4383,7 +4408,7 @@
     ev.preventDefault();
     var p = state.editProf;
     var role = $('pmRole').value;
-    var classes = role !== 'prof' ? ['*'] :
+    var classes = role !== 'prof' && role !== 'surveillant' ? ['*'] :
       Array.prototype.map.call($('pmClasses').querySelectorAll('input:checked'), function (i) { return i.value; });
     var code = $('pmCode').value.trim();
     $('pmError').textContent = '';
@@ -4877,6 +4902,12 @@
   }
 
   function renderDashboard(res) {
+    state.dashRes = res;
+    var sect = secteur(), all = !sect.length || state.dashAll;
+    $('dashSect').innerHTML = sect.length ? '<div class="seg seg2"><button type="button" class="seg-btn' + (all ? '' : ' active') +
+      '" data-sect="mine">Mon secteur (' + sect.length + ' classe' + (sect.length > 1 ? 's' : '') + ')</button><button type="button" class="seg-btn' + (all ? ' active' : '') +
+      '" data-sect="all">Toutes les classes</button></div>' : '';
+    if (!all) res = Object.assign({}, res, { slots: res.slots.filter(function (x) { return sect.indexOf(x.classe) >= 0; }) });
     var isToday = res.date === today();
     var now = nowMinutes();
     var done = 0, todo = 0, abs = 0;
@@ -4896,7 +4927,7 @@
         done++;
         abs += s.appel.absents;
         cls = 'done';
-        st = s.appel.absents || s.appel.retards ?
+        st = !canSuivi() ? '✔ Appel fait' : s.appel.absents || s.appel.retards ?
           '✔ ' + s.appel.absents + ' abs.' + (s.appel.retards ? '<br>' + s.appel.retards + ' ret.' : '') : '✔ Tous présents';
       } else {
         todo++;
@@ -5396,6 +5427,12 @@
     $('refreshBtn').addEventListener('click', function () { refreshProfile(true); });
     $('logoutBtn').addEventListener('click', function () { logout(false); });
     $('changeCodeBtn').addEventListener('click', function () { showCodeScreen(false); });
+    $('dashSect').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-sect]');
+      if (!b || !state.dashRes) return;
+      state.dashAll = b.getAttribute('data-sect') === 'all';
+      renderDashboard(state.dashRes);
+    });
     $('profSeg').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-prs]');
       if (b) setProfSeg(b.getAttribute('data-prs'));
@@ -5525,9 +5562,7 @@
     $('pmCancel').addEventListener('click', closeProfModal);
     $('pmDelete').addEventListener('click', onProfDelete);
     $('pmSuggest').addEventListener('click', function () { $('pmCode').value = suggestCode($('pmName').value); });
-    $('pmRole').addEventListener('change', function () {
-      $('pmClassesWrap').classList.toggle('hidden', $('pmRole').value !== 'prof');
-    });
+    $('pmRole').addEventListener('change', pmRoleSync);
     $('queueList').addEventListener('click', function (ev) {
       var id = ev.target.getAttribute && ev.target.getAttribute('data-del');
       if (!id || !confirm('Supprimer cet envoi en attente ? Il ne sera jamais envoyé.')) return;

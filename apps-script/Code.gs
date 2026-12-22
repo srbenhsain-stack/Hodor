@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.33.0';
+var API_VERSION = '1.34.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -216,7 +216,8 @@ function login_(prof) {
   return {
     ok: true,
     api: API_VERSION,
-    prof: { name: prof.name, matiere: prof.matiere, role: prof.role, mustChange: !prof.personal },
+    prof: { name: prof.name, matiere: prof.matiere, role: prof.role, mustChange: !prof.personal,
+            secteur: prof.role === 'surveillant' ? prof.classes.filter(function (c) { return c !== '*' && all.byClass[c]; }) : [] },
     classes: classes,
     seances: SEANCES,
     edt: edtOf_(prof),
@@ -545,7 +546,8 @@ function saveProf_(prof, req) {
   if (role !== 'prof' && prof.role !== 'directeur') throw new Error('Seul le directeur peut attribuer un rôle de direction.');
   var all = readStudents_().order;
   var classes = (Array.isArray(req.classes) ? req.classes : []).map(String);
-  if (role !== 'prof' || classes.indexOf('*') >= 0) classes = ['*'];
+  // professeur : ses classes ; surveillant général : son secteur (vide = toutes les classes)
+  if ((role !== 'prof' && role !== 'surveillant') || classes.indexOf('*') >= 0 || (role === 'surveillant' && !classes.length)) classes = ['*'];
   classes.forEach(function (c) {
     if (c !== '*' && all.indexOf(c) < 0) throw new Error('Classe inconnue : ' + c);
   });
