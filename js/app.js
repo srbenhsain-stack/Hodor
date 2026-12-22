@@ -700,6 +700,104 @@
     });
   }
 
+  /* ---------- Liste des professeurs (directeur) ---------- */
+
+  function prHeadKey(h) {
+    h = normHead(h);
+    if (!h) return '';
+    if (/^(nom et prenom|nom complet|nom & prenom|الاسم الكامل)/.test(h)) return 'full';
+    if (/^(prenom|الاسم)/.test(h)) return 'prenom';
+    if (/^(nom|النسب|name)/.test(h)) return 'nom';
+    if (/^(matiere|discipline|المادة)/.test(h)) return 'matiere';
+    if (/^(classe|niveau|الأقسام|القسم)/.test(h)) return 'classes';
+    if (/^(role|fonction|المهمة)/.test(h)) return 'role';
+    return '';
+  }
+
+  function loadImpPr(sheets) {
+    var out = [];
+    sheets.forEach(function (sh) {
+      var rows = sh.rows || [], head = -1, map = {};
+      for (var i = 0; i < Math.min(rows.length, 15) && head < 0; i++) {
+        var m = {};
+        (rows[i] || []).forEach(function (c, j) { var k = prHeadKey(c); if (k && !(k in m)) m[k] = j; });
+        if ('nom' in m || 'full' in m) { head = i; map = m; }
+      }
+      if (head < 0) return;
+      rows.slice(head + 1).forEach(function (r) {
+        var g = function (k) { return k in map ? String(r[map[k]] == null ? '' : r[map[k]]).trim() : ''; };
+        var nom = g('nom'), prenom = g('prenom');
+        if (!nom && g('full')) { var w = g('full').split(/\s+/); prenom = w.length > 1 ? w[0] : ''; nom = w.length > 1 ? w.slice(1).join(' ') : w[0]; }
+        if (!nom) return;
+        out.push({ nom: nom, prenom: prenom, matiere: g('matiere'), classes: g('classes'), role: g('role') });
+      });
+    });
+    if (!out.length) throw new Error('Aucune ligne reconnue : il faut au moins une colonne « Nom » (voir le modèle Excel).');
+    state.impPr = out;
+    $('impPrOut').innerHTML = '<p><b>' + out.length + ' personne' + (out.length > 1 ? 's' : '') + '</b> à ajouter :</p>' +
+      '<div class="tbl-wrap"><table class="pr-tbl"><thead><tr><th>Nom</th><th>Matière</th><th>Classes</th><th>Rôle</th></tr></thead><tbody>' +
+      out.slice(0, 80).map(function (x) {
+        return '<tr><td>' + esc((x.prenom ? x.prenom + ' ' : '') + x.nom) + '</td><td>' + esc(x.matiere) + '</td><td>' + esc(x.classes) +
+          '</td><td>' + esc(x.role || 'Professeur') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' + (out.length > 80 ? '<p class="muted small">… et ' + (out.length - 80) + ' autres.</p>' : '') +
+      '<button id="impPrGo" type="button" class="btn-primary btn-block">Créer les ' + out.length + ' comptes</button><div id="impPrRes"></div>';
+  }
+
+  function onImpPrClick(ev) {
+    var id = ev.target.id;
+    if (id === 'impPrPrint') { printPrFiches(); return; }
+    if (id === 'impPrXlsx') { prXlsx(); return; }
+    if (id !== 'impPrGo' || !state.impPr) return;
+    if (!confirm('Créer ' + state.impPr.length + ' comptes avec un code provisoire ?')) return;
+    ev.target.disabled = true;
+    api('importProfs', { profs: state.impPr }).then(function (res) {
+      state.impPrRes = res.ajoutes;
+      state.profsData = null;
+      $('impPrRes').innerHTML = '<p class="imp-ok">✓ ' + res.ajoutes.length + ' compte(s) créé(s).' +
+        (res.ignores.length ? ' Déjà présents (ignorés) : ' + esc(res.ignores.join(', ')) + '.' : '') + '</p>' +
+        (res.alertes.length ? '<p class="imp-err">⚠ ' + res.alertes.map(esc).join('<br>⚠ ') + '</p>' : '') +
+        (res.ajoutes.length ? '<div class="tbl-wrap"><table class="pr-tbl"><thead><tr><th>Nom</th><th>Code provisoire</th></tr></thead><tbody>' +
+          res.ajoutes.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td><code>' + esc(x.code) + '</code></td></tr>'; }).join('') +
+          '</tbody></table></div><div class="export-row"><button id="impPrPrint" type="button" class="btn-primary">🖨 Fiches à découper</button>' +
+          '<button id="impPrXlsx" type="button" class="btn-outline">⬇ Excel des codes</button></div>' +
+          '<p class="muted small">Donnez à chacun sa fiche en main propre. Ne publiez pas cette liste.</p>' : '');
+    }).catch(function (err) {
+      ev.target.disabled = false;
+      toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000);
+    });
+  }
+
+  function printPrFiches() {
+    var url = location.origin + location.pathname.replace(/[^/]*$/, '');
+    $('printArea').innerHTML = '<div class="pr-fiches">' + (state.impPrRes || []).map(function (x) {
+      return '<div class="pr-fiche"><p class="pf-h">Hodor · حضور — ثانوية البارودي</p><p class="pf-n">' + esc(x.name) + '</p>' +
+        '<p>Code provisoire · الرمز المؤقت : <b class="pf-c">' + esc(x.code) + '</b></p>' +
+        '<p class="pf-u">' + esc(url) + '</p><ol><li>Ouvrez le lien dans Chrome · افتح الرابط</li>' +
+        '<li>Menu ⋮ → « Ajouter à l\'écran d\'accueil » · أضف التطبيق إلى الشاشة</li>' +
+        '<li>Entrez le code, puis choisissez votre code personnel · أدخل الرمز ثم اختر رمزك الشخصي</li></ol></div>';
+    }).join('') + '</div>';
+    setTimeout(function () { window.print(); }, 50);
+  }
+
+  function prXlsx() {
+    var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; };
+    var rows = [[H('Nom'), H('Matière'), H('Rôle'), H('Classes'), H('Code provisoire')]].concat((state.impPrRes || []).map(function (x) {
+      return [C(x.name), C(x.matiere || ''), C(ROLE_LABEL[x.role] || x.role), C(x.classes.join(', ')), C(x.code)];
+    }));
+    downloadBlob('Codes_provisoires_' + today() + '.xlsx', HodorXLSX.build([{ name: 'Codes', rows: rows, widths: [28, 18, 18, 26, 18] }]),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
+  function onImpPrModel() {
+    var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; };
+    var rows = [[H('Nom'), H('Prénom'), H('Matière'), H('Classes'), H('Rôle')],
+      [C('Benali'), C('Mohamed'), C('Mathématiques'), C('TCS-1, 1BAC-2'), C('')],
+      [C('El Idrissi'), C('Salma'), C('Français'), C('2BAC-1'), C('')],
+      [C('Amrani'), C('Karim'), C(''), C('TCS-1, TCS-2'), C('Surveillant général')]];
+    downloadBlob('Modele_professeurs.xlsx', HodorXLSX.build([{ name: 'Professeurs', rows: rows, widths: [20, 16, 20, 26, 20], freeze: { row: 1, col: 0 } }]),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
   function onImpFile(input, loader, out) {
     var f = input.files && input.files[0];
     if (!f) return;
@@ -1099,6 +1197,10 @@
   function bindImportNotes() {
     $('impElFile').addEventListener('change', function () { onImpFile(this, loadImpEleves, 'impElOut'); });
     $('impEdtFile').addEventListener('change', function () { onImpFile(this, loadImpEdt, 'impEdtOut'); });
+    $('impPrFile').addEventListener('change', function () { onImpFile(this, loadImpPr, 'impPrOut'); });
+    $('impPrPasteBtn').addEventListener('click', function () { onImpPaste('impPrPaste', loadImpPr, 'impPrOut'); });
+    $('impPrModel').addEventListener('click', onImpPrModel);
+    $('impPrOut').addEventListener('click', onImpPrClick);
     $('impElPasteBtn').addEventListener('click', function () { onImpPaste('impElPaste', loadImpEleves, 'impElOut', 'impElPasteClasse'); });
     $('impEdtPasteBtn').addEventListener('click', function () { onImpPaste('impEdtPaste', loadImpEdt, 'impEdtOut'); });
     $('impElOut').addEventListener('change', onImpElChange);
@@ -3889,6 +3991,7 @@
     document.querySelector('.tab[data-tab="Suivi"]').classList.toggle('hidden', !canSuivi());
     $('elSearchBox').classList.toggle('hidden', !canSuivi());
     $('feuilleBox').classList.toggle('hidden', !canSuivi());
+    $('impPrCard').classList.toggle('hidden', role() !== 'directeur');
     $('dashAbsBox').classList.toggle('hidden', !canSuivi());
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
     $('dirTitle').textContent = ROLE_TAB[role()] === 'Censeur' ? 'Censeur · الناظر' :

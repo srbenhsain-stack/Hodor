@@ -528,6 +528,22 @@
           <div id="impElOut"></div>
         </div>
 
+        <div class="card imp-card" id="impPrCard" style="--c:var(--t-violet)">
+          <h3>👩‍🏫 Liste des professeurs · لائحة الأساتذة</h3>
+          <p class="muted small">Une ligne par personne : Nom, Prénom, Matière, Classes (ex. « 1BAC-1, TCS-2 »), Rôle (vide = professeur).
+            Chaque compte reçoit un code provisoire <b>initiale + nom @ 01, 02…</b> (ex. mbenali@01), à changer à la première connexion.
+            Les noms déjà présents sont ignorés. Les classes peuvent aussi venir de l'emploi du temps.</p>
+          <div class="export-row">
+            <label class="btn-outline file-btn">📂 Choisir un fichier<input id="impPrFile" type="file" accept=".xlsx,.csv,.txt" hidden></label>
+            <button id="impPrModel" type="button" class="btn-outline">⬇ Modèle Excel</button>
+          </div>
+          <details class="imp-paste"><summary>… ou coller les cellules</summary>
+            <textarea id="impPrPaste" rows="5" placeholder="Nom&#9;Prénom&#9;Matière&#9;Classes&#9;Rôle"></textarea>
+            <button id="impPrPasteBtn" type="button" class="btn-outline btn-fill">Lire le texte collé</button>
+          </details>
+          <div id="impPrOut"></div>
+        </div>
+
         <div class="card imp-card" id="impEdtCard" style="--c:var(--t-cyan)">
           <h3>🕘 Emploi du temps · استعمال الزمن</h3>
           <p class="muted small">Une ligne par cours : Jour, Séance (ex. 08:00-09:00 ou 8h-9h), Classe, Professeur, Salle.

@@ -732,6 +732,34 @@ test('deux surveillants généraux : secteur de classes attribué par le directe
   assert.deepStrictEqual(call(g, { action: 'login', code: 'admin999' }).prof.secteur, []);
 });
 
+test('import de la liste des professeurs : codes provisoires initiale + nom @ 01, 02…', () => {
+  const g = createGas();
+  seed(g);
+  const r = call(g, { action: 'importProfs', code: 'admin999', profs: [
+    { nom: 'Benali', prenom: 'Mohamed', matiere: 'Mathématiques', classes: '2BACL-1, 2BACL-2' },
+    { nom: 'El Idrissi', prenom: 'Salma', matiere: 'Français', classes: '2BACL-3; 9ZZ-9' },
+    { nom: 'Test', prenom: 'M.', matiere: 'x' },
+    { nom: 'Amrani', prenom: 'Karim', role: 'Surveillant général', classes: '2BACL-1' },
+    { nom: 'Bennis', prenom: 'Fatima', role: 'Directeur' }
+  ] });
+  assert.ok(r.ok, r.error);
+  assert.deepStrictEqual(r.ajoutes.map(p => [p.name, p.code, p.role]), [
+    ['Mohamed Benali', 'mbenali@01', 'prof'], ['Salma El Idrissi', 'selidrissi@02', 'prof'],
+    ['Karim Amrani', 'kamrani@03', 'surveillant'], ['Fatima Bennis', 'fbennis@04', 'prof']]);
+  assert.deepStrictEqual(r.ignores, ['M. Test']); // déjà dans Hodor
+  assert.deepStrictEqual(r.ajoutes[0].classes, ['2BACL-1', '2BACL-2']);
+  assert.match(r.alertes.join(), /9ZZ-9/);
+  const l = call(g, { action: 'login', code: 'mbenali@01' });
+  assert.strictEqual(l.prof.mustChange, true);
+  assert.deepStrictEqual(l.classes.map(c => c.name), ['2BACL-1', '2BACL-2']);
+  assert.deepStrictEqual(call(g, { action: 'login', code: 'kamrani@03' }).prof.secteur, ['2BACL-1']);
+  // déjà présents : ignorés ; code jamais en double
+  const r2 = call(g, { action: 'importProfs', code: 'admin999', profs: [{ nom: 'Benali', prenom: 'Mohamed' }, { nom: 'Benali', prenom: 'Meryem' }] });
+  assert.deepStrictEqual(r2.ignores, ['Mohamed Benali']);
+  assert.strictEqual(r2.ajoutes[0].code, 'mbenali@02');
+  assert.match(call(g, { action: 'importProfs', code: 'prof1234', profs: [{ nom: 'X' }] }).error, /direction/i);
+});
+
 test('contrôle du jour : tâches des professeurs, de la surveillance, du censeur et de la direction', () => {
   const g = createGas();
   seed(g);

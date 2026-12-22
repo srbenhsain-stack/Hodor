@@ -178,6 +178,7 @@ function doPost(e) {
       case 'deleteAvis':   return json_(deleteAvis_(prof, req));
       case 'avisLu':       return json_(avisLu_(prof, req));
       case 'avisFichier':  return json_(avisFichier_(prof, req));
+      case 'importProfs':  return json_(importProfs_(prof, req));
       case 'equipe':       return json_(equipe_(prof, req));
       case 'fiche':        return json_(fiche_(prof, req));
       case 'controle':     return json_(controle_(prof, req));
@@ -590,6 +591,62 @@ function saveProf_(prof, req) {
         classes.join(', '), txt_(req.etab, 120), repris ? String(req.reprend).slice(VACANT.length) : '', prof.name, nowStr_()]);
     }
     return { ok: true, row: row, repris: repris };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Directeur : ajoute d'un coup la liste des professeurs (fichier Excel).
+ * Code provisoire = initiale du prénom + nom + « @ » + numéro (01, 02…), à changer à la première connexion.
+ * Les noms déjà présents sont ignorés.
+ */
+function importProfs_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var list = Array.isArray(req.profs) ? req.profs.slice(0, 400) : [];
+  if (!list.length) throw new Error('Aucun professeur à importer.');
+  var all = readStudents_().order;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var t = profsTableForWrite_();
+    var noms = {}, cles = {};
+    t.profs.forEach(function (p) { noms[normName_(p.rawName)] = true; if (p.codeKey) cles[p.codeKey] = true; });
+    var plain = function (v) {
+      return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+    };
+    var num = 0, out = [], ignores = [], alertes = [], row = t.sh.getLastRow();
+    list.forEach(function (x) {
+      var nom = txt_(x.nom, 60), prenom = txt_(x.prenom, 60);
+      var name = (prenom ? prenom + ' ' : '') + nom;
+      if (!nom) return;
+      if (noms[normName_(name)]) { ignores.push(name); return; }
+      noms[normName_(name)] = true;
+      var role = normRole_(x.role);
+      if (role === 'directeur') role = 'prof';
+      var classes = [];
+      String(x.classes || '').split(/[,;\/\n]+|\s{2,}/).map(function (c) { return c.trim().toUpperCase().replace(/\s+/g, ''); })
+        .forEach(function (c) {
+          if (!c) return;
+          var k = all.filter(function (a) { return a.toUpperCase().replace(/\s+/g, '') === c; })[0];
+          if (k) { if (classes.indexOf(k) < 0) classes.push(k); } else alertes.push(name + ' : classe inconnue « ' + c + ' »');
+        });
+      if (role !== 'prof' && role !== 'surveillant') classes = [];
+      var base = (plain(prenom).charAt(0) + plain(nom)) || ('prof' + plain(name));
+      if (base.length < 3) base = 'prof' + base;
+      var code;
+      do { num++; code = base + '@' + (num < 10 ? '0' : '') + num; } while (cles[normCode_(code)]);
+      cles[normCode_(code)] = true;
+      row++;
+      setProfCell_(t, row, 'name', name);
+      setProfCell_(t, row, 'matiere', txt_(x.matiere, 60));
+      setProfCell_(t, row, 'classes', classes.length ? classes.join(', ') : (role === 'prof' ? '' : '*'));
+      setProfCell_(t, row, 'role', role);
+      setProfCell_(t, row, 'code', code);
+      setProfCell_(t, row, 'personal', '');
+      out.push({ name: name, matiere: txt_(x.matiere, 60), role: role, classes: classes, code: code });
+    });
+    return { ok: true, ajoutes: out, ignores: ignores, alertes: alertes };
   } finally {
     lock.releaseLock();
   }

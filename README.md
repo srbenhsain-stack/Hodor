@@ -461,3 +461,12 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Para el **segundo surveillant**: Profs → « + Ajouter un professeur » → rol Surveillant général, código provisional y secteur.
 - El **censeur** ya no ve las ausencias de los alumnos (ni pestaña Suivi, ni buscador de alumnos, ni hoja de ausencias) ni las Notes CC.
 - Prueba: `node tests/secteurs.test.js`.
+
+## Importar la lista de profesores (v1.34)
+
+- Direction → **Importer** → « 👩‍🏫 Liste des professeurs » (solo el director).
+- Excel con columnas Nom, Prénom, Matière, Classes, Rôle (vacío = profesor). Descarga el « Modèle Excel ».
+- Cada cuenta recibe la contraseña provisional **inicial + apellido @ 01, 02…** (ej. mbenali@01); el profesor la cambia en la primera conexión.
+- Después: « 🖨 Fiches à découper » (una ficha por persona con su código, el enlace y los 3 pasos) y « ⬇ Excel des codes ».
+- Orden recomendado: 1) listas de alumnos (Massar) → 2) lista de profesores → 3) horario (las clases de cada profesor se completan solas con el horario).
+- Prueba: `node tests/import-profs.test.js`.
