@@ -512,5 +512,6 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 ## Exportar por nivel, filière y opción (v1.40)
 
 - Importer → 📤 Exporter: cuatro listas **Niveau → Filière → Option → Classe**. Cada lista solo propone lo que existe (p. ej. 2e année Bac → SVT, PC, Sciences maths, Lettres…).
+- Filières (v1.40.1): Lettres et Sciences Humaines – Option Lettres / – Option Sciences Humaines (sin opción de idioma); Sciences Physiques (PC), SVT, Sciences Mathématiques A (SM-A) y B (SM-B), cada una con Option arabe / Option française. Códigos: 2BACSMA-1, 2BACSM-A-1, 2BACSMBF-2…
 - Se deduce del nombre de la clase: TCS / TCL / TCT, 1BACSEXP, 1BACSM, 1BACSE, 1BACL, 1BACSH, 2BACSVT, 2BACPC, 2BACSM, 2BACSE, 2BACL, 2BACSH. **Opción francesa** si el código lleva BIOF, FR o una F pegada a la filière (TCSF-1, 2BACPCF-2, 2BACSVT-BIOF-1); si no, opción árabe.
 - « ⬇ Listes (Excel) » y « 🖨 لائحة التلاميذ » exportan/imprimen exactamente las clases elegidas.

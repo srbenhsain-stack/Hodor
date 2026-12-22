@@ -75,24 +75,27 @@ const FAKE = [
 
     // niveau / filière / option déduits du nom des classes
     const info = await page.evaluate(() => ['TCS-1', 'TCSF-2', 'TCL-3', '1BACSEXP-1', '1BACSEXPF-2', '1BACL-1', '1BACSH-2', '2BACPC-1', '2BACPCF-2',
-      '2BACSVT-1', '2BACSVT-BIOF-2', '2BACSM-1', '2BACL-1', '2BACSH-1', '2BACSE-1'].map(c => [c, Object.values(self.Hodor.classeInfo(c)).join(' / ')]));
+      '2BACSVT-1', '2BACSVT-BIOF-2', '2BACSM-1', '2BACSMA-1', '2BACSMBF-2', '2BACSM-A-3', '2BACL-1', '2BACSH-1', '2BACSE-1'].map(c => [c, Object.values(self.Hodor.classeInfo(c)).join(' / ')]));
     const I = Object.fromEntries(info);
-    assert.strictEqual(I['TCS-1'], 'Tronc commun / Sciences / Option arabe');
-    assert.strictEqual(I['TCSF-2'], 'Tronc commun / Sciences / Option française');
-    assert.strictEqual(I['TCL-3'], 'Tronc commun / Lettres / Option arabe');
-    assert.strictEqual(I['1BACSEXP-1'], '1re année Bac / Sciences expérimentales / Option arabe');
-    assert.strictEqual(I['1BACSEXPF-2'], '1re année Bac / Sciences expérimentales / Option française');
-    assert.strictEqual(I['1BACSH-2'], '1re année Bac / Sciences humaines / Option arabe');
-    assert.strictEqual(I['2BACPCF-2'], '2e année Bac / PC (Physique-chimie) / Option française');
-    assert.strictEqual(I['2BACSVT-BIOF-2'], '2e année Bac / SVT / Option française');
-    assert.strictEqual(I['2BACSM-1'], '2e année Bac / Sciences maths / Option arabe');
-    assert.strictEqual(I['2BACSE-1'], '2e année Bac / Sciences économiques / Option arabe');
-    assert.strictEqual(I['2BACL-1'], '2e année Bac / Lettres / Option arabe');
+    assert.strictEqual(I['TCS-1'], 'Tronc commun / Tronc commun Sciences / Option arabe');
+    assert.strictEqual(I['TCSF-2'], 'Tronc commun / Tronc commun Sciences / Option française');
+    assert.strictEqual(I['TCL-3'], 'Tronc commun / Tronc commun Lettres et Sciences Humaines / Sans option de langue');
+    assert.strictEqual(I['1BACSEXP-1'], '1re année Bac / Sciences Expérimentales / Option arabe');
+    assert.strictEqual(I['1BACSEXPF-2'], '1re année Bac / Sciences Expérimentales / Option française');
+    assert.strictEqual(I['1BACSH-2'], '1re année Bac / Lettres et Sciences Humaines – Option Sciences Humaines / Sans option de langue');
+    assert.strictEqual(I['2BACPCF-2'], '2e année Bac / Sciences Physiques (PC) / Option française');
+    assert.strictEqual(I['2BACSVT-BIOF-2'], '2e année Bac / Sciences de la Vie et de la Terre (SVT) / Option française');
+    assert.strictEqual(I['2BACSM-1'], '2e année Bac / Sciences Mathématiques / Option arabe');
+    assert.strictEqual(I['2BACSE-1'], '2e année Bac / Sciences Économiques et Gestion / Option arabe');
+    assert.strictEqual(I['2BACSMA-1'], '2e année Bac / Sciences Mathématiques A (SM-A) / Option arabe');
+    assert.strictEqual(I['2BACSMBF-2'], '2e année Bac / Sciences Mathématiques B (SM-B) / Option française');
+    assert.strictEqual(I['2BACSM-A-3'], '2e année Bac / Sciences Mathématiques A (SM-A) / Option arabe');
+    assert.strictEqual(I['2BACL-1'], '2e année Bac / Lettres et Sciences Humaines – Option Lettres / Sans option de langue');
 
     // filtres en cascade
     await page.selectOption('#expNiv', '2e année Bac');
     const fil = await page.$$eval('#expFil option', o => o.map(x => x.textContent));
-    assert.deepStrictEqual(fil, ['Toutes les filières', 'Lettres']);
+    assert.deepStrictEqual(fil, ['Toutes les filières', 'Lettres et Sciences Humaines – Option Lettres']);
     assert.deepStrictEqual(await page.$$eval('#expElClasse option', o => o.map(x => x.value)), ['', '2BACL-1', '2BACL-2', '2BACL-3']);
     await page.selectOption('#expNiv', '1re année Bac');
     assert.deepStrictEqual(await page.$$eval('#expElClasse option', o => o.map(x => x.value)), ['', '1BACL-7']);

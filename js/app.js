@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.40.0';
+  var VERSION = '1.40.1';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -720,19 +720,22 @@
    * TCS-1, TCL-2, 1BACSEXP-3, 1BACL-1, 2BACPC-2, 2BACSVT-1, 2BACSM-1, 2BACL-1, 2BACSH-2…
    * Option française (BIOF) si le code contient BIOF, FR ou un F collé à la filière (ex. 2BACPCF-1, TCSF-2).
    */
+  var LSH = 'Lettres et Sciences Humaines – ';
   var FILIERES = [
-    [/^(TCS)/, 'Sciences'], [/^(TCL)/, 'Lettres'], [/^(TCT)/, 'Technologique'],
-    [/^\dBAC(SVT)/, 'SVT'], [/^\dBAC(PC)/, 'PC (Physique-chimie)'], [/^\dBAC(SMA|SMB|SM)/, 'Sciences maths'],
-    [/^\dBAC(SEXP|SX|SE(?=X))/, 'Sciences expérimentales'], [/^\dBAC(SE|SG|ECO)/, 'Sciences économiques'],
-    [/^\dBAC(SH)/, 'Sciences humaines'], [/^\dBAC(L)/, 'Lettres'], [/^\dBAC(S)/, 'Sciences expérimentales'],
+    [/^(TCS)/, 'Tronc commun Sciences'], [/^(TCL)/, 'Tronc commun Lettres et Sciences Humaines'], [/^(TCT)/, 'Tronc commun Technologique'],
+    [/^\dBAC(SVT)/, 'Sciences de la Vie et de la Terre (SVT)'], [/^\dBAC(PC)/, 'Sciences Physiques (PC)'],
+    [/^\dBAC(SM-?A)/, 'Sciences Mathématiques A (SM-A)'], [/^\dBAC(SM-?B)/, 'Sciences Mathématiques B (SM-B)'], [/^\dBAC(SM)/, 'Sciences Mathématiques'],
+    [/^\dBAC(SEXP|SX|SE(?=X))/, 'Sciences Expérimentales'], [/^\dBAC(SE|SG|ECO)/, 'Sciences Économiques et Gestion'],
+    [/^\dBAC(SH)/, LSH + 'Option Sciences Humaines'], [/^\dBAC(L)/, LSH + 'Option Lettres'], [/^\dBAC(S)/, 'Sciences Expérimentales'],
     [/^\dBAC(ST\w*)/, 'Technologique']
   ];
   function classeInfo(c) {
-    var u = String(c || '').toUpperCase().replace(/\s+/g, ''), base = u.split('-')[0];
+    var u = String(c || '').toUpperCase().replace(/\s+/g, ''), base = u.replace(/-(\d{1,2})$/, '');
     var niveau = /^TC/.test(u) ? 'Tronc commun' : /^1BAC/.test(u) ? '1re année Bac' : /^2BAC/.test(u) ? '2e année Bac' : 'Autre';
     var f = FILIERES.filter(function (x) { return x[0].test(base); })[0];
     var filiere = f ? f[1] : 'Autre', rest = f ? base.slice(f[0].exec(base)[0].length) : '';
-    var option = /BIOF|FR|^F/.test(rest) || /BIOF|-F$|-FR/.test(u) ? 'Option française' : 'Option arabe';
+    var option = /BIOF|FR|^-?F/.test(rest) || /BIOF|-F$|-FR/.test(u) ? 'Option française' : 'Option arabe';
+    if (/Lettres et Sciences Humaines/.test(filiere)) option = 'Sans option de langue';   // pas d'option de langue en lettres
     return { niveau: niveau, filiere: filiere, option: option };
   }
   var NIV_ORDRE = ['Tronc commun', '1re année Bac', '2e année Bac', 'Autre'];
