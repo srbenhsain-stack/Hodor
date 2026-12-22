@@ -215,7 +215,24 @@ test('feuille Professeurs à l\'ancien format (4 colonnes, autre ordre) toujours
   assert.strictEqual(r.prof.mustChange, true);
   assert.ok(call(g, { action: 'changeCode', code: 'old-code-1', newCode: 'Nouveau-1' }).ok);
   assert.deepStrictEqual(pr.data[0], ['Nom', 'Code (secret)', 'Rôle', 'Classes', 'Matière', 'Code personnel']);
-  assert.strictEqual(pr.data[1][1], 'Nouveau-1');
+  assert.match(pr.data[1][1], /^h1\$/);                         // code caché : seulement l'empreinte
+  assert.ok(call(g, { action: 'login', code: 'Nouveau-1' }).ok);
+});
+
+test('codes cachés dans la feuille ; 5 codes faux = téléphone bloqué 15 minutes', () => {
+  const g = createGas();
+  seed(g);
+  const pr = g.ss.getSheetByName('Professeurs');
+  assert.ok(pr.data.slice(1).some(r => r[0] === 'prof1234'));      // en clair avant la première connexion
+  assert.ok(call(g, { action: 'login', code: 'prof1234' }).ok);
+  assert.ok(pr.data.slice(1).every(r => !r[0] || /^h1\$/.test(r[0])), JSON.stringify(pr.data.map(r => r[0])));
+  assert.ok(call(g, { action: 'login', code: 'PROF1234 ' }).ok);  // majuscules / espaces toujours ignorés
+  const dev = 'telephone-a-1';
+  for (let i = 0; i < 4; i++) assert.match(call(g, { action: 'login', code: 'faux-' + i, dev }).error, /essai/);
+  assert.match(call(g, { action: 'login', code: 'faux-5', dev }).error, /15 minutes/);
+  const b = call(g, { action: 'login', code: 'prof1234', dev });   // même le bon code est refusé pendant le blocage
+  assert.ok(b.bloque && /15 minutes/.test(b.error));
+  assert.ok(call(g, { action: 'login', code: 'prof1234', dev: 'telephone-b-2' }).ok);   // un autre téléphone n'est pas touché
 });
 
 test('emploi du temps : ajout, conflits, modification, suppression ; réservé à la direction', () => {
@@ -633,6 +650,23 @@ test('effacer la liste d\'une classe (directeur, confirmation par le nom)', () =
   assert.ok(r.ok && r.eleves > 0, JSON.stringify(r));
   const cl = call(g, { action: 'login', code: 'admin999' }).classes.map(c => c.name);
   assert.ok(cl.indexOf('2BACL-1') >= 0 && !call(g, { action: 'login', code: 'admin999' }).classes.some(c => c.name === '2BACL-3' && c.students.length));
+});
+
+test('sauvegarde : copie de la feuille, chaque dimanche, 8 copies gardées (directeur seul)', () => {
+  const g = createGas();
+  seed(g);
+  assert.match(call(g, { action: 'sauvegarde', code: 'prof1234' }).error, /direction/);
+  let r = call(g, { action: 'sauvegarde', code: 'admin999' });
+  assert.ok(r.ok && !r.actif && !r.derniere, JSON.stringify(r));
+  r = call(g, { action: 'sauvegarde', code: 'admin999', activer: true });
+  assert.ok(r.actif && r.derniere && r.faite && r.dossier, JSON.stringify(r));
+  r = call(g, { action: 'sauvegarde', code: 'admin999', activer: true });   // pas de déclencheur en double
+  assert.strictEqual(g.ctx.ScriptApp.getProjectTriggers().length, 1);
+  const files = g.ctx.DriveApp.__files;
+  let k = 0;
+  Object.values(files).forEach(f => { f.name = 'Hodor – Sauvegarde 2026-01-0' + (k++) + ' 20-00'; });
+  for (let i = 0; i < 9; i++) g.ctx.sauvegardeHebdo();
+  assert.strictEqual(Object.values(files).filter(f => !f.trashed).length, 8);
 });
 
 test('copie du semestre : nouveau fichier, rien effacé', () => {

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.46.0';
+  var VERSION = '1.47.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -105,13 +105,25 @@
     return API_URL && API_URL.indexOf('VOTRE_ID') < 0;
   }
 
+  /** Identifiant aléatoire de ce téléphone : le blocage après 5 codes faux ne touche que lui. */
+  function deviceId() {
+    var d = localStorage.getItem('hodor.dev');
+    if (!d) {
+      var a = new Uint8Array(12);
+      (self.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (x, i) { a[i] = Math.random() * 256; });
+      d = Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+      localStorage.setItem('hodor.dev', d);
+    }
+    return d;
+  }
+
   function api(action, payload) {
     if (!apiConfigured()) {
       var e = new Error('Serveur non configuré (config.js).');
       e.network = true;
       return Promise.reject(e);
     }
-    var body = Object.assign({ action: action, code: state.code }, payload || {});
+    var body = Object.assign({ action: action, code: state.code, dev: deviceId() }, payload || {});
     return Q.post(API_URL, body).then(function (res) {
       if (!res || !res.ok) {
         var msg = (res && res.error) || 'Erreur du serveur';
@@ -154,7 +166,7 @@
       if (state.profile.mustChange) showCodeScreen(true); else startApp();
     }).catch(function (err) {
       state.code = null;
-      $('loginError').textContent = err.auth ? 'Code incorrect.' :
+      $('loginError').textContent = err.auth ? (/essai|minutes/.test(err.message) ? err.message : 'Code incorrect.') :
         (err.network ? 'Pas de connexion. La première connexion nécessite Internet.' : err.message);
     }).finally(function () {
       $('loginBtn').disabled = false;
@@ -1434,6 +1446,8 @@
     $('impElCard').classList.toggle('hidden', role() !== 'directeur');
     $('archCard').classList.toggle('hidden', role() !== 'directeur');
     $('copCard').classList.toggle('hidden', role() !== 'directeur');
+    $('sauvCard').classList.toggle('hidden', role() !== 'directeur');
+    loadSauv();
     fillEffEl();
     if (!$('copDu').value) { $('copSem').value = defaultSemestre(); copDates(); }
     if (!$('archDate').value) $('archDate').value = schoolYearStart();
@@ -1456,6 +1470,29 @@
       set('impPrStat', np, np + ' professeur(s) dans Hodor', 'À faire : aucun professeur');
       set('impEdtStat', nc, nc + ' cours dans l\'emploi du temps', 'À faire : emploi du temps vide');
     }).catch(function () { /* hors ligne : pas d'état */ });
+  }
+
+  /* ---------- Sauvegarde automatique ---------- */
+
+  function renderSauv(r) {
+    $('sauvStat').innerHTML = (r.actif ? '<span class="imp-stat done">✅ Activée : chaque dimanche vers 20 h</span>'
+      : '<span class="imp-stat todo">⚠ Pas encore activée</span>') +
+      '<br>Dernière copie : <b>' + (r.derniere ? esc(fmtStamp(r.derniere)) : 'aucune') + '</b>' +
+      (r.dossier ? ' · <a href="' + esc(r.dossier) + '" target="_blank" rel="noopener">ouvrir le dossier</a>' : '');
+    $('sauvActiver').classList.toggle('hidden', !!r.actif);
+  }
+
+  function loadSauv(opts) {
+    if (role() !== 'directeur') return;
+    var b = opts ? (opts.activer ? $('sauvActiver') : $('sauvMaint')) : null;
+    if (b) { b.disabled = true; $('sauvStat').innerHTML = '<span class="muted">Copie en cours…</span>'; }
+    api('sauvegarde', opts || {}).then(function (r) {
+      renderSauv(r);
+      if (r.faite) toast('💾 Sauvegarde faite', 'ok');
+    }).catch(function (err) {
+      $('sauvStat').innerHTML = '<span class="imp-err">' + esc(err.network ? 'Connexion nécessaire.' : err.message) + '</span>' +
+        (/autoris|permission/i.test(err.message) ? '<br><span class="small">Dans l\'éditeur Apps Script, choisissez la fonction <b>activerSauvegarde</b> puis ▶ Exécuter, et acceptez.</span>' : '');
+    }).then(function () { if (b) b.disabled = false; });
   }
 
   /* ---------- Effacer la liste d'une classe ---------- */
@@ -1992,6 +2029,8 @@
     $('archBtn').addEventListener('click', onArchiver);
     $('copBtn').addEventListener('click', onCopieSemestre);
     $('effElBtn').addEventListener('click', onEffacerClasse);
+    $('sauvActiver').addEventListener('click', function () { loadSauv({ activer: true }); });
+    $('sauvMaint').addEventListener('click', function () { loadSauv({ faire: true }); });
     $('copSem').addEventListener('change', copDates);
     $('nClasse').addEventListener('change', loadNotes);
     $('nSem').addEventListener('change', loadNotes);

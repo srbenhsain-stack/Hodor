@@ -548,3 +548,9 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 ## Horario: días a la izquierda, horas en horizontal (v1.46)
 
 - La cuadrícula del horario (pantalla e impresión A4 apaisada) pone los días en filas y las horas de 8 a 18 h de izquierda a derecha, con un hueco para la pausa del mediodía.
+
+## Seguridad de los códigos y copia de seguridad (v1.47)
+
+- **Códigos ocultos**: en la hoja Professeurs ya no se guarda el código, sólo una huella (« h1$… »). Los códigos antiguos en claro se convierten solos en la primera conexión. Un código olvidado se sustituye desde Profs → Modifier → nuevo código provisional.
+- **Bloqueo**: 5 códigos falsos en un mismo teléfono → bloqueado 15 minutos (los demás teléfonos no se ven afectados).
+- **Copia de seguridad**: Import → « 💾 Sauvegarde automatique » → « Activer chaque dimanche ». Copia completa de la Sheet cada domingo hacia las 20 h en la carpeta Drive privada « Hodor · Sauvegardes »; se guardan las 8 últimas. Si Google pide autorización, ejecutar una vez `activerSauvegarde` desde el editor de Apps Script.

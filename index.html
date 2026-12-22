@@ -614,6 +614,17 @@
           </div>
         </div>
 
+        <div class="card imp-card" id="sauvCard" data-roles="directeur" style="--c:var(--t-green)">
+          <h3>💾 Sauvegarde automatique · نسخ احتياطي</h3>
+          <p class="muted small">Chaque dimanche soir, une copie complète de la Google Sheet est rangée dans le dossier Drive privé
+            « Hodor · Sauvegardes ». Les 8 dernières sont gardées (2 mois). En cas d'erreur, on récupère tout.</p>
+          <p id="sauvStat" class="small"></p>
+          <div class="export-row">
+            <button id="sauvActiver" type="button" class="btn-primary">✅ Activer chaque dimanche</button>
+            <button id="sauvMaint" type="button" class="btn-outline">💾 Sauvegarder maintenant</button>
+          </div>
+        </div>
+
         <div class="card imp-card" id="copCard" data-roles="directeur" style="--c:var(--t-blue)">
           <h3>📑 Copie du semestre · نسخة الأسدس</h3>
           <p class="muted small">Fait une <b>copie</b> du semestre dans un nouveau fichier Google Sheets « Hodor – Copie S1 … » (dans votre Drive) :

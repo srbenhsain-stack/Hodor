@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.46.0';
+var API_VERSION = '1.47.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -128,11 +128,18 @@ function doPost(e) {
     return json_({ ok: false, error: 'Requête invalide.' });
   }
   try {
+    if (bloque_(req.dev)) {
+      return json_({ ok: false, auth: false, bloque: true, error: 'Trop de codes faux sur ce téléphone : réessayez dans 15 minutes.' });
+    }
     var prof = auth_(req.code);
     if (!prof) {
-      Utilities.sleep(800); // ralentit les essais de codes au hasard
-      return json_({ ok: false, auth: false, error: 'Code incorrect.' });
+      var total = noterEchec_(req.dev);
+      Utilities.sleep(total > 30 ? 3000 : 800); // ralentit les essais de codes au hasard
+      var reste = ESSAIS_MAX - Number(CacheService.getScriptCache().get(cleEssais_(req.dev)) || 0);
+      return json_({ ok: false, auth: false, error: reste > 0 ? 'Code incorrect (' + reste + ' essai' + (reste > 1 ? 's' : '') + ' avant blocage de 15 minutes).'
+        : 'Trop de codes faux sur ce téléphone : réessayez dans 15 minutes.' });
     }
+    CacheService.getScriptCache().remove(cleEssais_(req.dev));
     SECTEUR_ = secteurOf_(prof);
     // surveillant à secteur : il ne gère que ses classes
     if (SECTEUR_ && req.classe && !SECTEUR_[String(req.classe).trim()]) {
@@ -162,6 +169,7 @@ function doPost(e) {
       case 'importEdt':    return json_(importEdt_(prof, req));
       case 'archiver':     return json_(archiver_(prof, req));
       case 'effacerClasse': return json_(effacerClasse_(prof, req));
+      case 'sauvegarde':   return json_(sauvegardeAction_(prof, req));
       case 'copieSemestre': return json_(copieSemestre_(prof, req));
       case 'notesClasse':  return json_(notesClasse_(prof, req));
       case 'saveNotes':    return json_(saveNotes_(prof, req));
@@ -376,10 +384,16 @@ function auth_(code) {
   var ss = ss_();
   var sh = ss && ss.getSheetByName(SHEET_PROFS);
   if (!sh) throw new Error('Feuille « ' + SHEET_PROFS + ' » absente : exécutez setup().');
-  var key = normCode_(code);
+  var key = hashCode_(code);
   var t = profTable_(sh, false);
   for (var i = 0; i < t.profs.length; i++) {
-    if (t.profs[i].codeKey === key) return t.profs[i];
+    if (t.profs[i].codeKey === key) {
+      if (t.profs[i].codeClair) {
+        var lock = LockService.getScriptLock();
+        if (lock.tryLock(5000)) { try { cacherCodes_(sh); } finally { lock.releaseLock(); } }
+      }
+      return t.profs[i];
+    }
   }
   return null;
 }
@@ -387,6 +401,55 @@ function auth_(code) {
 /** Les codes ne tiennent compte ni des majuscules ni des espaces autour. */
 function normCode_(c) {
   return String(c == null ? '' : c).trim().toLowerCase();
+}
+
+/**
+ * Codes cachés dans la feuille : on n'y garde qu'une empreinte (« h1$… », SHA-256), jamais le code lui-même.
+ * Une case encore en clair (ancienne version, ou tapée à la main) est convertie à la première connexion.
+ */
+var CODE_HASH = 'h1$';
+function hashCode_(c) {
+  var k = normCode_(c);
+  if (!k) return '';
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'hodor·code·' + k, Utilities.Charset.UTF_8);
+  return CODE_HASH + Utilities.base64Encode(b);
+}
+function codeKey_(cell) {
+  var v = String(cell == null ? '' : cell).trim();
+  return !v ? '' : v.indexOf(CODE_HASH) === 0 ? v : hashCode_(v);
+}
+
+/** Remplace dans la feuille tous les codes encore en clair par leur empreinte. */
+function cacherCodes_(sh) {
+  var t = profTable_(sh, false), col = t.cols.code, last = sh.getLastRow();
+  if (last < 2) return 0;
+  var rg = sh.getRange(2, col, last - 1, 1), v = rg.getValues(), n = 0;
+  v.forEach(function (r) {
+    var x = String(r[0] == null ? '' : r[0]).trim();
+    if (x && x.indexOf(CODE_HASH) !== 0) { r[0] = hashCode_(x); n++; }
+  });
+  if (n) rg.setNumberFormat('@').setValues(v);
+  return n;
+}
+
+/* ---------- Trop de codes faux : blocage 15 minutes (par téléphone) ---------- */
+
+var ESSAIS_MAX = 5, BLOCAGE_S = 15 * 60;
+function cleEssais_(dev) {
+  dev = String(dev || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  return 'essais:' + (dev.length >= 8 ? dev : 'inconnu');
+}
+function bloque_(dev) {
+  var n = Number(CacheService.getScriptCache().get(cleEssais_(dev)) || 0);
+  return n >= ESSAIS_MAX;
+}
+function noterEchec_(dev) {
+  var c = CacheService.getScriptCache(), k = cleEssais_(dev);
+  c.put(k, String(Number(c.get(k) || 0) + 1), BLOCAGE_S);
+  // beaucoup d'échecs au total (attaque) : chaque essai devient plus lent
+  var g = Number(c.get('essais:tous') || 0) + 1;
+  c.put('essais:tous', String(g), 600);
+  return g;
 }
 
 /* ------------------------------------------------------------------ */
@@ -439,7 +502,8 @@ function profTable_(sh, ensure) {
     var rawName = String(get(r, 'name') || '').trim();
     return {
       row: i + 2,
-      codeKey: normCode_(get(r, 'code')),
+      codeKey: codeKey_(get(r, 'code')),
+      codeClair: !!String(get(r, 'code') || '').trim() && String(get(r, 'code')).trim().indexOf(CODE_HASH) !== 0,
       name: rawName || 'Professeur',
       rawName: rawName,
       matiere: String(get(r, 'matiere') || '').trim(),
@@ -453,7 +517,7 @@ function profTable_(sh, ensure) {
 
 function setProfCell_(t, row, key, value) {
   var cell = t.sh.getRange(row, t.cols[key]);
-  if (key === 'code') cell.setNumberFormat('@');
+  if (key === 'code') { cell.setNumberFormat('@'); value = hashCode_(value); }
   cell.setValues([[value]]);
 }
 
@@ -465,7 +529,7 @@ function checkNewCode_(code) {
 
 /** Vérifie qu'aucun autre professeur (ligne différente) n'a déjà ce code. */
 function assertCodeFree_(t, code, exceptRow) {
-  var key = normCode_(code);
+  var key = hashCode_(code);
   t.profs.forEach(function (p) {
     if (p.row !== exceptRow && p.codeKey === key) {
       throw new Error('Ce code est déjà utilisé. Choisissez-en un autre.');
@@ -500,7 +564,7 @@ function checkStrongCode_(code) {
 
 function changeCode_(prof, req) {
   var code = checkStrongCode_(req.newCode);
-  if (normCode_(code) === prof.codeKey) throw new Error('Le nouveau code doit être différent de l\'ancien.');
+  if (hashCode_(code) === prof.codeKey) throw new Error('Le nouveau code doit être différent de l\'ancien.');
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -649,8 +713,8 @@ function importProfs_(prof, req) {
       var base = (plain(prenom).charAt(0) + plain(nom)) || ('prof' + plain(name));
       if (base.length < 3) base = 'prof' + base;
       var code;
-      do { num++; code = base + '@' + (num < 10 ? '0' : '') + num; } while (cles[normCode_(code)]);
-      cles[normCode_(code)] = true;
+      do { num++; code = base + '@' + (num < 10 ? '0' : '') + num; } while (cles[hashCode_(code)]);
+      cles[hashCode_(code)] = true;
       row++;
       setProfCell_(t, row, 'name', name);
       setProfCell_(t, row, 'matiere', txt_(x.matiere, 60));
@@ -1511,6 +1575,68 @@ function archiver_(prof, req) {
     var first = arch.getSheetByName('Sheet1') || arch.getSheetByName('Feuille 1') || arch.getSheetByName('Hoja 1');
     if (first && arch.getSheets().length > 1) arch.deleteSheet(first);
     return { ok: true, total: total, counts: counts, url: arch.getUrl(), name: arch.getName() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- Sauvegarde automatique (copie de la Google Sheet chaque dimanche) ---------- */
+
+var SAUV_GARDER = 8;   // on garde les 8 dernières copies (2 mois)
+
+function sauvFolder_() {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('SAUV_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* supprimé : recréé */ } }
+  var f = DriveApp.createFolder('Hodor · Sauvegardes');
+  f.setDescription('Copies automatiques de la Google Sheet de Hodor. Dossier privé : ne pas partager.');
+  props.setProperty('SAUV_FOLDER_ID', f.getId());
+  return f;
+}
+
+/** Fait une copie complète de la Google Sheet et ne garde que les plus récentes. */
+function sauvegarder_() {
+  var ss = ss_(), folder = sauvFolder_();
+  var nom = 'Hodor – Sauvegarde ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH-mm');
+  var copie = DriveApp.getFileById(ss.getId()).makeCopy(nom, folder);
+  var list = [], it = folder.getFiles();
+  while (it.hasNext()) { var f = it.next(); if (/^Hodor – Sauvegarde /.test(f.getName())) list.push(f); }
+  list.sort(function (a, b) { return b.getName().localeCompare(a.getName()); });
+  list.slice(SAUV_GARDER).forEach(function (f) { f.setTrashed(true); });
+  PropertiesService.getScriptProperties().setProperty('SAUV_DERNIERE', nowStr_());
+  return { nom: nom, url: copie.getUrl() };
+}
+
+/** Déclencheur du dimanche soir (ne pas renommer). */
+function sauvegardeHebdo() { sauvegarder_(); }
+
+/**
+ * À lancer UNE fois depuis l'éditeur Apps Script (▶ Exécuter) pour accepter les autorisations :
+ * active la sauvegarde chaque dimanche vers 20 h et fait une première copie.
+ */
+function activerSauvegarde() {
+  activerDeclencheur_();
+  return sauvegarder_();
+}
+
+function activerDeclencheur_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'sauvegardeHebdo') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('sauvegardeHebdo').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(20).create();
+}
+
+function sauvegardeAction_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var faite = null;
+    if (req.activer) activerDeclencheur_();
+    if (req.faire || req.activer) faite = sauvegarder_();
+    var actif = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'sauvegardeHebdo'; });
+    var props = PropertiesService.getScriptProperties(), fid = props.getProperty('SAUV_FOLDER_ID'), url = '';
+    if (fid) { try { url = DriveApp.getFolderById(fid).getUrl(); } catch (e) { /* absent */ } }
+    return { ok: true, actif: actif, derniere: props.getProperty('SAUV_DERNIERE') || '', dossier: url, faite: faite };
   } finally {
     lock.releaseLock();
   }

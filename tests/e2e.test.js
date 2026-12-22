@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, devices } = require('playwright');
 const { start } = require('./server');
+const { call } = require('./mock-gas');
 
 const PORT = 8091;
 const BASE = 'http://localhost:' + PORT + '/';
@@ -270,7 +271,9 @@ print(ws['A5'].value, ws['F5'].value, sum(1 for r in ws.iter_rows(min_row=6, val
   await page.waitForFunction(() => document.querySelectorAll('#profList .prof-item').length === 4);
   const tempCode = await page.evaluate(() => self.Hodor.suggestCode('Mohamed Ben Ali'));
   const newProf = state.gas.ss.getSheetByName('Professeurs').data.find(r => r[1] === 'Mohamed Ben Ali');
-  assert.deepStrictEqual(newProf.slice(0, 5), [tempCode, 'Mohamed Ben Ali', 'Histoire-Géographie', '2BACL-3', 'prof']);
+  assert.deepStrictEqual(newProf.slice(1, 5), ['Mohamed Ben Ali', 'Histoire-Géographie', '2BACL-3', 'prof']);
+  assert.match(newProf[0], /^h1\$/);   // code caché dans la feuille
+  assert.ok(call(state.gas, { action: 'login', code: tempCode }).ok);
   await shot('08-professeurs');
   // modifier : ajouter une classe
   await page.click('#profList [data-prof="' + (state.gas.ss.getSheetByName('Professeurs').data.indexOf(newProf) + 1) + '"]');

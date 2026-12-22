@@ -106,13 +106,20 @@ function createGas(opts) {
     Logger: { log() {} },
     LockService: { getScriptLock: () => ({
       waitLock() { if (locked) throw new Error('lock busy'); locked = true; },
+      tryLock() { if (locked) return false; locked = true; return true; },
       releaseLock() { locked = false; }
     }) },
     ContentService: {
       MimeType: { JSON: 'application/json' },
       createTextOutput: (s) => ({ content: s, setMimeType() { return this; }, getContent() { return this.content; } })
     },
-    Utilities: { formatDate, sleep() {}, getUuid: () => require('crypto').randomUUID(),
+    ScriptApp: (() => { let trg = []; const chain = h => { const c = { timeBased: () => c, onWeekDay: () => c, atHour: () => c,
+        create: () => { const t = { getHandlerFunction: () => h }; trg.push(t); return t; } }; return c; };
+      return { WeekDay: { SUNDAY: 'SUNDAY' }, getProjectTriggers: () => trg.slice(), deleteTrigger: t => { trg = trg.filter(x => x !== t); }, newTrigger: chain }; })(),
+    CacheService: (() => { const m = {}; return { getScriptCache: () => ({ get: k => (k in m ? m[k] : null), put: (k, v) => { m[k] = String(v); }, remove: k => { delete m[k]; } }) }; })(),
+    Utilities: { formatDate, sleep() {},
+      DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (alg, str) => Array.from(require('crypto').createHash('sha256').update(String(str), 'utf8').digest()).map(x => (x > 127 ? x - 256 : x)), getUuid: () => require('crypto').randomUUID(),
       base64Decode: (b) => Array.from(Buffer.from(String(b), 'base64')).map(x => (x > 127 ? x - 256 : x)),
       base64Encode: (bytes) => Buffer.from((bytes || []).map(x => (x < 0 ? x + 256 : x))).toString('base64'),
       newBlob: (bytes, type, name) => ({ bytes, type, name, getBytes() { return this.bytes; }, getContentType() { return this.type; },
@@ -121,7 +128,9 @@ function createGas(opts) {
       const files = {}, folders = {};
       const mkFolder = (name) => {
         const id = 'fold-' + Object.keys(folders).length;
-        const f = { id, name, getId: () => id, setDescription() { return f; },
+        const f = { id, name, getId: () => id, setDescription() { return f; }, getUrl: () => 'https://drive.google.com/drive/folders/' + id,
+          getFiles() { const l = Object.values(files).filter(x => x.parent === id && !x.trashed); let i = 0;
+            return { hasNext: () => i < l.length, next: () => l[i++] }; },
           createFile(blob) {
             const fid = 'file-' + Object.keys(files).length;
             const file = { id: fid, blob, name: blob.name, getId: () => fid, getUrl: () => 'https://drive.google.com/file/d/' + fid + '/view',
@@ -132,8 +141,15 @@ function createGas(opts) {
         folders[id] = f;
         return f;
       };
+      const ssFile = { getId: () => 'SS-ID-1', makeCopy(name, folder) {
+        const fid = 'file-' + Object.keys(files).length;
+        const file = { id: fid, name, parent: folder.getId(), getId: () => fid, getName: () => file.name, getUrl: () => 'https://docs.google.com/spreadsheets/d/' + fid,
+          setTrashed(t) { file.trashed = !!t; return file; } };
+        files[fid] = file;
+        return file;
+      } };
       return { createFolder: mkFolder, getFolderById: (id) => { if (!folders[id]) throw new Error('no folder'); return folders[id]; },
-        getFileById: (id) => { if (!files[id]) throw new Error('no file'); return files[id]; }, __files: files };
+        getFileById: (id) => { if (id === 'SS-ID-1') return ssFile; if (!files[id]) throw new Error('no file'); return files[id]; }, __files: files };
     })(),
     console
   };
