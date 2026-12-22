@@ -602,6 +602,20 @@
           </div>
         </div>
 
+        <div class="card imp-card" id="copCard" data-roles="directeur" style="--c:var(--t-blue)">
+          <h3>📑 Copie du semestre · نسخة الأسدس</h3>
+          <p class="muted small">Fait une <b>copie</b> du semestre dans un nouveau fichier Google Sheets « Hodor – Copie S1 … » (dans votre Drive) :
+            absences, retards, billets, cahier de textes, rapports, convocations, avis, notes du semestre et liste des élèves.
+            <b>Rien n'est effacé</b> : l'application garde tout, les totaux de l'année restent justes.</p>
+          <div class="selectors">
+            <label class="field"><span>Semestre</span><select id="copSem"><option value="S1">1er semestre (S1)</option><option value="S2">2e semestre (S2)</option></select></label>
+            <label class="field"><span>Du</span><input id="copDu" type="date"></label>
+            <label class="field"><span>Au</span><input id="copAu" type="date"></label>
+          </div>
+          <button id="copBtn" type="button" class="btn-primary btn-fill">📑 Faire la copie</button>
+          <div id="copOut"></div>
+        </div>
+
         <div class="card imp-card" id="archCard" data-roles="directeur" style="--c:var(--t-red)">
           <h3>🗄 Archiver l'année · أرشفة السنة</h3>
           <p class="muted small">Les absences, retards, billets, cahiers de textes, rapports, convocations, avis et notes datés

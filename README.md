@@ -528,3 +528,8 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Suprimir: Direction → Profs → tocar el profesor → « Supprimer ce professeur » (directeur o censeur). Sus cursos se quitan también del horario; las ausencias ya registradas se conservan.
 - El profesor, en « Compte » → « 📤 Envoyer mon emploi du temps », envía una foto o un PDF (Drive privado « Hodor · Emplois du temps des professeurs »; un nuevo envío reemplaza el anterior).
 - En Importer → saisie à la main, los profesores que han enviado su horario llevan 📎; al elegirlos, el archivo aparece solo y queda fijo arriba mientras se rellena la cuadrícula.
+
+## Copia del semestre · búsqueda en francés de nombres árabes (v1.43)
+
+- Direction → Import → « 📑 Copie du semestre »: crea un Google Sheets « Hodor – Copie S1 … » con todo lo del periodo (y las notas del semestre, y la lista de alumnos). **No borra nada** en Hodor.
+- Búsqueda de alumno: si la lista Massar sólo tiene nombres en árabe, escribir en francés funciona (« benani » → بناني, « khadija » → خديجة, « cherkaoui » → الشرقاوي), comparando las consonantes.

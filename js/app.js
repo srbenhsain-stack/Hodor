@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.42.0';
+  var VERSION = '1.43.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1431,6 +1431,8 @@
   function openImport() {
     $('impElCard').classList.toggle('hidden', role() !== 'directeur');
     $('archCard').classList.toggle('hidden', role() !== 'directeur');
+    $('copCard').classList.toggle('hidden', role() !== 'directeur');
+    if (!$('copDu').value) { $('copSem').value = defaultSemestre(); copDates(); }
     if (!$('archDate').value) $('archDate').value = schoolYearStart();
     $('archDate').max = today();
     impStatus();
@@ -1451,6 +1453,31 @@
       set('impPrStat', np, np + ' professeur(s) dans Hodor', 'À faire : aucun professeur');
       set('impEdtStat', nc, nc + ' cours dans l\'emploi du temps', 'À faire : emploi du temps vide');
     }).catch(function () { /* hors ligne : pas d'état */ });
+  }
+
+  /* ---------- Copie du semestre (sans effacer) ---------- */
+
+  /** S1 : 1er septembre → 31 janvier ; S2 : 1er février → 30 juin (dates modifiables). */
+  function copDates() {
+    var y = Number(schoolYearStart().slice(0, 4)), s2 = $('copSem').value === 'S2';
+    var du = s2 ? (y + 1) + '-02-01' : y + '-09-01', au = s2 ? (y + 1) + '-06-30' : (y + 1) + '-01-31';
+    $('copDu').value = du;
+    $('copAu').value = au > today() ? today() : au;
+  }
+
+  function onCopieSemestre() {
+    var out = $('copOut'), btn = $('copBtn'), sem = $('copSem').value;
+    if (!$('copDu').value || !$('copAu').value) { toast('Choisissez les dates.', 'warn'); return; }
+    btn.disabled = true;
+    out.innerHTML = '<p class="muted">Copie en cours…</p>';
+    api('copieSemestre', { semestre: sem, du: $('copDu').value, au: $('copAu').value }).then(function (res) {
+      out.innerHTML = '<p class="imp-ok">✓ Copie faite : ' + res.total + ' lignes (rien n\'a été effacé).</p><table class="imp-prev">' +
+        Object.keys(res.counts).map(function (k) { return '<tr><td>' + esc(k) + '</td><td>' + res.counts[k] + '</td></tr>'; }).join('') +
+        '</table><p><a href="' + esc(res.url) + '" target="_blank" rel="noopener">Ouvrir « ' + esc(res.name) + ' »</a></p>';
+      toast('Copie du semestre faite ✓', 'ok');
+    }).catch(function (err) {
+      out.innerHTML = '<p class="imp-err">⚠ ' + esc(err.network ? 'Connexion nécessaire.' : err.message) + '</p>';
+    }).then(function () { btn.disabled = false; });
   }
 
   /* ---------- Archive ---------- */
@@ -1938,6 +1965,8 @@
     ['expNiv', 'expFil', 'expOpt'].forEach(function (id) { $(id).addEventListener('change', fillExpFiltres); });
     $('expEdtBtn').addEventListener('click', onExpEdt);
     $('archBtn').addEventListener('click', onArchiver);
+    $('copBtn').addEventListener('click', onCopieSemestre);
+    $('copSem').addEventListener('change', copDates);
     $('nClasse').addEventListener('change', loadNotes);
     $('nSem').addEventListener('change', loadNotes);
     $('nMatiere').addEventListener('change', loadNotes);
@@ -5739,17 +5768,49 @@
       .toLowerCase().replace(/\s+/g, ' ').trim();
   }
 
+  /**
+   * Squelette de consonnes commun au français et à l'arabe, pour retrouver « benani » → بناني,
+   * « khadija » → خديجة, « chaimae » → شيماء. Voyelles, و ي ا ع et les lettres doublées sont ignorées.
+   */
+  var SK_AR = { 'ب': 'b', 'ت': 't', 'ث': 't', 'ط': 't', 'ج': 'j', 'ح': 'h', 'ه': 'h', 'خ': 'x', 'د': 'd', 'ذ': 'd', 'ض': 'd',
+    'ر': 'r', 'ز': 'z', 'ظ': 'z', 'س': 's', 'ص': 's', 'ش': 'S', 'غ': 'g', 'ڭ': 'g', 'گ': 'g', 'ف': 'f', 'ڤ': 'f', 'ق': 'k', 'ك': 'k',
+    'ل': 'l', 'م': 'm', 'ن': 'n' };
+  function skel(txt) {
+    var t = String(txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/kh/g, 'x').replace(/[cs]h/g, 'S').replace(/gh/g, 'g').replace(/dj/g, 'j').replace(/th/g, 't').replace(/dh/g, 'd')
+      .replace(/ph/g, 'f').replace(/qu/g, 'k').replace(/c/g, 'k').replace(/q/g, 'k').replace(/p/g, 'b').replace(/v/g, 'f');
+    var out = '';
+    for (var i = 0; i < t.length; i++) {
+      var ch = t[i], k = SK_AR[ch] || (/[bdfghjklmnrstxzS]/.test(ch) ? ch : '');
+      if (k && out[out.length - 1] !== k) out += k;
+    }
+    return out;
+  }
+
   function onElSearch() {
     var q = foldTxt($('elSearch').value), box = $('elResults');
     if (q.length < 2) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-    var words = q.split(' '), out = [], cq = q.replace(/\s/g, '').toUpperCase();
+    var words = q.split(' ').filter(Boolean), out = [], cq = q.replace(/\s/g, '').toUpperCase();
+    var sk = words.map(function (w) { return /[0-9]/.test(w) ? '' : skel(w); });
     ((state.profile && state.profile.classes) || []).forEach(function (c) {
       var wholeClass = c.name.toUpperCase() === cq;
       c.students.forEach(function (st) {
-        var hay = foldTxt(st.name + ' ' + (st.ar || '') + ' ' + (st.massar || '') + ' ' + c.name);
-        if (wholeClass || words.every(function (w) { return hay.indexOf(w) >= 0; })) out.push({ c: c.name, st: st });
+        var hay = foldTxt(st.name + ' ' + (st.ar || '') + ' ' + (st.massar || '') + ' ' + c.name), hsk = null, exact = true;
+        var ok = wholeClass || words.every(function (w, i) {
+          if (hay.indexOf(w) >= 0) return true;
+          if (hsk === null) {
+            var f = [st.name, st.ar, st.prenomAr].join(' ').split(/\s+/).map(skel).filter(Boolean);
+            hsk = { cat: [skel(st.name), skel(st.ar), skel(st.prenomAr)].join('|'), mots: ' ' + f.join(' ') + ' ' };
+          }
+          exact = false;
+          if (!sk[i]) return words.length > 1;                       // « el », « ben »… : ignoré
+          if (sk[i].length < 2) return w.length < 4 ? words.length > 1 : hsk.mots.indexOf(' ' + sk[i] + ' ') >= 0;  // « ayoub » → أيوب
+          return hsk.cat.indexOf(sk[i]) >= 0;
+        });
+        if (ok) out.push({ c: c.name, st: st, exact: exact });
       });
     });
+    out.sort(function (a, b) { return (b.exact ? 1 : 0) - (a.exact ? 1 : 0); });
     var more = out.length > 40;
     box.innerHTML = out.length ? out.slice(0, 40).map(function (x) {
       return '<li data-c="' + esc(x.c) + '" data-n="' + x.st.n + '"><b>' + esc(x.st.name) + '</b>' +
@@ -6624,7 +6685,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { billetHtml: billetHtml, computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, elBlocks: elBlocks, elStudents: elStudents, massarFeuille: massarFeuille, classeInfo: classeInfo, version: VERSION };
+  self.Hodor = { billetHtml: billetHtml, computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, elBlocks: elBlocks, elStudents: elStudents, massarFeuille: massarFeuille, classeInfo: classeInfo, skel: skel, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

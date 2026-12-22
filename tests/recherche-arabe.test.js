@@ -49,6 +49,11 @@ const SHOTS = path.join(__dirname, 'screenshots');
     ok('import Massar : nom français + nom arabe reconnus (ou arabe seul)');
 
     assert.ok(call(g, { action: 'importEleves', code: 'admin999', classes: [{ classe: 'TCS-7', students: st.st }] }).ok);
+    // liste Massar seulement en arabe (noms fictifs)
+    assert.ok(call(g, { action: 'importEleves', code: 'admin999', classes: [{ classe: 'TCS-9', students: [
+      { n: 1, name: 'بناني خديجة', massar: 'R100000011', prenomAr: 'خديجة' },
+      { n: 2, name: 'الشرقاوي أيوب', massar: 'R100000012', prenomAr: 'أيوب' },
+      { n: 3, name: 'التازي فاطمة الزهراء', massar: 'R100000013', prenomAr: 'فاطمة الزهراء' }] }] }).ok);
 
     // 2. recherche en arabe et en français
     await page.evaluate(() => localStorage.clear());
@@ -70,6 +75,17 @@ const SHOTS = path.join(__dirname, 'screenshots');
     await page.waitForFunction(() => /El Idrissi Youssef/.test(document.getElementById('elResults').textContent));
     await page.screenshot({ path: path.join(SHOTS, 'recherche-francais.png') });
     ok('recherche : par le nom en arabe ou en français, les deux noms affichés');
+    // noms seulement en arabe, tapés en français
+    const res = async q => { await page.fill('#elSearch', q); await page.waitForTimeout(150);
+      return page.$$eval('#elResults li[data-n] b:first-child', x => x.map(e => e.textContent).filter(t => /[\u0600-\u06FF]/.test(t))); };
+    assert.deepStrictEqual(await res('benani'), ['بناني خديجة']);
+    assert.deepStrictEqual(await res('khadija bennani'), ['بناني خديجة']);
+    assert.deepStrictEqual(await res('ayoub'), ['الشرقاوي أيوب']);
+    assert.deepStrictEqual(await res('cherkaoui'), ['الشرقاوي أيوب']);
+    assert.deepStrictEqual(await res('fatima zahra'), ['التازي فاطمة الزهراء']);
+    assert.deepStrictEqual(await res('el tazi'), ['التازي فاطمة الزهراء']);
+    await page.screenshot({ path: path.join(SHOTS, 'recherche-translit.png') });
+    ok('nom seulement en arabe, tapé en français : « benani » → بناني, « cherkaoui » → الشرقاوي');
     console.log('\n' + step + ' étapes recherche arabe / français OK');
   } catch (e) {
     console.error(e); process.exitCode = 1;

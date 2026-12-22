@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.42.0';
+var API_VERSION = '1.43.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -156,6 +156,7 @@ function doPost(e) {
       case 'listesEleves': return json_(listesEleves_(prof));
       case 'importEdt':    return json_(importEdt_(prof, req));
       case 'archiver':     return json_(archiver_(prof, req));
+      case 'copieSemestre': return json_(copieSemestre_(prof, req));
       case 'notesClasse':  return json_(notesClasse_(prof, req));
       case 'saveNotes':    return json_(saveNotes_(prof, req));
       case 'notesSuivi':   return json_(notesSuivi_(prof, req));
@@ -1465,6 +1466,52 @@ function archiver_(prof, req) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Copie d'un semestre SANS RIEN EFFACER : un nouveau fichier Google Sheets avec les lignes datées
+ * du … au … (notes : celles du semestre choisi), plus la liste des élèves. L'application ne change pas.
+ */
+function copieSemestre_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var du = checkDate_(req.du), au = checkDate_(req.au), sem = checkSemestre_(req.semestre), annee = anneeScolaire_();
+  if (du > au) throw new Error('La date de début est après la date de fin.');
+  var ss = ss_(), counts = {}, total = 0;
+  var fr = function (d) { return d.split('-').reverse().join('/'); };
+  var copie = SpreadsheetApp.create('Hodor – Copie ' + sem + ' ' + annee + ' (' + fr(du) + ' au ' + fr(au) + ')');
+  var put = function (name, head, rows) {
+    var sh = copie.insertSheet(name);
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
+    if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+    sh.setFrozenRows(1);
+  };
+  ARCHIVE_SHEETS.forEach(function (a) {
+    var sh = ss.getSheetByName(a[0]);
+    if (!sh || sh.getLastRow() < 2) return;
+    var width = sh.getLastColumn();
+    var head = sh.getRange(1, 1, 1, width).getValues()[0];
+    var rows = sh.getRange(2, 1, sh.getLastRow() - 1, width).getValues().filter(function (r) {
+      if (a[0] === SHEET_NOTES) return String(r[0]) === annee && String(r[1]) === sem;
+      var d = cellDate_(r[a[1]]) || String(r[a[1]]).slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= du && d <= au;
+    });
+    if (!rows.length) return;
+    put(a[0], head, rows);
+    counts[a[0]] = rows.length;
+    total += rows.length;
+  });
+  var el = ss.getSheetByName(SHEET_ELEVES);
+  if (el && el.getLastRow() > 1) {
+    var w = el.getLastColumn();
+    put(SHEET_ELEVES, el.getRange(1, 1, 1, w).getValues()[0], el.getRange(2, 1, el.getLastRow() - 1, w).getValues());
+  }
+  var res = copie.insertSheet('Résumé', 0);
+  var lines = [['Copie du semestre', sem + ' · ' + annee], ['Période', fr(du) + ' au ' + fr(au)], ['Faite le', nowStr_() + ' par ' + prof.name],
+               ['Rien n\'a été effacé dans Hodor.', '']].concat(Object.keys(counts).map(function (k) { return [k, counts[k]]; }));
+  res.getRange(1, 1, lines.length, 2).setValues(lines);
+  var first = copie.getSheetByName('Sheet1') || copie.getSheetByName('Feuille 1') || copie.getSheetByName('Hoja 1');
+  if (first && copie.getSheets().length > 1) copie.deleteSheet(first);
+  return { ok: true, total: total, counts: counts, url: copie.getUrl(), name: copie.getName() };
 }
 
 /* ------------------------------------------------------------------ */

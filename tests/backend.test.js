@@ -625,6 +625,15 @@ test('notes CC1 / CC2 : le prof remet, la surveillance suit', () => {
   assert.ok(suivi.notes.length >= 2);
 });
 
+test('copie du semestre : nouveau fichier, rien effacé', () => {
+  assert.match(call(gas, { action: 'copieSemestre', code: 'cens111', semestre: 'S1', du: '2026-09-01', au: '2027-01-31' }).error, /direction/);
+  assert.match(call(gas, { action: 'copieSemestre', code: 'admin999', semestre: 'S1', du: '2027-01-31', au: '2026-09-01' }).error, /après/);
+  const n0 = gas.ss.getSheetByName('Absences').data.length;
+  const r = call(gas, { action: 'copieSemestre', code: 'admin999', semestre: 'S1', du: '2026-09-01', au: '2027-01-31' });
+  assert.ok(r.ok && r.total > 0 && r.counts.Absences > 0, JSON.stringify(r));
+  assert.strictEqual(gas.ss.getSheetByName('Absences').data.length, n0);
+});
+
 test('archiver l\'année : les lignes anciennes partent dans un autre fichier', () => {
   assert.match(call(gas, { action: 'archiver', code: 'cens111', avant: '2026-12-10', confirm: 'ARCHIVER' }).error, /direction/);
   assert.match(call(gas, { action: 'archiver', code: 'admin999', avant: '2026-12-10' }).error, /Confirmation/);
