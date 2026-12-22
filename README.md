@@ -544,3 +544,7 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - En la ficha de un surveillant général el director elige **« Tout le lycée »** o **« Classes choisies »**.
 - Con clases elegidas, el surveillant **sólo ve y gestiona esas clases**: el servidor no le envía nada de las demás y rechaza cualquier acción sobre otra clase. Ya no hay botón « Toutes les classes ».
 - Sólo el director puede cambiar el sector.
+
+## Horario: días a la izquierda, horas en horizontal (v1.46)
+
+- La cuadrícula del horario (pantalla e impresión A4 apaisada) pone los días en filas y las horas de 8 a 18 h de izquierda a derecha, con un hueco para la pausa del mediodía.

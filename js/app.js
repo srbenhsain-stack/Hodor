@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.45.1';
+  var VERSION = '1.46.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -6306,13 +6306,17 @@
     var html = '<div class="' + (print ? 'grp' : '') + '">' +
       (print ? '<div class="rel-head"><div><b>' + esc(CFG.SCHOOL_FR || 'Lycée Al Baroudi') + '</b><br>Emploi du temps · Année scolaire ' + esc(CFG.YEAR || '') + '</div>' +
         '<div class="rel-t">' + esc(title) + (who ? '<br><span>' + esc(who.matiere) + '</span>' : '') + '</div></div>' : '') +
-      '<table class="gr-tab"><thead><tr><th></th>' + JOURS.map(function (j) { return '<th>' + (print ? j : j.slice(0, 3) + '.') + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      SEANCES.map(function (se, i) {
+      // jours à gauche, heures de 8 h à 18 h de gauche à droite (pause de midi en colonne étroite)
+      '<table class="gr-tab gr-hz"><thead><tr><th></th>' + SEANCES.map(function (se, i) {
         var pause = i > 0 && SEANCES[i - 1].slice(6) !== se.slice(0, 5);
-        return (pause ? '<tr class="gr-pause"><td colspan="' + (JOURS.length + 1) + '"></td></tr>' : '') +
-          '<tr><th class="gr-h">' + se.slice(0, 5) + '<small>' + se.slice(6) + '</small></th>' + JOURS.map(function (j) {
-            return '<td' + (print ? '' : ' data-cell="' + esc(j + '|' + se) + '"') + '>' + cell(at[j + '|' + se] || []) + '</td>';
-          }).join('') + '</tr>';
+        return (pause ? '<th class="gr-pz"></th>' : '') + '<th class="gr-h">' + se.slice(0, 5) + '<small>' + se.slice(6) + '</small></th>';
+      }).join('') + '</tr></thead><tbody>' +
+      JOURS.map(function (j) {
+        return '<tr><th class="gr-j">' + (print ? j : j.slice(0, 3) + '.') + '</th>' + SEANCES.map(function (se, i) {
+          var pause = i > 0 && SEANCES[i - 1].slice(6) !== se.slice(0, 5);
+          return (pause ? '<td class="gr-pz"></td>' : '') +
+            '<td' + (print ? '' : ' data-cell="' + esc(j + '|' + se) + '"') + '>' + cell(at[j + '|' + se] || []) + '</td>';
+        }).join('') + '</tr>';
       }).join('') + '</tbody></table>' +
       '<p class="gr-foot">' + heures + ' heure' + (heures > 1 ? 's' : '') + ' par semaine</p></div>';
     return html;

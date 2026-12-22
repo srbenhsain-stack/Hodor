@@ -1128,3 +1128,15 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 #elResults li.el-grp { background: #f1f5f9; color: #475569; font-size: 12px; font-weight: 700; padding: 4px 10px; cursor: default; }
 .el-nom { letter-spacing: .02em; }
 .edt-liste summary { cursor: pointer; list-style: revert; }
+/* emploi du temps : jours à gauche, heures à l'horizontale (8 h → 18 h) */
+.gr-hz { min-width: 640px; }
+.gr-hz th:first-child { width: 40px; }
+.gr-hz .gr-j { font-size: 12.5px; background: var(--primary-light); border-radius: 8px; }
+.gr-hz th.gr-pz, .gr-hz td.gr-pz { width: 6px; background: transparent; padding: 0; }
+.gr-hz td { height: 58px; }
+.grp .gr-hz { min-width: 0; }
+.grp .gr-hz .gr-j { background: #e8eef5; font-size: 10pt; width: 22mm; }
+.grp .gr-hz th.gr-pz, .grp .gr-hz td.gr-pz { width: 2mm; border: 0; }
+.grp .gr-hz td { height: 22mm; }
+.gr-hz th:first-child { width: 44px; }
+.grp .gr-hz th:first-child { width: 24mm; }
