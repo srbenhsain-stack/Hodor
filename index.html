@@ -553,11 +553,13 @@
         <div class="card imp-card" id="impEdtCard" style="--c:var(--t-cyan)">
           <h3><span class="imp-step">3</span> Emploi du temps · استعمال الزمن</h3>
           <p class="imp-stat" id="impEdtStat"></p>
-          <p class="muted small">Téléchargez le modèle : il contient déjà <b>vos classes et vos professeurs</b>. Remplissez une ligne par cours, puis choisissez-le.</p>
+          <p class="muted small">Téléchargez le modèle : une grille par professeur, déjà nommée. Dans chaque case : classe et salle (ex. « TCS-1 Salle 3 »).</p>
           <div class="export-row">
             <button id="impEdtModel" type="button" class="btn-outline">⬇ Modèle à remplir</button>
-            <label class="btn-primary file-btn imp-big">📂 Choisir le fichier<input id="impEdtFile" type="file" accept=".xlsx,.csv,.txt" hidden></label>
+            <label class="btn-primary file-btn imp-big">📂 Choisir le fichier<input id="impEdtFile" type="file" accept=".xlsx,.csv,.txt,.pdf,image/*" hidden></label>
           </div>
+          <p class="muted small">Accepte : Excel (.xlsx), CSV, <b>PDF</b> en grille. Une photo : « ✏️ Saisir à la main » ci-dessous.
+            Seuls les professeurs du fichier sont remplacés : un horaire refusé se corrige et se réimporte, sans rien effacer.</p>
           <details class="imp-help"><summary>ℹ Aide</summary>
             <p class="muted small">Colonnes : Jour, Séance (ex. 08:00-09:00 ou 8h-9h), Classe, Professeur, Salle.
               Faites d'abord les étapes 1 et 2 : les classes et les professeurs doivent exister. Les classes et salles de chaque professeur se remplissent toutes seules.
@@ -568,6 +570,16 @@
             <button id="impEdtPasteBtn" type="button" class="btn-outline btn-fill">Lire le texte collé</button>
           </details>
           <div id="impEdtOut"></div>
+          <details class="imp-paste ms-card" id="msOpen"><summary>✏️ Saisir à la main (photo, papier…) · professeur par professeur</summary>
+            <label class="field"><span>Professeur</span><select id="msProf"></select></label>
+            <label class="btn-outline file-btn">📷 Afficher la photo ou le PDF de l'horaire<input id="msPhoto" type="file" accept="image/*,.pdf" hidden></label>
+            <div id="msPhotoBox" class="ms-photo"></div>
+            <p class="muted small">Dans chaque case : la classe puis la salle (ex. « TCS-1 Salle 3 »). Case vide = pas de cours.</p>
+            <datalist id="msClasses"></datalist>
+            <div id="msGrid"></div>
+            <button id="msSave" type="button" class="btn-primary btn-fill" disabled>💾 Enregistrer l'emploi du temps de ce professeur</button>
+            <div id="msRes"></div>
+          </details>
         </div>
 
         <div class="card imp-card" style="--c:var(--t-green)">

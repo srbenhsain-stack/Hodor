@@ -60,6 +60,7 @@ class Sheet {
   }
   appendRow(row) { this.data.push(row.slice()); }
   deleteRows(start, count) { this.data.splice(start - 1, count); }
+  deleteRow(r) { this.data.splice(r - 1, 1); }
   setFrozenRows() {}
   autoResizeColumns() {}
 }

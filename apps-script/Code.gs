@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.37.0';
+var API_VERSION = '1.38.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -1208,7 +1208,7 @@ function bilan_(prof, req) {
     { title: 'Rapports de comportement', key: 'rapports',
       head: ['Heure', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Gravité', 'Description', 'Auteur', 'Statut'],
       rows: raps.map(function (r) { return [r.heure, r.classe, r.n, r.name, r.type, r.gravite, r.description, r.auteur, r.statut]; }) },
-    { title: 'Censeur : cahiers visés ce jour', key: 'visas',
+    { title: 'Censeur : cahiers vises_ ce jour', key: 'visas',
       head: ['Date séance', 'Séance', 'Classe', 'Professeur', 'Visé par', 'Remarque'],
       rows: visesJour.map(function (c) { return [c.date.split('-').reverse().join('/'), c.seance, c.classe, c.prof, c.visePar, c.remarque]; }) }
   ];
@@ -1246,7 +1246,7 @@ function bilanSheet_(prof, req) {
       (b.vacance ? ' — VACANCES : ' + b.vacance : '')]));
     bold.push(rows.length);
     rows.push(pad(['Appels : ' + S.appels + '/' + S.seances + ' · non faits : ' + S.nonFaits + ' · profs absents : ' + S.profsAbsents +
-      ' · cahiers remplis : ' + S.cahiers + ' (visés : ' + S.cahiersVises + ')']));
+      ' · cahiers remplis : ' + S.cahiers + ' (vises_ : ' + S.cahiersVises + ')']));
     rows.push(pad(['Élèves absents : ' + S.elevesAbs + ' (' + S.heuresAbs + ' h) · retards en classe : ' + S.retards +
       ' · retards à l\'entrée : ' + S.entrees + ' · convocations : ' + S.convocations + ' · rapports : ' + S.rapports +
       (S.rapportsGraves ? ' (' + S.rapportsGraves + ' graves)' : '')]));
@@ -1339,8 +1339,13 @@ function importEdt_(prof, req) {
     if (k && !(k in profs)) profs[k] = p.rawName;
   });
   var findProf = function (n) { return profs[normName_(n)] || profs[looseName_(n)]; };
-  var remplacer = req.mode !== 'ajouter';
-  var existing = remplacer ? [] : readEdt_();
+  // 'profs' (par défaut) : remplace seulement l'emploi du temps des professeurs présents dans le fichier ;
+  // 'remplacer' : efface tout ; 'ajouter' : garde tout et ajoute.
+  var mode = req.mode === 'ajouter' || req.mode === 'remplacer' ? req.mode : 'profs';
+  var remplacer = mode === 'remplacer';
+  var vises_ = {};
+  if (mode === 'profs') rows.forEach(function (r) { var pn = findProf(r.prof); if (pn) vises_[normName_(pn)] = true; });
+  var existing = remplacer ? [] : readEdt_().filter(function (e) { return !vises_[normName_(e.prof)]; });
   var used = {}, errors = [], ok = [];
   existing.forEach(function (e) {
     used['c|' + e.jour + '|' + e.seance + '|' + e.classe] = true;
@@ -1364,7 +1369,8 @@ function importEdt_(prof, req) {
     ok.push([jour, seance, classe, pn, salle]);
   });
   if (req.check) return { ok: true, valid: ok.length, errors: errors.slice(0, 200), nbErrors: errors.length };
-  if (!ok.length) throw new Error('Aucune ligne valide.');
+  var vider = req.vider === true && mode === 'profs' && Object.keys(vises_).length === 1;
+  if (!ok.length && !vider) throw new Error('Aucune ligne valide.');
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -1373,10 +1379,13 @@ function importEdt_(prof, req) {
     if (remplacer) {
       var last = sh.getLastRow();
       if (last > 1) sh.deleteRows(2, last - 1);
+    } else if (mode === 'profs') {
+      var data = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, HEAD_EDT.length).getValues() : [];
+      for (var d = data.length - 1; d >= 0; d--) if (vises_[normName_(String(data[d][3]))]) sh.deleteRow(d + 2);
     }
     var start = sh.getLastRow() + 1;
-    sh.getRange(start, 1, ok.length, 5).setNumberFormat('@').setValues(ok);
-    return { ok: true, imported: ok.length, skipped: errors.length };
+    if (ok.length) sh.getRange(start, 1, ok.length, 5).setNumberFormat('@').setValues(ok);
+    return { ok: true, imported: ok.length, skipped: errors.length, profs: Object.keys(vises_).length };
   } finally {
     lock.releaseLock();
   }

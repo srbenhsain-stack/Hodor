@@ -493,3 +493,10 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - **Horario en cuadrícula**, como en papel: « Modèle à remplir » descarga un Excel con **una hoja por profesor** ya nombrada (días × sesiones). En cada casilla: clase y sala, p. ej. « TCS-1 Salle 3 ». Casilla vacía = sin clase.
 - Al elegir el fichero, la verificación se hace sola: solo queda pulsar « 2. Importer ». La lista antigua (una línea por clase) sigue funcionando.
 - Prueba: `node tests/import-simple.test.js`.
+
+## Horarios sin bloqueos (v1.38)
+
+- **Ya no hay que borrar nada**: por defecto, importar un horario reemplaza **solo a los profesores que vienen en el fichero**. Un horario rechazado se corrige y se vuelve a importar; los demás no cambian. (Modos: « Remplacer seulement les professeurs de ce fichier », « Ajouter », « Tout effacer ».)
+- Formatos: **Excel (.xlsx), CSV, PDF** en cuadrícula (días × horas; la asignatura escrita en la casilla se ignora). En cuadrícula, el nombre del profesor se elige en una lista y se reconoce aunque esté escrito distinto (« Test » → « M. Test »).
+- **Foto o papel**: « ✏️ Saisir à la main »: eliges el profesor, ves la foto o el PDF arriba y escribes día por día « clase sala ». Las casillas con error salen en rojo con el motivo.
+- `.xls` antiguo: guardarlo como .xlsx.

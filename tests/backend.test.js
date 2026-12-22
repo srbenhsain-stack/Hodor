@@ -990,6 +990,27 @@ test('projet autonome (non lié) : setup() crée la feuille et l\'API fonctionne
   assert.ok(s.ok);
 });
 
+test('importEdt : par défaut, seuls les professeurs du fichier sont remplacés (réimport sans rien effacer)', () => {
+  const g = createGas(); seed(g);
+  const imp = (rows, extra) => call(g, Object.assign({ action: 'importEdt', code: 'admin999', rows }, extra || {}));
+  let r = imp([{ jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-1', prof: 'M. Test', salle: 'S1' },
+               { jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-3', prof: 'Mme Essai', salle: 'S2' }]);
+  assert.strictEqual(r.imported, 2);
+  // M. Test corrigé et réimporté seul : Mme Essai reste, pas de « a déjà cours »
+  r = imp([{ jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-2', prof: 'M. Test', salle: 'S4' },
+           { jour: 'Mardi', seance: '09:00-10:00', classe: '2BACL-1', prof: 'M. Test', salle: '' }]);
+  assert.ok(r.ok && r.imported === 2 && r.skipped === 0, JSON.stringify(r));
+  const edt = () => g.ss.getSheetByName('Emploi du temps').data.slice(1).map(x => x.slice(0, 4).join('|')).sort();
+  assert.deepStrictEqual(edt(), ['Lundi|08:00-09:00|2BACL-2|M. Test', 'Lundi|08:00-09:00|2BACL-3|Mme Essai', 'Mardi|09:00-10:00|2BACL-1|M. Test']);
+  // conflit avec un autre professeur toujours signalé
+  r = imp([{ jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-3', prof: 'M. Test' }], { check: true });
+  assert.strictEqual(r.nbErrors, 1);
+  // grille vidée : l'emploi du temps du professeur est effacé
+  r = imp([{ jour: '-', seance: '-', classe: '-', prof: 'M. Test' }], { vider: true });
+  assert.ok(r.ok);
+  assert.deepStrictEqual(edt(), ['Lundi|08:00-09:00|2BACL-3|Mme Essai']);
+});
+
 test('version : Code.gs annonce la même version que l\'application', () => {
   const appVer = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8').match(/var VERSION = '([\d.]+)'/)[1];
   assert.strictEqual(call(gas, { action: 'login', code: 'admin999' }).api, appVer);

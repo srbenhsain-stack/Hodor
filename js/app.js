@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.37.0';
+  var VERSION = '1.38.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -277,6 +277,75 @@
     });
   }
 
+  /**
+   * PDF d'emploi du temps (une page par professeur, ou plusieurs) → feuilles en grille.
+   * Les colonnes sont celles des jours (ou des séances) de la ligne d'en-tête ; chaque texte va dans la colonne la plus proche.
+   */
+  function readPdfTables(buf, fname) {
+    return loadPdfJs().then(function (lib) {
+      return lib.getDocument({ data: new Uint8Array(buf) }).promise;
+    }).then(function (pdf) {
+      var pages = [];
+      for (var i = 1; i <= pdf.numPages; i++) pages.push(pdf.getPage(i).then(function (pg) { return pg.getTextContent(); }));
+      return Promise.all(pages);
+    }).then(function (contents) {
+      var sheets = [];
+      contents.forEach(function (tc, pi) {
+        var lines = [];
+        tc.items.forEach(function (it) {
+          var t = (it.str || '').normalize('NFKC').trim();
+          if (!t) return;
+          var y = it.transform[5], x = it.transform[4], w = it.width || 0;
+          var ln = lines.filter(function (l) { return Math.abs(l.y - y) < 4; })[0];
+          if (!ln) { ln = { y: y, items: [] }; lines.push(ln); }
+          ln.items.push({ cx: x + w / 2, x: x, w: w, s: t });
+        });
+        lines.sort(function (a, b) { return b.y - a.y; });
+        lines.forEach(function (l) {  // fusionne les morceaux collés d'une même case
+          l.items.sort(function (a, b) { return a.x - b.x; });
+          var out = [];
+          l.items.forEach(function (i) {
+            var p = out[out.length - 1];
+            if (p && i.x - (p.x + p.w) < 4) { p.s += (i.x - (p.x + p.w) > 1 ? ' ' : '') + i.s; p.w = i.x + i.w - p.x; p.cx = p.x + p.w / 2; }
+            else out.push({ cx: i.cx, x: i.x, w: i.w, s: i.s });
+          });
+          l.items = out;
+        });
+        var prof = '', hi = -1;
+        lines.forEach(function (l, k) {
+          var txt = l.items.map(function (i) { return i.s; }).join(' ');
+          var m = /(?:prof(?:esseur)?|enseignant|الأستاذ|الاستاذ|الأستاذة)\s*[:：]?\s*(.+)$/i.exec(txt);
+          if (m && !prof && hi < 0) prof = m[1].replace(/(mati[eè]re|المادة).*$/i, '').trim();
+          if (hi < 0 && (l.items.filter(function (i) { return isJour(i.s); }).length >= 3 ||
+                         l.items.filter(function (i) { return isSeanceTxt(i.s); }).length >= 3)) hi = k;
+        });
+        if (hi < 0) return;
+        var head = lines[hi].items.filter(function (i) { return isJour(i.s) || isSeanceTxt(i.s); });
+        var cols = head.map(function (i) { return i.cx; });
+        var step = cols.length > 1 ? (cols[cols.length - 1] - cols[0]) / (cols.length - 1) : 100;
+        var colOf = function (cx) {
+          if (cx < cols[0] - step / 2) return 0;
+          var best = 0;
+          cols.forEach(function (c, j) { if (Math.abs(c - cx) < Math.abs(cols[best] - cx)) best = j; });
+          return best + 1;
+        };
+        var rows = [['Professeur : ' + (prof || fname + (contents.length > 1 ? ' ' + (pi + 1) : ''))], [''].concat(head.map(function (i) { return i.s; }))];
+        var cur = null;
+        lines.slice(hi + 1).forEach(function (l) {
+          var r = [];
+          l.items.forEach(function (i) { var c = colOf(i.cx); r[c] = (r[c] ? r[c] + ' ' : '') + i.s; });
+          var lab = r[0] && (isJour(r[0]) || isSeanceTxt(r[0]));
+          if (lab || !cur) { cur = []; rows.push(cur); }
+          r.forEach(function (v, c) { if (v) cur[c] = (cur[c] ? cur[c] + ' ' : '') + v; });
+        });
+        for (var k = 0; k < rows.length; k++) for (var c = 0; c < rows[k].length; c++) if (rows[k][c] == null) rows[k][c] = '';
+        sheets.push({ name: prof || fname + ' ' + (pi + 1), rows: rows });
+      });
+      if (!sheets.length) throw new Error('PDF sans grille reconnue (il faut les jours Lundi… ou les heures en en-tête). Utilisez « ✏️ Saisir à la main ».');
+      return sheets;
+    });
+  }
+
   var MASSAR_HEAD = /(اسم التلميذ|رقم التلميذ|النقطة)/g;
 
   /** Lignes de texte d'une feuille Massar → classe, matière, contrôle et élèves (code, nom arabe, note éventuelle). */
@@ -326,9 +395,13 @@
       f.students.map(function (st) { return [st.n, st.massar, st.ar || ('Élève ' + st.massar)]; })) };
   }
 
-  function readTableFile(file) {
+  function readTableFile(file, kind) {
     return file.arrayBuffer().then(function (buf) {
       var u = new Uint8Array(buf);
+      if (/^image\//.test(file.type)) throw new Error('C\'est une photo : utilisez « ✏️ Saisir à la main » ci-dessous, la photo s\'affiche à côté de la grille.');
+      if (kind === 'edt' && u[0] === 0x25 && u[1] === 0x50 && u[2] === 0x44 && u[3] === 0x46) {
+        return readPdfTables(buf, file.name.replace(/\.[^.]+$/, ''));
+      }
       if (u[0] === 0x25 && u[1] === 0x50 && u[2] === 0x44 && u[3] === 0x46) {
         return readPdfLines(buf).then(function (lines) {
           var f = massarFeuille(lines);
@@ -706,12 +779,30 @@
         if (c === lab || !(daysInRow ? isJour(h) : isSeanceTxt(h))) return;
         var t = cellTxt(x[c]).replace(/\s*[\n\/|,;]\s*/g, ' ').replace(/\s+/g, ' ');
         if (!t || /^[-—–x.]+$/i.test(t)) return;
-        var m = /^(\S+)(?:\s+(.*))?$/.exec(t);
-        out.push({ jour: normJour(daysInRow ? h : x[lab]), seance: normSeance(daysInRow ? x[lab] : h), classe: m[1].toUpperCase(),
-                   salle: (m[2] || '').trim(), where: sheet.name + ', ligne ' + (i + 1) });
+        var cs = cellClasse(t);
+        out.push({ jour: normJour(daysInRow ? h : x[lab]), seance: normSeance(daysInRow ? x[lab] : h), classe: cs.classe,
+                   salle: cs.salle, where: sheet.name + ', ligne ' + (i + 1) });
       });
     }
     return { sheet: sheet.name, rows: rows, grid: true, prof: prof || sheet.name.trim(), cours: out, head: hr, map: {}, include: true };
+  }
+
+  /** « TCS-1 Salle 3 », « Français 1BAC-2 S4 », « tcs 1 labo » → classe connue + salle. */
+  function cellClasse(t) {
+    var known = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+    var squash = function (v) { return String(v).toUpperCase().replace(/[\s_]+/g, '').replace(/–|—/g, '-'); };
+    var tok = t.split(' ');
+    for (var n = 2; n >= 1; n--) {               // une classe peut être écrite en 1 ou 2 morceaux (« TCS 1 »)
+      for (var i = 0; i + n <= tok.length; i++) {
+        var cand = squash(tok.slice(i, i + n).join(''));
+        var hit = known.filter(function (k) { return squash(k) === cand || squash(k).replace(/-/g, '') === cand.replace(/-/g, ''); })[0];
+        if (hit) return { classe: hit, salle: tok.slice(i + n).join(' ').trim() };
+      }
+    }
+    for (var j = 0; j < tok.length; j++) {
+      if (/^\d?[A-Z]{2,}[A-Z0-9]*-?\d{1,2}$/i.test(tok[j])) return { classe: tok[j].toUpperCase(), salle: tok.slice(j + 1).join(' ').trim() };
+    }
+    return { classe: squash(tok[0]), salle: tok.slice(1).join(' ').trim() };
   }
 
   function edtBlock(sheet) {
@@ -763,7 +854,7 @@
       return '<div class="imp-block' + (b.include ? '' : ' off') + '" data-b="' + i + '">' +
         '<div class="imp-head"><label><input type="checkbox" data-inc' + (b.include ? ' checked' : '') + '> ' + esc(b.sheet) + '</label>' +
         '<b>' + rows.length + ' cours</b></div>' +
-        (b.grid ? '<label class="field"><span>Professeur (grille)</span><input type="text" data-gprof value="' + esc(b.prof) + '"></label>' :
+        (b.grid ? '<label class="field"><span>Professeur de cette grille</span><select data-gprof>' + profOptions(b.prof) + '</select></label>' :
         '<div class="imp-map">' + EDT_FIELDS.map(function (f) {
           return '<label>' + esc(f.label) + '<select data-map="' + f.k + '">' + opts(b.map[f.k]) + '</select></label>';
         }).join('') + '</div>') +
@@ -774,21 +865,132 @@
     }).join('');
     html += '<p class="imp-sum">' + total + ' cours à importer</p>' +
       '<label class="field"><span>Mode</span><select id="impEdtMode">' +
-      '<option value="remplacer">Remplacer tout l\'emploi du temps actuel</option><option value="ajouter">Ajouter à l\'emploi du temps actuel</option></select></label>' +
+      '<option value="profs">Remplacer seulement les professeurs de ce fichier (conseillé)</option>' +
+      '<option value="ajouter">Ajouter à l\'emploi du temps actuel</option><option value="remplacer">Tout effacer puis importer</option></select></label>' +
       '<div class="export-row"><button id="impEdtCheck" type="button" class="btn-outline"' + (total ? '' : ' disabled') + '>1. Vérifier</button>' +
       '<button id="impEdtGo" type="button" class="btn-primary" disabled>2. Importer</button></div><div id="impEdtRes"></div>';
     box.innerHTML = html;
     if (state.impEdtMode) $('impEdtMode').value = state.impEdtMode;
   }
 
+  /** Liste des professeurs connus ; le nom lu dans le fichier est rapproché du bon professeur. */
+  function profOptions(sel) {
+    var list = (state.edtProfs || []).slice().sort(function (a, b) { return a.localeCompare(b); });
+    var k = looseKey(sel), hit = list.filter(function (n) { return n === sel; })[0] ||
+      list.filter(function (n) { return looseKey(n) === k; })[0] ||
+      list.filter(function (n) { var a = looseKey(n); return k && a && (a.indexOf(k) >= 0 || k.indexOf(a) >= 0); })[0];
+    return (hit ? '' : '<option value="' + esc(sel) + '" selected>⚠ « ' + esc(sel) + ' » : choisissez le professeur</option>') +
+      list.map(function (n) { return '<option value="' + esc(n) + '"' + (n === hit ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+  }
+  function looseKey(n) {
+    return normHead(n).replace(/^(m|mr|mme|mlle|monsieur|madame|prof|الاستاذ|الاستاذة)\.?\s+/, '').replace(/[^a-z\u0600-\u06ff]/g, '');
+  }
+  function loadEdtProfs() {
+    return api('edt', {}).then(function (res) {
+      state.edtProfs = (res.profs || []).filter(function (p) { return !p.role || p.role === 'prof'; }).map(function (p) { return p.name; });
+      state.edtList = res.edt || [];
+      return res;
+    });
+  }
+
   function loadImpEdt(sheets) {
+    if (!state.edtProfs) return loadEdtProfs().then(function () { loadImpEdt(sheets); }, function () { state.edtProfs = []; loadImpEdt(sheets); });
     var blocks = sheets.filter(function (s) { return s.rows.some(function (r) { return r && r.join('').trim(); }); }).map(edtBlock);
     if (!blocks.length) throw new Error('Le fichier est vide.');
     // feuilles sans en-tête reconnu (ex. « Aide ») : décochées
     if (blocks.some(function (b) { return b.head >= 0; })) blocks.forEach(function (b) { b.include = b.head >= 0 && (!b.grid || b.cours.length > 0); });
+    blocks.forEach(function (b) {
+      if (!b.grid) return;
+      var m = /value="([^"]*)" selected/.exec(profOptions(b.prof));
+      if (m && m[1].indexOf('⚠') < 0) b.prof = m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    });
     state.impEdt = blocks;
     renderImpEdt();
     autoCheckEdt();
+  }
+
+  /* ---------- Saisie à la main d'un emploi du temps (depuis une photo, un papier…) ---------- */
+
+  function openSaisieEdt() {
+    loadEdtProfs().then(function () {
+      var cur = $('msProf').value;
+      $('msProf').innerHTML = '<option value="">— Choisir le professeur —</option>' + state.edtProfs.slice().sort(function (a, b) { return a.localeCompare(b); })
+        .map(function (n) { return '<option value="' + esc(n) + '"' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+      var cl = ((state.profile && state.profile.classes) || []).map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('');
+      $('msClasses').innerHTML = cl;
+      renderSaisieEdt();
+    }).catch(function (err) { toast(err.message || err, 'err'); });
+  }
+
+  function seancesList() {
+    var l = Array.prototype.map.call($('selSeance').options, function (o) { return o.value; }).filter(isSeanceTxt);
+    return l.length ? l : ['08:00-09:00', '09:00-10:00', '10:00-11:00', '11:00-12:00', '14:00-15:00', '15:00-16:00', '16:00-17:00', '17:00-18:00'];
+  }
+
+  function renderSaisieEdt() {
+    var p = $('msProf').value, box = $('msGrid');
+    if (!p) { box.innerHTML = ''; $('msSave').disabled = true; return; }
+    var mine = (state.edtList || []).filter(function (e) { return e.prof === p; });
+    var day = state.msDay || 'Lundi';
+    var count = function (j) { return mine.filter(function (e) { return e.jour === j; }).length; };
+    box.innerHTML = '<div class="chips ms-days">' + JOURS_FR.map(function (j) {
+        return '<button type="button" class="chip-btn' + (j === day ? ' sel' : '') + '" data-msday="' + j + '">' + j.slice(0, 3) + '<small data-msn="' + j + '">' + (count(j) || '') + '</small></button>';
+      }).join('') + '</div>' +
+      JOURS_FR.map(function (j) {
+        return '<div class="ms-day' + (j === day ? '' : ' hidden') + '" data-msd="' + j + '"><p class="niv-title">' + j + '</p>' + seancesList().map(function (se) {
+          var c = mine.filter(function (e) { return e.jour === j && e.seance === se; })[0];
+          return '<label class="ms-row"><span>' + se.replace('-', ' – ') + '</span><input type="text" list="msClasses" data-j="' + j + '" data-s="' + se +
+            '" value="' + esc(c ? c.classe + (c.salle ? ' ' + c.salle : '') : '') + '" placeholder="classe salle" autocapitalize="characters"></label>';
+        }).join('') + '</div>';
+      }).join('');
+    $('msSave').disabled = false;
+  }
+
+  function onSaisieSave() {
+    var p = $('msProf').value;
+    if (!p) return;
+    var rows = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#msGrid input[data-j]'), function (i) {
+      var t = i.value.trim().replace(/\s+/g, ' ');
+      if (!t) return;
+      var cs = cellClasse(t);
+      rows.push({ jour: i.getAttribute('data-j'), seance: i.getAttribute('data-s'), classe: cs.classe, salle: cs.salle, prof: p, line: rows.length + 1, el: i });
+    });
+    document.querySelectorAll('#msGrid input.bad').forEach(function (i) { i.classList.remove('bad'); });
+    $('msSave').disabled = true;
+    var body = rows.map(function (r) { return { jour: r.jour, seance: r.seance, classe: r.classe, salle: r.salle, prof: r.prof, line: r.line }; });
+    if (!body.length) {
+      if (!confirm('Grille vide : effacer l\'emploi du temps de ' + p + ' ?')) { $('msSave').disabled = false; return; }
+    }
+    var send = body.length ? body : [{ jour: '-', seance: '-', classe: '-', prof: p, line: 1 }];
+    api('importEdt', { rows: send, mode: 'profs', check: true }).then(function (chk) {
+      if (body.length && chk.nbErrors) {
+        chk.errors.forEach(function (e) { var r = rows[e.line - 1]; if (r) { r.el.classList.add('bad'); r.el.title = e.message; } });
+        var first = rows[chk.errors[0].line - 1];
+        if (first) document.querySelector('#msGrid [data-msday="' + first.jour + '"]').click();
+        $('msRes').innerHTML = '<p class="imp-err">⚠ ' + chk.nbErrors + ' case(s) en rouge à corriger :</p>' + chk.errors.map(function (e) {
+          var r = rows[e.line - 1];
+          return '<p class="imp-err small">' + esc(r ? r.jour + ' ' + r.seance : '') + ' — ' + esc(e.message) + '</p>';
+        }).join('');
+        $('msSave').disabled = false;
+        return null;
+      }
+      return api('importEdt', { rows: send, mode: 'profs', check: false, vider: !body.length }).then(function (res) {
+        $('msRes').innerHTML = '<p class="imp-ok">✓ Emploi du temps de ' + esc(p) + ' enregistré : ' + (body.length ? res.imported : 0) + ' cours.</p>';
+        toast('✓ ' + p + ' : emploi du temps enregistré', 'ok');
+        state.edtAdmin = null; state.edtAll = null;
+        return loadEdtProfs().then(function () { $('msSave').disabled = false; impStatus(); refreshProfile(false); });
+      });
+    }).catch(function (err) { $('msSave').disabled = false; toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000); });
+  }
+
+  function onSaisiePhoto() {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    if (state.msPhotoUrl) URL.revokeObjectURL(state.msPhotoUrl);
+    state.msPhotoUrl = URL.createObjectURL(f);
+    $('msPhotoBox').innerHTML = /pdf/.test(f.type) ? '<iframe src="' + state.msPhotoUrl + '" title="Emploi du temps"></iframe>'
+      : '<img src="' + state.msPhotoUrl + '" alt="Emploi du temps">';
   }
 
   /** La vérification se lance toute seule : il ne reste qu'à appuyer sur « Importer ». */
@@ -814,7 +1016,8 @@
     var id = ev.target.id;
     if (id !== 'impEdtCheck' && id !== 'impEdtGo') return;
     var rows = allEdtRows(), mode = $('impEdtMode').value, check = id === 'impEdtCheck';
-    if (!check && !confirm(mode === 'remplacer' ? 'Remplacer tout l\'emploi du temps actuel ?' : 'Ajouter ces cours à l\'emploi du temps ?')) return;
+    if (!check && !confirm(mode === 'remplacer' ? 'Effacer TOUT l\'emploi du temps actuel puis importer ?' : mode === 'ajouter' ? 'Ajouter ces cours à l\'emploi du temps ?'
+      : 'Importer ? Les autres professeurs ne changent pas.')) return;
     ev.target.disabled = true;
     var payload = rows.map(function (r, i) { return { jour: r.jour, seance: r.seance, classe: r.classe, prof: r.prof, salle: r.salle, line: i + 1 }; });
     api('importEdt', { rows: payload, mode: mode, check: check }).then(function (res) {
@@ -1001,11 +1204,11 @@
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
-  function onImpFile(input, loader, out) {
+  function onImpFile(input, loader, out, kind) {
     var f = input.files && input.files[0];
     if (!f) return;
     $(out).innerHTML = '<p class="muted">Lecture de « ' + esc(f.name) + ' »…</p>';
-    readTableFile(f).then(loader).catch(function (err) {
+    readTableFile(f, kind).then(loader).catch(function (err) {
       $(out).innerHTML = '<p class="imp-err">⚠ ' + esc(err.message) + '</p>';
     }).then(function () { input.value = ''; });
   }
@@ -1488,7 +1691,7 @@
 
   function bindImportNotes() {
     $('impElFile').addEventListener('change', function () { onImpFile(this, loadImpEleves, 'impElOut'); });
-    $('impEdtFile').addEventListener('change', function () { onImpFile(this, loadImpEdt, 'impEdtOut'); });
+    $('impEdtFile').addEventListener('change', function () { onImpFile(this, loadImpEdt, 'impEdtOut', 'edt'); });
     $('impPrFile').addEventListener('change', function () { onImpFile(this, loadImpPr, 'impPrOut'); });
     $('impPrPasteBtn').addEventListener('click', function () { onImpPaste('impPrPaste', loadImpPr, 'impPrOut'); });
     $('impPrModel').addEventListener('click', onImpPrModel);
@@ -1501,6 +1704,23 @@
     $('impEdtOut').addEventListener('click', onImpEdtClick);
     $('impElModel').addEventListener('click', onImpElModel);
     $('impEdtModel').addEventListener('click', onImpEdtModel);
+    $('msOpen').addEventListener('toggle', function () { if (this.open) openSaisieEdt(); });
+    $('msProf').addEventListener('change', renderSaisieEdt);
+    $('msGrid').addEventListener('click', function (ev) {
+      var d = ev.target.closest && ev.target.closest('[data-msday]');
+      if (!d) return;
+      state.msDay = d.getAttribute('data-msday');
+      Array.prototype.forEach.call(document.querySelectorAll('#msGrid [data-msday]'), function (x) { x.classList.toggle('sel', x === d); });
+      Array.prototype.forEach.call(document.querySelectorAll('#msGrid [data-msd]'), function (x) { x.classList.toggle('hidden', x.getAttribute('data-msd') !== state.msDay); });
+    });
+    $('msGrid').addEventListener('input', function (ev) {
+      var j = ev.target.getAttribute && ev.target.getAttribute('data-j');
+      if (!j) return;
+      var n = Array.prototype.filter.call(document.querySelectorAll('#msGrid input[data-j="' + j + '"]'), function (i) { return i.value.trim(); }).length;
+      document.querySelector('#msGrid [data-msn="' + j + '"]').textContent = n || '';
+    });
+    $('msSave').addEventListener('click', onSaisieSave);
+    $('msPhoto').addEventListener('change', onSaisiePhoto);
     $('expElBtn').addEventListener('click', onExpEleves);
     $('expEdtBtn').addEventListener('click', onExpEdt);
     $('archBtn').addEventListener('click', onArchiver);
