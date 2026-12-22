@@ -8,5 +8,9 @@ self.HODOR_CONFIG = {
   // Nom de l'établissement affiché sous le titre
   SCHOOL_FR: 'Lycée Al Baroudi',
   SCHOOL_AR: 'ثانوية البارودي',
-  YEAR: '2026-2027'
+  YEAR: '2026-2027',
+  // En-tête des feuilles de notes au modèle Massar (مطبوع نقط المراقبة المستمرة)
+  ACADEMIE_AR: 'الدار البيضاء - سطات',
+  DIRECTION_AR: 'عمالة مقاطعات عين السبع الحي المحمدي',
+  ETAB_AR: 'البارودي'
 };

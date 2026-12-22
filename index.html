@@ -515,9 +515,10 @@
           <h3>👩‍🎓 Listes d'élèves · لوائح التلاميذ</h3>
           <p class="muted small">Fichier Excel (.xlsx) ou CSV exporté de Massar, ou copier-coller des cellules.
             Une feuille = une classe ; colonnes reconnues : N°, Nom, Prénom (ou Nom et prénom), Code Massar.
+            Accepte aussi la <b>feuille de notes Massar</b> (« مطبوع نقط المراقبة المستمرة ») en PDF ou Excel.
             Chaque classe importée <b>remplace</b> son ancienne liste ; les autres classes ne changent pas.</p>
           <div class="export-row">
-            <label class="btn-outline file-btn">📂 Choisir un fichier<input id="impElFile" type="file" accept=".xlsx,.csv,.txt" hidden></label>
+            <label class="btn-outline file-btn">📂 Choisir un fichier<input id="impElFile" type="file" accept=".xlsx,.csv,.txt,.pdf" hidden></label>
             <button id="impElModel" type="button" class="btn-outline">⬇ Modèle Excel</button>
           </div>
           <details class="imp-paste"><summary>… ou coller les cellules</summary>
@@ -719,6 +720,16 @@
       <div class="export-row">
         <button id="nSave" type="button" class="btn-primary">Enregistrer et remettre</button>
         <button id="nXlsx" type="button" class="btn-outline">Exporter Excel</button>
+      </div>
+      <div class="card nt-massar">
+        <h3>📄 Feuille Massar · مطبوع نقط المراقبة المستمرة</h3>
+        <p class="muted small">Le même modèle que Massar, avec vos notes déjà écrites : à imprimer et signer, ou en Excel.</p>
+        <label class="field"><span>Contrôle · المراقبة المستمرة</span><select id="nCtl">
+          <option value="cc1">الفرض الأول (CC1)</option><option value="cc2">الفرض الثاني (CC2)</option><option value="">Feuille vide · فارغ</option></select></label>
+        <div class="export-row">
+          <button id="nMassarPrint" type="button" class="btn-primary">🖨 Imprimer</button>
+          <button id="nMassarXlsx" type="button" class="btn-outline">⬇ Excel</button>
+        </div>
       </div>
       <button id="nImport" type="button" class="btn-outline btn-block nt-imp">📥 Importer mes notes (Excel)</button>
       <input id="nFile" type="file" accept=".xlsx,.csv,.txt" hidden>

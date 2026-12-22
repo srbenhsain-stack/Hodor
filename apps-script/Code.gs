@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.34.0';
+var API_VERSION = '1.35.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';

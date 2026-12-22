@@ -470,3 +470,11 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Después: « 🖨 Fiches à découper » (una ficha por persona con su código, el enlace y los 3 pasos) y « ⬇ Excel des codes ».
 - Orden recomendado: 1) listas de alumnos (Massar) → 2) lista de profesores → 3) horario (las clases de cada profesor se completan solas con el horario).
 - Prueba: `node tests/import-profs.test.js`.
+
+## Hoja de notas al modelo Massar (v1.35)
+
+- **Profesor → Notes**: cuadro « 📄 Feuille Massar · مطبوع نقط المراقبة المستمرة ». Elige el control (الفرض الأول / الفرض الثاني / hoja vacía) → « 🖨 Imprimer » o « ⬇ Excel ». La hoja tiene el mismo modelo que Massar (academia, dirección, centro, nivel, clase, semestre, asignatura, control; columnas رقم التلميذ · اسم التلميذ · النقطة; nombre del profesor y firma) con las notas ya escritas.
+- **Director → Importer → Listes d'élèves**: acepta también la hoja de notas de Massar en **PDF**, en Excel o copiada y pegada. Se reconocen la clase, los Codes Massar y los nombres en árabe. Si la clase ya existe, se conservan los nombres en francés y se añade el nombre en árabe (búsqueda en los dos idiomas).
+- Los datos de la cabecera (académie, direction, établissement) están en `config.js`.
+- Una **foto** no se puede leer de forma fiable: usar el PDF de Massar.
+- Prueba: `node tests/massar-feuille.test.js` (nombres y códigos inventados).

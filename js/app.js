@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.34.0';
+  var VERSION = '1.35.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -225,9 +225,117 @@
   }
 
   /** Fichier choisi → Promise<[{name, rows}]> (.xlsx ou CSV). */
+  /* ---------- Feuille Massar « مطبوع نقط المراقبة المستمرة » (PDF, Excel ou texte collé) ---------- */
+
+  var MASSAR_CODE = /[A-Z]\d{9}/g;
+
+  function loadPdfJs() {
+    if (self.pdfjsLib) return Promise.resolve(self.pdfjsLib);
+    return new Promise(function (resolve, reject) {
+      var sc = document.createElement('script');
+      sc.src = 'js/vendor/pdfjs/pdf.min.js';
+      sc.onload = function () {
+        self.pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdfjs/pdf.worker.min.js';
+        resolve(self.pdfjsLib);
+      };
+      sc.onerror = function () { reject(new Error('Lecteur PDF indisponible : vérifiez la connexion.')); };
+      document.head.appendChild(sc);
+    });
+  }
+
+  /** Texte d'un PDF, ligne par ligne (de droite à gauche dans chaque ligne, comme l'arabe). */
+  function readPdfLines(buf) {
+    return loadPdfJs().then(function (lib) {
+      return lib.getDocument({ data: new Uint8Array(buf) }).promise;
+    }).then(function (pdf) {
+      var pages = [];
+      for (var i = 1; i <= pdf.numPages; i++) pages.push(pdf.getPage(i).then(function (pg) { return pg.getTextContent(); }));
+      return Promise.all(pages);
+    }).then(function (contents) {
+      var lines = [];
+      contents.forEach(function (tc) {
+        var rows = [];
+        tc.items.forEach(function (it) {
+          if (!it.str || !it.str.trim()) return;
+          var y = it.transform[5], x = it.transform[4];
+          var row = rows.filter(function (r) { return Math.abs(r.y - y) < 3; })[0];
+          if (!row) { row = { y: y, items: [] }; rows.push(row); }
+          row.items.push({ x: x, w: it.width || 0, h: Math.abs(it.transform[3]) || 10, s: it.str });
+        });
+        rows.sort(function (a, b) { return b.y - a.y; }).forEach(function (r) {
+          // de droite à gauche ; lettres collées si elles se touchent (PDF qui écrit l'arabe lettre par lettre)
+          var its = r.items.sort(function (a, b) { return b.x - a.x; }), out = '';
+          its.forEach(function (i, k) {
+            var prev = its[k - 1];
+            var gap = prev ? prev.x - (i.x + i.w) : 0;
+            out += (prev && gap > i.h * 0.25 ? ' ' : '') + i.s;
+          });
+          lines.push(out.normalize('NFKC').replace(/\s+/g, ' ').trim());
+        });
+      });
+      return lines;
+    });
+  }
+
+  var MASSAR_HEAD = /(اسم التلميذ|رقم التلميذ|النقطة)/g;
+
+  /** Lignes de texte d'une feuille Massar → classe, matière, contrôle et élèves (code, nom arabe, note éventuelle). */
+  function massarFeuille(lines) {
+    var text = lines.join('\n'), codes = text.match(MASSAR_CODE) || [];
+    if (codes.length < 2) return null;
+    var meta = { classe: '', semestre: '', controle: '', matiere: '', niveau: '' };
+    lines.forEach(function (l) {
+      if (MASSAR_CODE.test(l)) { MASSAR_CODE.lastIndex = 0; return; }
+      MASSAR_CODE.lastIndex = 0;
+      var c = /(^|[^A-Za-z0-9-])(\d?[A-Z]{2,}[A-Z0-9]*-\d{1,2})(?![A-Za-z0-9])/.exec(l);
+      if (c && !meta.classe) meta.classe = c[2];
+      if (/الدورة الأولى/.test(l)) meta.semestre = 'S1';
+      if (/الدورة الثانية/.test(l)) meta.semestre = 'S2';
+      var f = /الفرض (الأول|الثاني|الثالث|الرابع)/.exec(l);
+      if (f && !meta.controle) meta.controle = f[0];
+      if (/الأنشطة/.test(l) && !meta.controle) meta.controle = 'الأنشطة المندمجة';
+      if (/باكالوريا|الجذع المشترك|السنة (الأولى|الثانية|الثالثة)/.test(l) && !meta.niveau) meta.niveau = l.replace(/[:|]/g, '').trim();
+      if (/^\s*(اللغة|التربية|الرياضيات|الفلسفة|التاريخ|الاجتماعيات|الفيزياء|علوم|المعلوميات|الترجمة|الإعلاميات)/.test(l) && !meta.matiere) meta.matiere = l.replace(/[:|]/g, '').trim();
+    });
+    var students = [];
+    lines.forEach(function (l) {
+      var clean = l.replace(/[|]/g, ' ').replace(MASSAR_HEAD, ' ');
+      var found = clean.match(MASSAR_CODE) || [];
+      MASSAR_CODE.lastIndex = 0;
+      // une ligne = un élève (le nom peut être avant ou après le code, selon le sens du PDF)
+      var parts = found.length === 1 ? [clean] : clean.split(MASSAR_CODE).slice(0, found.length);
+      MASSAR_CODE.lastIndex = 0;
+      found.forEach(function (code, k) {
+        var seg = parts[k].replace(code, ' '), note = '';
+        var nm = /(^|\s)(\d{1,2}(?:[.,]\d{1,2})?)(\s|$)/.exec(seg);
+        if (nm && Number(nm[2].replace(',', '.')) <= 20) { note = nm[2].replace(',', '.'); seg = seg.replace(nm[2], ' '); }
+        var name = seg.replace(/[\u200e\u200f_]/g, ' ').replace(/[^\u0600-\u06FFA-Za-z\s'-]/g, ' ').replace(/\s+/g, ' ').trim();
+        students.push({ massar: code, ar: name, note: note });
+      });
+    });
+    var seen = {};
+    students = students.filter(function (st) { if (seen[st.massar]) return false; seen[st.massar] = true; return true; });
+    students.forEach(function (st, i) { st.n = i + 1; });
+    meta.students = students;
+    return meta;
+  }
+
+  /** Feuille Massar → feuille « standard » (N°, Code Massar, Nom) pour l'import des listes. */
+  function massarAsSheet(f, name) {
+    return { name: f.classe || name, massar: f, rows: [['Classe : ' + (f.classe || '')], ['N°', 'Code Massar', 'Nom et prénom']].concat(
+      f.students.map(function (st) { return [st.n, st.massar, st.ar || ('Élève ' + st.massar)]; })) };
+  }
+
   function readTableFile(file) {
     return file.arrayBuffer().then(function (buf) {
       var u = new Uint8Array(buf);
+      if (u[0] === 0x25 && u[1] === 0x50 && u[2] === 0x44 && u[3] === 0x46) {
+        return readPdfLines(buf).then(function (lines) {
+          var f = massarFeuille(lines);
+          if (!f) throw new Error('PDF sans liste d\'élèves reconnue (il faut les Codes Massar). Utilisez le PDF ou l\'Excel exporté de Massar.');
+          return [massarAsSheet(f, file.name.replace(/\.[^.]+$/, ''))];
+        });
+      }
       if (u[0] === 0x50 && u[1] === 0x4B) return HodorXLSX.read(buf);
       if (u[0] === 0xD0 && u[1] === 0xCF) {
         throw new Error('Ancien format Excel (.xls) : ouvrez le fichier et enregistrez-le en .xlsx, ou copiez-collez les cellules.');
@@ -388,6 +496,22 @@
     return out;
   }
 
+  /**
+   * Liste en arabe seulement (feuille Massar) pour une classe déjà connue : on garde le nom français
+   * des élèves reconnus par leur Code Massar, et le nom arabe devient leur second nom (recherche).
+   */
+  function elMerge(classe, list) {
+    var old = ((state.profile && state.profile.classes) || []).filter(function (c) { return c.name === classe; })[0];
+    if (!old) return list;
+    var by = {};
+    old.students.forEach(function (st) { if (st.massar) by[String(st.massar).toUpperCase()] = st; });
+    return list.map(function (st) {
+      var o = by[st.massar];
+      if (!o || st.ar || !AR_RE.test(st.name) || AR_RE.test(o.name)) return st;
+      return { n: st.n, name: o.name, massar: st.massar, ar: /^Élève /.test(st.name) ? (o.ar || '') : st.name };
+    });
+  }
+
   function elCheck(b, st) {
     var err = [];
     if (!/^[A-Za-z0-9ÀÉÈ._-]{2,20}$/.test(b.classe || '')) err.push('Indiquez le nom de la classe (ex. TCS-1, lettres latines).');
@@ -438,6 +562,14 @@
 
   function loadImpEleves(sheets) {
     var blocks = [];
+    sheets = sheets.map(function (s) {
+      // feuille de notes Massar (« مطبوع نقط المراقبة المستمرة ») en Excel ou collée : liste en arabe + codes
+      if (s.massar) return s;
+      var lines = s.rows.map(function (r) { return (r || []).map(function (c) { return c == null ? '' : String(c); }).join(' '); });
+      if (!/اسم التلميذ|مطبوع نقط/.test(lines.join(' '))) return s;
+      var f = massarFeuille(lines);
+      return f && f.students.length ? massarAsSheet(f, s.name) : s;
+    });
     sheets.forEach(function (s) { if (s.rows.some(function (r) { return r && r.join('').trim(); })) blocks = blocks.concat(elBlocks(s)); });
     if (!blocks.length) throw new Error('Le fichier est vide.');
     state.impEl = blocks;
@@ -447,7 +579,7 @@
   function onImpElClick(ev) {
     if (ev.target.id !== 'impElGo') return;
     var blocks = (state.impEl || []).filter(function (b) { return b.include; });
-    var classes = blocks.map(function (b) { return { classe: b.classe, students: elStudents(b) }; });
+    var classes = blocks.map(function (b) { return { classe: b.classe, students: elMerge(b.classe, elStudents(b)) }; });
     var total = classes.reduce(function (s, c) { return s + c.students.length; }, 0);
     if (!confirm('Importer ' + classes.length + ' classe(s), ' + total + ' élèves ?\nLa liste actuelle de ces classes sera remplacée.')) return;
     ev.target.disabled = true;
@@ -1044,6 +1176,78 @@
   }
 
   /** Relevé imprimable (A4 paysage) : notes de la classe et, par matière, professeur, date de remise et case de signature. */
+  /* ---------- Feuille au modèle Massar ---------- */
+
+  var NIVEAUX_AR = [
+    [/^TCS/, 'الجذع المشترك العلمي'], [/^TCL/, 'الجذع المشترك للآداب والعلوم الإنسانية'], [/^TCT/, 'الجذع المشترك التكنولوجي'],
+    [/^TC/, 'الجذع المشترك'],
+    [/^1BACSE/, 'الأولى باكالوريا علوم اقتصادية وتدبير'], [/^1BACSH/, 'الأولى باكالوريا آداب وعلوم إنسانية - علوم إنسانية'],
+    [/^1BACL/, 'الأولى باكالوريا آداب وعلوم إنسانية - آداب'], [/^1BACSM/, 'الأولى باكالوريا علوم رياضية'],
+    [/^1BACSEXP|^1BACSX|^1BACS\b/, 'الأولى باكالوريا علوم تجريبية'], [/^1BAC/, 'الأولى باكالوريا'],
+    [/^2BACSH/, 'الثانية باكالوريا علوم إنسانية'], [/^2BACL/, 'الثانية باكالوريا آداب'], [/^2BACPC/, 'الثانية باكالوريا علوم فيزيائية'],
+    [/^2BACSVT/, 'الثانية باكالوريا علوم الحياة والأرض'], [/^2BACSM/, 'الثانية باكالوريا علوم رياضية'],
+    [/^2BACSE|^2BACSG/, 'الثانية باكالوريا علوم اقتصادية وتدبير'], [/^2BAC/, 'الثانية باكالوريا']
+  ];
+  var MATIERES_AR = [
+    [/espagnol/i, 'اللغة الإسبانية'], [/fran/i, 'اللغة الفرنسية'], [/anglais/i, 'اللغة الإنجليزية'], [/allemand/i, 'اللغة الألمانية'],
+    [/italien/i, 'اللغة الإيطالية'], [/arabe/i, 'اللغة العربية'], [/islam/i, 'التربية الإسلامية'], [/philo/i, 'الفلسفة'],
+    [/hist|g[ée]o/i, 'الاجتماعيات'], [/math/i, 'الرياضيات'], [/physi|chimi/i, 'الفيزياء والكيمياء'], [/svt|vie et de la terre|biolog/i, 'علوم الحياة والأرض'],
+    [/sport|eps|physique et sport/i, 'التربية البدنية'], [/informat/i, 'المعلوميات'], [/[ée]conom/i, 'الاقتصاد العام والإحصاء'], [/traduc/i, 'الترجمة']
+  ];
+  function niveauAr(c) { var u = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); var m = NIVEAUX_AR.filter(function (x) { return x[0].test(u); })[0]; return m ? m[1] : ''; }
+  function matiereAr(m) { if (AR_RE.test(m || '')) return m; var x = MATIERES_AR.filter(function (k) { return k[0].test(m || ''); })[0]; return x ? x[1] : (m || ''); }
+  var CTL_AR = { cc1: 'الفرض الأول', cc2: 'الفرض الثاني', '': '' };
+
+  /** Données de la feuille Massar pour la classe affichée dans l'onglet Notes. */
+  function massarData() {
+    var res = state.notes;
+    if (!res) return null;
+    var mat = notesMatiere(), ctl = $('nCtl').value, by = {};
+    // notes saisies à l'écran (même non encore remises)
+    document.querySelectorAll('#nOut input[data-cc]').forEach(function (i) {
+      if (i.getAttribute('data-cc') === ctl) by[i.getAttribute('data-n')] = i.value.trim().replace('.', ',');
+    });
+    var y = String(res.annee || CFG.YEAR || '').replace('-', '/');
+    return {
+      annee: y, classe: res.classe, niveau: niveauAr(res.classe), sem: res.semestre === 'S2' ? 'الدورة الثانية' : 'الدورة الأولى',
+      matiere: matiereAr(mat), controle: CTL_AR[ctl] || '', prof: (state.profile && state.profile.name) || '',
+      rows: res.students.map(function (st) { return { code: st.massar || '', nom: st.ar || st.name, note: ctl ? (by[st.n] || '') : '' }; })
+    };
+  }
+
+  function printMassar() {
+    var d = massarData();
+    if (!d) { toast('Choisissez d\'abord la classe.', 'warn'); return; }
+    var kv = function (k, v) { return '<p><span>' + k + ' :</span> <b>' + esc(v) + '</b></p>'; };
+    $('printArea').innerHTML = '<div class="msr" dir="rtl">' +
+      '<div class="msr-head"><div>' + kv('الأكاديمية', CFG.ACADEMIE_AR || '') + kv('المديرية', CFG.DIRECTION_AR || '') + kv('المؤسسة', CFG.ETAB_AR || CFG.SCHOOL_AR || '') + '</div>' +
+      '<div class="msr-t"><h1>مطبوع نقط المراقبة المستمرة</h1>' + kv('السنة الدراسية', d.annee) + '</div>' +
+      '<div>' + kv('المستوى', d.niveau) + kv('القسم', d.classe) + kv('الدورة', d.sem) + kv('المادة', d.matiere) + kv('المراقبة المستمرة', d.controle) + '</div></div>' +
+      '<table class="msr-tab"><thead><tr><th>رقم التلميذ</th><th>اسم التلميذ</th><th>النقطة</th></tr></thead><tbody>' +
+      d.rows.map(function (r) { return '<tr><td class="c">' + esc(r.code) + '</td><td>' + esc(r.nom) + '</td><td class="nt">' + esc(r.note) + '</td></tr>'; }).join('') +
+      '</tbody></table><div class="msr-sig"><p>اسم الأستاذ : <b>' + esc(d.prof) + '</b></p><p>التوقيع :</p></div></div>';
+    setTimeout(function () { window.print(); }, 50);
+  }
+
+  function massarXlsx() {
+    var d = massarData();
+    if (!d) { toast('Choisissez d\'abord la classe.', 'warn'); return; }
+    var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; };
+    var rows = [
+      ['الأكاديمية : ' + (CFG.ACADEMIE_AR || ''), '', 'المستوى : ' + d.niveau],
+      ['المديرية : ' + (CFG.DIRECTION_AR || ''), 'مطبوع نقط المراقبة المستمرة', 'القسم : ' + d.classe],
+      ['المؤسسة : ' + (CFG.ETAB_AR || ''), 'السنة الدراسية : ' + d.annee, 'الدورة : ' + d.sem],
+      ['', '', 'المادة : ' + d.matiere], ['', '', 'المراقبة المستمرة : ' + d.controle], [],
+      [H('رقم التلميذ'), H('اسم التلميذ'), H('النقطة')]
+    ].concat(d.rows.map(function (r) {
+      var n = Number(String(r.note).replace(',', '.'));
+      return [C(r.code), C(r.nom), C(r.note === '' || isNaN(n) ? r.note : n)];
+    })).concat([[], ['اسم الأستاذ : ' + d.prof, '', 'التوقيع :']]);
+    downloadBlob('FeuilleSaisieNotes_' + d.classe + '_' + ($('nCtl').value || 'vide').toUpperCase() + '.xlsx',
+      HodorXLSX.build([{ name: d.classe, rows: rows, widths: [34, 40, 30], rtl: true, freeze: { row: 7, col: 0 } }]),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
   function printNotes() {
     var res = state.ntClasse;
     if (!res) return;
@@ -1218,6 +1422,8 @@
     $('nOut').addEventListener('input', onNoteInput);
     $('nSave').addEventListener('click', onNotesSave);
     $('nXlsx').addEventListener('click', onNotesExcel);
+    $('nMassarPrint').addEventListener('click', printMassar);
+    $('nMassarXlsx').addEventListener('click', massarXlsx);
     $('ntBtn').addEventListener('click', loadNotesSuivi);
     $('ntSem').addEventListener('change', loadNotesSuivi);
     $('ntClasse').addEventListener('change', loadNotesSuivi);
@@ -5736,7 +5942,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { billetHtml: billetHtml, computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, elBlocks: elBlocks, elStudents: elStudents, version: VERSION };
+  self.Hodor = { billetHtml: billetHtml, computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, elBlocks: elBlocks, elStudents: elStudents, massarFeuille: massarFeuille, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
