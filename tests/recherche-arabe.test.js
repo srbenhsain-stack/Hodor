@@ -45,7 +45,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
       const b = self.Hodor.elBlocks({ name: 'TCS-8', rows: [['ر.ت', 'رمز التلميذ', 'النسب', 'الاسم'], ['1', 'R100000009', 'المريني', 'هند']] })[0];
       return self.Hodor.elStudents(b);
     });
-    assert.deepStrictEqual(onlyAr, [{ n: 1, name: 'المريني هند', massar: 'R100000009' }]);
+    assert.deepStrictEqual(onlyAr, [{ n: 1, name: 'المريني هند', massar: 'R100000009', prenomAr: 'هند' }]);
     ok('import Massar : nom français + nom arabe reconnus (ou arabe seul)');
 
     assert.ok(call(g, { action: 'importEleves', code: 'admin999', classes: [{ classe: 'TCS-7', students: st.st }] }).ok);
