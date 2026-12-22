@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.38.0';
+  var VERSION = '1.38.1';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -777,7 +777,7 @@
       if (lab < 0) continue;
       head.forEach(function (h, c) {
         if (c === lab || !(daysInRow ? isJour(h) : isSeanceTxt(h))) return;
-        var t = cellTxt(x[c]).replace(/\s*[\n\/|,;]\s*/g, ' ').replace(/\s+/g, ' ');
+        var t = cellTxt(x[c]).replace(/\s*[\n\/|]\s*/, ' / ').replace(/[,;]/g, ' ').replace(/[ \t]+/g, ' ').trim();
         if (!t || /^[-—–x.]+$/i.test(t)) return;
         var cs = cellClasse(t);
         out.push({ jour: normJour(daysInRow ? h : x[lab]), seance: normSeance(daysInRow ? x[lab] : h), classe: cs.classe,
@@ -791,8 +791,10 @@
   function cellClasse(t) {
     var known = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
     var squash = function (v) { return String(v).toUpperCase().replace(/[\s_]+/g, '').replace(/–|—/g, '-'); };
+    var sep = /^\s*([^\/|\n]+?)\s*[\/|\n]\s*(.*)$/.exec(t);   // « 2BL-1 / 12 » : avant = classe, après = salle
+    if (sep && sep[2]) { var a0 = cellClasse(sep[1]); return { classe: a0.classe, salle: (a0.salle ? a0.salle + ' ' : '') + sep[2].replace(/\s+/g, ' ').trim() }; }
     var tok = t.split(' ');
-    for (var n = 2; n >= 1; n--) {               // une classe peut être écrite en 1 ou 2 morceaux (« TCS 1 »)
+    for (var n = 1; n <= 2; n++) {               // une classe peut être écrite en 1 ou 2 morceaux (« TCS 1 »)
       for (var i = 0; i + n <= tok.length; i++) {
         var cand = squash(tok.slice(i, i + n).join(''));
         var hit = known.filter(function (k) { return squash(k) === cand || squash(k).replace(/-/g, '') === cand.replace(/-/g, ''); })[0];
@@ -927,6 +929,12 @@
     return l.length ? l : ['08:00-09:00', '09:00-10:00', '10:00-11:00', '11:00-12:00', '14:00-15:00', '15:00-16:00', '16:00-17:00', '17:00-18:00'];
   }
 
+  function msClasseOpts(sel) {
+    var cls = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+    if (sel && cls.indexOf(sel) < 0) cls.unshift(sel);
+    return '<option value="">—</option>' + cls.map(function (c) { return '<option' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+  }
+
   function renderSaisieEdt() {
     var p = $('msProf').value, box = $('msGrid');
     if (!p) { box.innerHTML = ''; $('msSave').disabled = true; return; }
@@ -939,8 +947,9 @@
       JOURS_FR.map(function (j) {
         return '<div class="ms-day' + (j === day ? '' : ' hidden') + '" data-msd="' + j + '"><p class="niv-title">' + j + '</p>' + seancesList().map(function (se) {
           var c = mine.filter(function (e) { return e.jour === j && e.seance === se; })[0];
-          return '<label class="ms-row"><span>' + se.replace('-', ' – ') + '</span><input type="text" list="msClasses" data-j="' + j + '" data-s="' + se +
-            '" value="' + esc(c ? c.classe + (c.salle ? ' ' + c.salle : '') : '') + '" placeholder="classe salle" autocapitalize="characters"></label>';
+          return '<div class="ms-row"><span>' + se.replace('-', '<br>') + '</span>' +
+            '<select data-j="' + j + '" data-s="' + se + '" aria-label="Classe">' + msClasseOpts(c ? c.classe : '') + '</select>' +
+            '<input type="text" class="ms-salle" data-salle placeholder="Salle" aria-label="Salle" value="' + esc(c ? c.salle : '') + '"></div>';
         }).join('') + '</div>';
       }).join('');
     $('msSave').disabled = false;
@@ -950,13 +959,12 @@
     var p = $('msProf').value;
     if (!p) return;
     var rows = [];
-    Array.prototype.forEach.call(document.querySelectorAll('#msGrid input[data-j]'), function (i) {
-      var t = i.value.trim().replace(/\s+/g, ' ');
-      if (!t) return;
-      var cs = cellClasse(t);
-      rows.push({ jour: i.getAttribute('data-j'), seance: i.getAttribute('data-s'), classe: cs.classe, salle: cs.salle, prof: p, line: rows.length + 1, el: i });
+    Array.prototype.forEach.call(document.querySelectorAll('#msGrid select[data-j]'), function (i) {
+      var salle = i.parentNode.querySelector('[data-salle]');
+      if (!i.value) { if (salle.value.trim()) salle.classList.add('bad'); return; }
+      rows.push({ jour: i.getAttribute('data-j'), seance: i.getAttribute('data-s'), classe: i.value, salle: salle.value.trim().slice(0, 40), prof: p, line: rows.length + 1, el: i });
     });
-    document.querySelectorAll('#msGrid input.bad').forEach(function (i) { i.classList.remove('bad'); });
+    document.querySelectorAll('#msGrid .bad').forEach(function (i) { if (!(i.hasAttribute('data-salle') && !i.parentNode.querySelector('select').value)) i.classList.remove('bad'); });
     $('msSave').disabled = true;
     var body = rows.map(function (r) { return { jour: r.jour, seance: r.seance, classe: r.classe, salle: r.salle, prof: r.prof, line: r.line }; });
     if (!body.length) {
@@ -1062,7 +1070,7 @@
         return k;
       };
       var grid = function (name, matiere, fill) {
-        var rows = [[H('Professeur : ' + name)], [C(matiere ? 'Matière : ' + matiere : 'Écrivez dans chaque case : classe puis salle (ex. TCS-1 Salle 3)')], [],
+        var rows = [[H('Professeur : ' + name)], [C((matiere ? 'Matière : ' + matiere + ' — ' : '') + 'Dans chaque case : classe / salle (ex. 2BL-1 / 12)')], [],
           [H('Séance')].concat(JOURS_FR.map(H))];
         seances.forEach(function (se) {
           rows.push([H(se)].concat(JOURS_FR.map(function (j) { return C(fill ? fill(j, se) : ''); })));
@@ -1073,14 +1081,14 @@
       profs.forEach(function (p) {
         sheets.push({ name: sheetName(p.name), rows: grid(p.name, p.matiere, function (j, se) {
           var c = edt.filter(function (e) { return e.prof === p.name && e.jour === j && e.seance === se; })[0];
-          return c ? c.classe + (c.salle ? ' ' + c.salle : '') : '';
+          return c ? c.classe + (c.salle ? ' / ' + c.salle : '') : '';
         }), widths: [14, 16, 16, 16, 16, 16, 16], freeze: { row: 4, col: 1 } });
       });
       if (!sheets.length) sheets.push({ name: 'Nom du professeur', rows: grid('Nom du professeur', '', function (j, se) {
-        return j === 'Lundi' && se === seances[0] ? (classes[0] || 'TCS-1') + ' Salle 1' : '';
+        return j === 'Lundi' && se === seances[0] ? (classes[0] || 'TCS-1') + ' / 1' : '';
       }), widths: [14, 16, 16, 16, 16, 16, 16], freeze: { row: 4, col: 1 } });
       sheets.push({ name: 'Aide', rows: [[H('Classes')]].concat(classes.map(function (c) { return [C(c)]; })).concat([[],
-        [C('Une feuille = un professeur. Case = classe puis salle, ex. « TCS-1 Salle 3 ». Case vide = pas de cours.')]]), widths: [70] });
+        [C('Une feuille = un professeur. Case = classe / salle, ex. « 2BL-1 / 12 » (la barre sépare la classe de la salle). Case vide = pas de cours.')]]), widths: [70] });
       downloadBlob('Modele_emploi_du_temps.xlsx', HodorXLSX.build(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     });
   }
@@ -1713,10 +1721,11 @@
       Array.prototype.forEach.call(document.querySelectorAll('#msGrid [data-msday]'), function (x) { x.classList.toggle('sel', x === d); });
       Array.prototype.forEach.call(document.querySelectorAll('#msGrid [data-msd]'), function (x) { x.classList.toggle('hidden', x.getAttribute('data-msd') !== state.msDay); });
     });
-    $('msGrid').addEventListener('input', function (ev) {
+    $('msGrid').addEventListener('change', function (ev) {
       var j = ev.target.getAttribute && ev.target.getAttribute('data-j');
       if (!j) return;
-      var n = Array.prototype.filter.call(document.querySelectorAll('#msGrid input[data-j="' + j + '"]'), function (i) { return i.value.trim(); }).length;
+      ev.target.classList.toggle('on', !!ev.target.value);
+      var n = Array.prototype.filter.call(document.querySelectorAll('#msGrid select[data-j="' + j + '"]'), function (i) { return i.value; }).length;
       document.querySelector('#msGrid [data-msn="' + j + '"]').textContent = n || '';
     });
     $('msSave').addEventListener('click', onSaisieSave);

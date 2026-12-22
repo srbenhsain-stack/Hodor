@@ -553,7 +553,7 @@
         <div class="card imp-card" id="impEdtCard" style="--c:var(--t-cyan)">
           <h3><span class="imp-step">3</span> Emploi du temps · استعمال الزمن</h3>
           <p class="imp-stat" id="impEdtStat"></p>
-          <p class="muted small">Téléchargez le modèle : une grille par professeur, déjà nommée. Dans chaque case : classe et salle (ex. « TCS-1 Salle 3 »).</p>
+          <p class="muted small">Téléchargez le modèle : une grille par professeur, déjà nommée. Dans chaque case : la classe, une barre « / », puis la salle (ex. « 2BL-1 / 12 »).</p>
           <div class="export-row">
             <button id="impEdtModel" type="button" class="btn-outline">⬇ Modèle à remplir</button>
             <label class="btn-primary file-btn imp-big">📂 Choisir le fichier<input id="impEdtFile" type="file" accept=".xlsx,.csv,.txt,.pdf,image/*" hidden></label>
@@ -574,7 +574,7 @@
             <label class="field"><span>Professeur</span><select id="msProf"></select></label>
             <label class="btn-outline file-btn">📷 Afficher la photo ou le PDF de l'horaire<input id="msPhoto" type="file" accept="image/*,.pdf" hidden></label>
             <div id="msPhotoBox" class="ms-photo"></div>
-            <p class="muted small">Dans chaque case : la classe puis la salle (ex. « TCS-1 Salle 3 »). Case vide = pas de cours.</p>
+            <p class="muted small">Pour chaque heure : choisissez la <b>classe</b> dans la liste, puis écrivez la <b>salle</b> à côté. « — » = pas de cours.</p>
             <datalist id="msClasses"></datalist>
             <div id="msGrid"></div>
             <button id="msSave" type="button" class="btn-primary btn-fill" disabled>💾 Enregistrer l'emploi du temps de ce professeur</button>

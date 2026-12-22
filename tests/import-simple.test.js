@@ -55,25 +55,26 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'hodor-grid-'));
       const r = s.rows.find(x => String(x[0]) === seance);
       r[s.rows[3].map(String).indexOf(jour)] = v;
     };
-    fill(sh, '08:00-09:00', 'Lundi', '2BACL-1 Salle 3');
+    fill(sh, '08:00-09:00', 'Lundi', '2BACL-1 / Salle 3');
     fill(sh, '09:00-10:00', 'Mardi', '2BACL-2');
     const sh2 = model.find(s => s.name === 'Mme Essai');
     fill(sh2, '10:00-11:00', 'Jeudi', '2BACL-3 Labo');
+    fill(sh2, '11:00-12:00', 'Samedi', '2BACL-1 1');
     const file = path.join(TMP, 'edt-rempli.xlsx');
     fs.writeFileSync(file, X.build(model.map(s => ({ name: s.name, rows: s.rows.map(r => (r || []).map(v => v == null ? '' : v)) }))));
     await page.setInputFiles('#impEdtFile', file);
     await page.waitForSelector('#impEdtRes .imp-ok');
-    assert.match(await page.textContent('#impEdtRes'), /3 cours valides/);
+    assert.match(await page.textContent('#impEdtRes'), /4 cours valides/);
     assert.ok(await page.isEnabled('#impEdtGo'));
     await page.evaluate(() => document.getElementById('impEdtCard').scrollIntoView());
     await page.screenshot({ path: path.join(SHOTS, 'import-simple-0-grille.png') });
-    ok('grille relue et vérifiée toute seule : 3 cours');
+    ok('grille relue et vérifiée toute seule : 4 cours (« 2BACL-1 1 » = classe 2BACL-1, salle 1)');
     await page.click('#impEdtGo');
     await page.waitForSelector('#impEdtRes .imp-ok >> text=importés');
     const edt = g.ss.getSheetByName('Emploi du temps').data.slice(1).map(r => r.slice(0, 5).join('|')).sort();
     assert.deepStrictEqual(edt, ['Jeudi|10:00-11:00|2BACL-3|Mme Essai|Labo', 'Lundi|08:00-09:00|2BACL-1|M. Test|Salle 3',
-      'Mardi|09:00-10:00|2BACL-2|M. Test|']);
-    await page.waitForFunction(() => /3 cours/.test(document.getElementById('impEdtStat').textContent));
+      'Mardi|09:00-10:00|2BACL-2|M. Test|', 'Samedi|11:00-12:00|2BACL-1|Mme Essai|1']);
+    await page.waitForFunction(() => /4 cours/.test(document.getElementById('impEdtStat').textContent));
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.evaluate(() => document.getElementById('dirImport').scrollIntoView());
     await page.screenshot({ path: path.join(SHOTS, 'import-simple-1-etapes.png') });
@@ -96,7 +97,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'hodor-grid-'));
     await page.waitForSelector('#impEdtRes .imp-ok >> text=importés');
     const edt2 = g.ss.getSheetByName('Emploi du temps').data.slice(1).map(r => r.slice(0, 5).join('|')).sort();
     assert.deepStrictEqual(edt2, ['Jeudi|10:00-11:00|2BACL-3|Mme Essai|Labo', 'Lundi|08:00-09:00|2BACL-1|M. Test|Salle 5',
-      'Mardi|09:00-10:00|2BACL-1|M. Test|Labo', 'Mercredi|08:00-09:00|2BACL-2|M. Test|']);
+      'Mardi|09:00-10:00|2BACL-1|M. Test|Labo', 'Mercredi|08:00-09:00|2BACL-2|M. Test|', 'Samedi|11:00-12:00|2BACL-1|Mme Essai|1']);
     ok('PDF lu : « Test » reconnu comme M. Test, matière ignorée ; Mme Essai n\'a pas bougé');
 
     // saisie à la main (depuis une photo)
@@ -106,22 +107,25 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'hodor-grid-'));
     await page.setInputFiles('#msPhoto', { name: 'photo.png', mimeType: 'image/png',
       buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
     await page.waitForSelector('#msPhotoBox img');
-    assert.strictEqual(await page.inputValue('#msGrid input[data-j="Jeudi"][data-s="10:00-11:00"]'), '2BACL-3 Labo');
-    await page.fill('#msGrid input[data-j="Lundi"][data-s="08:00-09:00"]', '2BACL-1');   // conflit avec M. Test
+    const cell = (j, se) => '#msGrid select[data-j="' + j + '"][data-s="' + se + '"]';
+    const salle = (j, se) => '#msGrid .ms-row:has(select[data-j="' + j + '"][data-s="' + se + '"]) [data-salle]';
+    assert.strictEqual(await page.inputValue(cell('Jeudi', '10:00-11:00')), '2BACL-3');
+    assert.strictEqual(await page.inputValue(salle('Jeudi', '10:00-11:00')), 'Labo');
+    await page.selectOption(cell('Lundi', '08:00-09:00'), '2BACL-1');   // conflit avec M. Test
     await page.click('#msGrid [data-msday="Vendredi"]');
-    await page.fill('#msGrid input[data-j="Vendredi"][data-s="14:00-15:00"]', 'xx-9');
+    await page.fill(salle('Vendredi', '14:00-15:00'), '7');               // salle sans classe
     await page.click('#msSave');
-    await page.waitForSelector('#msGrid input.bad');
-    assert.strictEqual(await page.$$eval('#msGrid input.bad', a => a.length), 2);
+    await page.waitForSelector('#msGrid .bad');
+    assert.strictEqual(await page.$$eval('#msGrid .bad', a => a.length), 2);
     await page.evaluate(() => document.getElementById('msGrid').scrollIntoView()); await page.evaluate(() => window.scrollBy(0, -60));
     await page.screenshot({ path: path.join(SHOTS, 'import-simple-2-saisie.png') });
-    await page.fill('#msGrid input[data-j="Lundi"][data-s="08:00-09:00"]', '');
+    await page.selectOption(cell('Lundi', '08:00-09:00'), '');
     await page.click('#msGrid [data-msday="Vendredi"]');
-    await page.fill('#msGrid input[data-j="Vendredi"][data-s="14:00-15:00"]', '2bacl 3 s7');
+    await page.selectOption(cell('Vendredi', '14:00-15:00'), '2BACL-3');
     await page.click('#msSave');
     await page.waitForSelector('#msRes .imp-ok');
     const edt3 = g.ss.getSheetByName('Emploi du temps').data.slice(1).filter(r => r[3] === 'Mme Essai').map(r => r.slice(0, 5).join('|')).sort();
-    assert.deepStrictEqual(edt3, ['Jeudi|10:00-11:00|2BACL-3|Mme Essai|Labo', 'Vendredi|14:00-15:00|2BACL-3|Mme Essai|s7']);
+    assert.deepStrictEqual(edt3, ['Jeudi|10:00-11:00|2BACL-3|Mme Essai|Labo', 'Samedi|11:00-12:00|2BACL-1|Mme Essai|1', 'Vendredi|14:00-15:00|2BACL-3|Mme Essai|7']);
     ok('saisie à la main : cases fausses en rouge, corrigées puis enregistrées');
     console.log('\n' + step + ' étapes import simplifié OK');
   } finally {

@@ -498,5 +498,5 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 - **Ya no hay que borrar nada**: por defecto, importar un horario reemplaza **solo a los profesores que vienen en el fichero**. Un horario rechazado se corrige y se vuelve a importar; los demás no cambian. (Modos: « Remplacer seulement les professeurs de ce fichier », « Ajouter », « Tout effacer ».)
 - Formatos: **Excel (.xlsx), CSV, PDF** en cuadrícula (días × horas; la asignatura escrita en la casilla se ignora). En cuadrícula, el nombre del profesor se elige en una lista y se reconoce aunque esté escrito distinto (« Test » → « M. Test »).
-- **Foto o papel**: « ✏️ Saisir à la main »: eliges el profesor, ves la foto o el PDF arriba y escribes día por día « clase sala ». Las casillas con error salen en rojo con el motivo.
+- **Foto o papel**: « ✏️ Saisir à la main »: eliges el profesor, ves la foto o el PDF arriba y, día por día, eliges la **clase** en una lista y escribes la **sala** en su propia casilla (v1.38.1). En Excel: « 2BL-1 / 12 » (la barra separa clase y sala). Las casillas con error salen en rojo con el motivo.
 - `.xls` antiguo: guardarlo como .xlsx.

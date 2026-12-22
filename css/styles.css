@@ -1080,7 +1080,13 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .ms-days small { margin-left: 4px; font-weight: 800; color: #0369a1; }
 .ms-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .ms-row span { width: 110px; flex-shrink: 0; font-size: 13px; font-weight: 600; color: #475569; }
-.ms-row input { flex: 1; min-width: 0; }
-.ms-row input.bad { background: #fee2e2; border-color: #dc2626; }
+.ms-row select { flex: 1.3; min-width: 0; }
+.ms-row select.on { background: #e0f2fe; font-weight: 700; }
+.ms-row .ms-salle { flex: 0 0 76px; width: 76px; min-width: 0; }
+.ms-row .bad { background: #fee2e2; border-color: #dc2626; }
+.ms-row span { width: 50px; font-size: 12px; line-height: 1.25; }
+.ms-row select, .ms-row .ms-salle { font-size: 15px; padding-left: 8px; padding-right: 8px; }
+.ms-row select { padding-right: 30px; }
+.ms-row .ms-salle { flex: 0 0 72px; width: 72px; }
 .ms-photo img { width: 100%; max-height: 45vh; object-fit: contain; background: #f8fafc; border-radius: 8px; margin: 6px 0; touch-action: pinch-zoom; }
 .ms-photo iframe { width: 100%; height: 420px; border: 0; margin: 6px 0; }
