@@ -315,14 +315,17 @@
             <button id="grPrintAll" type="button" class="btn-outline">🖨 Tout imprimer</button>
           </div>
         </div>
-        <h3>Liste des cours</h3>
-        <div class="selectors sel3">
-          <label class="field"><span>Classe</span><select id="edtFilterClasse"></select></label>
-          <label class="field"><span>Professeur</span><select id="edtFilterProf"></select></label>
-          <label class="field"><span>Salle</span><select id="edtFilterSalle"></select></label>
-        </div>
-        <button id="addEdtBtn" type="button" class="btn-primary btn-block">+ Ajouter un cours</button>
-        <div id="edtList"></div>
+        <details class="card edt-liste" id="edtListeBox">
+          <summary><b>📋 Liste des cours</b> <span class="muted small">— facultatif : rechercher par salle ou professeur</span></summary>
+          <p class="muted small">Les mêmes cours que la grille, en liste. La grille suffit d'habitude : touchez une case pour modifier.</p>
+          <div class="selectors sel3">
+            <label class="field"><span>Classe</span><select id="edtFilterClasse"></select></label>
+            <label class="field"><span>Professeur</span><select id="edtFilterProf"></select></label>
+            <label class="field"><span>Salle</span><select id="edtFilterSalle"></select></label>
+          </div>
+          <button id="addEdtBtn" type="button" class="btn-primary btn-block">+ Ajouter un cours</button>
+          <div id="edtList"></div>
+        </details>
       </div>
 
       <div id="dirCal" class="dir-pane hidden">

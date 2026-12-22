@@ -282,6 +282,8 @@ print(ws['A5'].value, ws['F5'].value, sum(1 for r in ws.iter_rows(min_row=6, val
 
   // --- Direction : emploi du temps ---
   await page.click('.seg-btn[data-dir="Edt"]');
+  await page.evaluate(() => { document.getElementById('edtListeBox').open = true; });
+  await page.waitForSelector('#edtList p, #edtList .edt-item');
   await page.waitForSelector('#edtList p, #edtList .edt-item');
   const jourAuj = await page.evaluate(() => self.Hodor.jourOf(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())));
   const jourTest = jourAuj || 'Lundi';

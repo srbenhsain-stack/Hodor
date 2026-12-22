@@ -131,6 +131,7 @@ const APPELS = [
   await page.evaluate(() => { const h = [...document.querySelectorAll('#dirJour h3')].pop(); h.scrollIntoView(); window.scrollBy(0, -80); });
   await shot('2-feuille');
   await page.click('.seg-btn[data-dir="Edt"]');
+  await page.evaluate(() => { document.getElementById('edtListeBox').open = true; });
   await page.waitForSelector('#edtList .edt-item');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('3-emploi-du-temps');

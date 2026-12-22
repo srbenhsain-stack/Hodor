@@ -1127,3 +1127,4 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 /* recherche : groupes nom de famille / prénom */
 #elResults li.el-grp { background: #f1f5f9; color: #475569; font-size: 12px; font-weight: 700; padding: 4px 10px; cursor: default; }
 .el-nom { letter-spacing: .02em; }
+.edt-liste summary { cursor: pointer; list-style: revert; }
