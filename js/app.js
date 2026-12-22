@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.43.0';
+  var VERSION = '1.44.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -578,6 +578,8 @@
       } else n = ++seq;
       var st = { n: n, name: name, massar: get(m.massar).toUpperCase() };
       if (lat && ar) st.ar = ar;
+      // Nom et Prénom en deux colonnes : on garde le prénom pour distinguer le nom de famille
+      if (nc.lat.length > 1 && nc.lat.indexOf(m.prenom) >= 0 && get(m.prenom) && !AR_RE.test(get(m.prenom))) st.prenom = get(m.prenom);
       // liste en arabe avec النسب et الإسم séparés : on garde le prénom pour réimprimer les deux colonnes
       var pc = nc.ar.filter(function (i) { return i === m.prenom; })[0];
       if (pc != null && nc.ar.length > 1 && get(pc)) st.prenomAr = get(pc);
@@ -1432,6 +1434,7 @@
     $('impElCard').classList.toggle('hidden', role() !== 'directeur');
     $('archCard').classList.toggle('hidden', role() !== 'directeur');
     $('copCard').classList.toggle('hidden', role() !== 'directeur');
+    fillEffEl();
     if (!$('copDu').value) { $('copSem').value = defaultSemestre(); copDates(); }
     if (!$('archDate').value) $('archDate').value = schoolYearStart();
     $('archDate').max = today();
@@ -1453,6 +1456,28 @@
       set('impPrStat', np, np + ' professeur(s) dans Hodor', 'À faire : aucun professeur');
       set('impEdtStat', nc, nc + ' cours dans l\'emploi du temps', 'À faire : emploi du temps vide');
     }).catch(function () { /* hors ligne : pas d'état */ });
+  }
+
+  /* ---------- Effacer la liste d'une classe ---------- */
+
+  function fillEffEl() {
+    var sel = $('effElClasse'), cur = sel.value;
+    sel.innerHTML = '<option value="">—</option>' + ((state.profile && state.profile.classes) || []).map(function (c) {
+      return '<option value="' + esc(c.name) + '"' + (c.name === cur ? ' selected' : '') + '>' + esc(c.name) + ' (' + c.students.length + ')</option>';
+    }).join('');
+  }
+
+  function onEffacerClasse() {
+    var c = $('effElClasse').value;
+    if (!c) { toast('Choisissez la classe.', 'warn'); return; }
+    if ($('effElConfirm').value.trim().toUpperCase() !== c.toUpperCase()) { toast('Retapez exactement le nom de la classe : ' + c, 'warn'); return; }
+    if (!confirm('Effacer la liste des élèves de ' + c + ' ?')) return;
+    api('effacerClasse', { classe: c, confirm: c }).then(function (res) {
+      $('effElConfirm').value = '';
+      toast('Liste ' + c + ' effacée (' + res.eleves + ' élèves)', 'ok');
+      return refreshProfile();
+    }).then(function () { fillEffEl(); impStatus(); })
+      .catch(function (err) { toast(err.network ? 'Pas de connexion.' : err.message, 'err'); });
   }
 
   /* ---------- Copie du semestre (sans effacer) ---------- */
@@ -1966,6 +1991,7 @@
     $('expEdtBtn').addEventListener('click', onExpEdt);
     $('archBtn').addEventListener('click', onArchiver);
     $('copBtn').addEventListener('click', onCopieSemestre);
+    $('effElBtn').addEventListener('click', onEffacerClasse);
     $('copSem').addEventListener('change', copDates);
     $('nClasse').addEventListener('change', loadNotes);
     $('nSem').addEventListener('change', loadNotes);
@@ -5787,6 +5813,20 @@
     return out;
   }
 
+  /** Nom de famille quand le prénom est connu (listes avec colonnes Nom / Prénom séparées). */
+  function nomFamille(st) {
+    var p = String(st.prenom || '').trim(), n = String(st.name || '').trim();
+    var fp = foldTxt(p), fn = foldTxt(n);
+    if (!p || fn.length <= fp.length || fn.slice(-fp.length) !== fp) return '';
+    return n.slice(0, n.length - p.length).trim();
+  }
+
+  /** « MARMAR Maria » : nom de famille en capitales, puis le prénom. */
+  function nomHtml(st) {
+    var f = nomFamille(st);
+    return f ? '<span class="el-nom">' + esc(f.toUpperCase()) + '</span> ' + esc(st.prenom) : esc(st.name);
+  }
+
   function onElSearch() {
     var q = foldTxt($('elSearch').value), box = $('elResults');
     if (q.length < 2) { box.classList.add('hidden'); box.innerHTML = ''; return; }
@@ -5807,13 +5847,20 @@
           if (sk[i].length < 2) return w.length < 4 ? words.length > 1 : hsk.mots.indexOf(' ' + sk[i] + ' ') >= 0;  // « ayoub » → أيوب
           return hsk.cat.indexOf(sk[i]) >= 0;
         });
-        if (ok) out.push({ c: c.name, st: st, exact: exact });
+        if (ok) {
+          // listes officielles : NOM de famille d'abord, puis prénom → « mar » : Marmar avant Maria
+          var fam = foldTxt(nomFamille(st) || String(st.name).split(' ')[0]);
+          var rank = !exact ? 2 : (fam.indexOf(words[0]) === 0 || foldTxt(st.name).indexOf(words[0]) === 0) ? 0 : 1;
+          out.push({ c: c.name, st: st, exact: exact, rank: wholeClass ? 0 : rank });
+        }
       });
     });
-    out.sort(function (a, b) { return (b.exact ? 1 : 0) - (a.exact ? 1 : 0); });
-    var more = out.length > 40;
+    out.sort(function (a, b) { return a.rank - b.rank || String(a.st.name).localeCompare(String(b.st.name), 'fr'); });
+    var more = out.length > 40, grp = -1, mix = out.length && out[0].rank !== out[Math.min(out.length, 40) - 1].rank;
+    var GRP = ['Nom de famille', 'Prénom ou autre partie du nom', 'Orthographe proche (nom en arabe)'];
     box.innerHTML = out.length ? out.slice(0, 40).map(function (x) {
-      return '<li data-c="' + esc(x.c) + '" data-n="' + x.st.n + '"><b>' + esc(x.st.name) + '</b>' +
+      var h = mix && x.rank !== grp ? '<li class="el-grp">' + GRP[(grp = x.rank)] + '</li>' : '';
+      return h + '<li data-c="' + esc(x.c) + '" data-n="' + x.st.n + '"><b>' + nomHtml(x.st) + '</b>' +
         (x.st.ar ? '<b class="el-ar" dir="rtl">' + esc(x.st.ar) + '</b>' : '') + '<span>' + esc(x.c) + ' · N° ' + x.st.n +
         (x.st.massar ? ' · ' + esc(x.st.massar) : '') + '</span></li>';
     }).join('') + (more ? '<li class="muted small">… ' + (out.length - 40) + ' autres : précisez la recherche.</li>' : '')

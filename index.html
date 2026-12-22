@@ -529,6 +529,15 @@
             <button id="impElPasteBtn" type="button" class="btn-outline btn-fill">Lire le texte collé</button>
           </details>
           <div id="impElOut"></div>
+          <details class="imp-help" id="effElBox"><summary>🗑 Effacer la liste d'une classe</summary>
+            <p class="muted small">Pour corriger une mauvaise liste, il suffit en général de <b>réimporter</b> la bonne : elle remplace l'ancienne.
+              Effacer retire seulement les élèves de la liste ; les absences déjà enregistrées restent.</p>
+            <div class="selectors">
+              <label class="field"><span>Classe</span><select id="effElClasse"></select></label>
+              <label class="field"><span>Retapez le nom de la classe</span><input id="effElConfirm" type="text" autocomplete="off" autocapitalize="characters"></label>
+            </div>
+            <button id="effElBtn" type="button" class="btn-danger btn-fill">🗑 Effacer cette liste</button>
+          </details>
         </div>
 
         <div class="card imp-card" id="impPrCard" style="--c:var(--t-violet)">

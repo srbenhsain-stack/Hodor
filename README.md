@@ -533,3 +533,8 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 - Direction → Import → « 📑 Copie du semestre »: crea un Google Sheets « Hodor – Copie S1 … » con todo lo del periodo (y las notas del semestre, y la lista de alumnos). **No borra nada** en Hodor.
 - Búsqueda de alumno: si la lista Massar sólo tiene nombres en árabe, escribir en francés funciona (« benani » → بناني, « khadija » → خديجة, « cherkaoui » → الشرقاوي), comparando las consonantes.
+
+## Borrar la lista de una clase · NOM antes del prénom (v1.44)
+
+- Import → paso 1 → « 🗑 Effacer la liste d'une classe »: elegir la clase y volver a escribir su nombre. Las ausencias se conservan. Reimportar una clase ya reemplaza su lista.
+- Listas con columnas Nom / Prénom separadas: se guarda el prénom (nueva columna « Prénom » en la hoja Élèves). La búsqueda muestra primero los que empiezan por el **nombre de familia** (« MARMAR Youssef ») y luego los prénoms (« ALAMI Maria »).

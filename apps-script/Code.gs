@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.43.0';
+var API_VERSION = '1.44.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -50,7 +50,7 @@ var TYPES_DEPART_PROF = ['Mutation', 'Retraite', 'Démission', 'Autre'];
 var VACANT = 'Poste vacant · ';
 function isVacant_(name) { return String(name || '').indexOf(VACANT) === 0; }
 
-var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Nom (arabe)', 'Sexe', 'Date de naissance', 'Lieu de naissance', 'Prénom (arabe)'];
+var HEAD_ELEVES = ['Classe', 'N°', 'Nom et prénom', 'Code Massar', 'Nom (arabe)', 'Sexe', 'Date de naissance', 'Lieu de naissance', 'Prénom (arabe)', 'Prénom'];
 var HEAD_EDT = ['Jour', 'Séance', 'Classe', 'Professeur', 'Salle'];
 var HEAD_VAC = ['Du', 'Au', 'Libellé'];
 var HEAD_MOTIFS = ['Motif'];
@@ -156,6 +156,7 @@ function doPost(e) {
       case 'listesEleves': return json_(listesEleves_(prof));
       case 'importEdt':    return json_(importEdt_(prof, req));
       case 'archiver':     return json_(archiver_(prof, req));
+      case 'effacerClasse': return json_(effacerClasse_(prof, req));
       case 'copieSemestre': return json_(copieSemestre_(prof, req));
       case 'notesClasse':  return json_(notesClasse_(prof, req));
       case 'saveNotes':    return json_(saveNotes_(prof, req));
@@ -704,6 +705,8 @@ function readStudents_(withGone, details) {
     var st = { n: n, name: String(r[2]).trim(), massar: String(r[3]).trim() };
     var ar = String(r[4] == null ? '' : r[4]).trim();
     if (ar) st.ar = ar; // nom en arabe (facultatif) : recherche en arabe ou en français
+    var pr = String(r[9] == null ? '' : r[9]).trim();
+    if (pr) st.prenom = pr; // prénom seul : le nom de famille est le début de « Nom et prénom »
     if (details) { st.sexe = String(r[5] == null ? '' : r[5]).trim(); st.naissance = cellDate_(r[6]) || String(r[6] == null ? '' : r[6]).trim(); st.lieu = String(r[7] == null ? '' : r[7]).trim(); st.prenomAr = String(r[8] == null ? '' : r[8]).trim(); }
     out.byClass[c].push(st);
   });
@@ -1315,7 +1318,7 @@ function importEleves_(prof, req) {
       if (seen[n]) throw new Error(classe + ' : le N° ' + n + ' apparaît deux fois.');
       if (!name) throw new Error(classe + ' : nom manquant pour le N° ' + n + '.');
       seen[n] = true;
-      add.push([classe, n, name, massar, ar, txt_(st.sexe, 10), txt_(st.naissance, 20), txt_(st.lieu, 80), txt_(st.prenomAr, 60)]);
+      add.push([classe, n, name, massar, ar, txt_(st.sexe, 10), txt_(st.naissance, 20), txt_(st.lieu, 80), txt_(st.prenomAr, 60), txt_(st.prenom, 60)]);
       total++;
     });
   });
@@ -1463,6 +1466,29 @@ function archiver_(prof, req) {
     var first = arch.getSheetByName('Sheet1') || arch.getSheetByName('Feuille 1') || arch.getSheetByName('Hoja 1');
     if (first && arch.getSheets().length > 1) arch.deleteSheet(first);
     return { ok: true, total: total, counts: counts, url: arch.getUrl(), name: arch.getName() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Le directeur efface la liste d'une classe (feuille Élèves). Absences et historique restent dans leurs feuilles. */
+function effacerClasse_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  var classe = String(req.classe || '').trim();
+  if (!classe || req.confirm !== classe) throw new Error('Confirmation manquante : tapez le nom de la classe.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = ss_().getSheetByName(SHEET_ELEVES);
+    if (!sh || sh.getLastRow() < 2) throw new Error('Aucune liste.');
+    var w = Math.max(sh.getLastColumn(), HEAD_ELEVES.length);
+    var data = sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues();
+    var keep = data.filter(function (r) { return String(r[0]).trim() !== classe; });
+    var n = data.length - keep.length;
+    if (!n) throw new Error('Classe introuvable : ' + classe);
+    sh.getRange(2, 1, data.length, w).clearContent();
+    if (keep.length) sh.getRange(2, 1, keep.length, w).setValues(keep);
+    return { ok: true, eleves: n };
   } finally {
     lock.releaseLock();
   }

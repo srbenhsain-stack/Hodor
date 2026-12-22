@@ -85,6 +85,27 @@ const SHOTS = path.join(__dirname, 'screenshots');
     assert.deepStrictEqual(await res('fatima zahra'), ['التازي فاطمة الزهراء']);
     assert.deepStrictEqual(await res('el tazi'), ['التازي فاطمة الزهراء']);
     await page.screenshot({ path: path.join(SHOTS, 'recherche-translit.png') });
+    // Nom / Prénom séparés : « mar » → nom de famille d'abord (MARMAR), puis les prénoms (Maria)
+    const np = await page.evaluate(() => {
+      const rows = [['N°', 'Code Massar', 'Nom', 'Prénom'], ['1', 'R100000021', 'Alami', 'Maria'], ['2', 'R100000022', 'Marmar', 'Youssef']];
+      return self.Hodor.elStudents(self.Hodor.elBlocks({ name: 'TCS-10', rows })[0]);
+    });
+    assert.deepStrictEqual(np[1], { n: 2, name: 'Marmar Youssef', massar: 'R100000022', prenom: 'Youssef' });
+    assert.ok(call(g, { action: 'importEleves', code: 'admin999', classes: [{ classe: 'TCS-10', students: np }] }).ok);
+    await page.click('#refreshBtn').catch(() => {});
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(BASE);
+    await page.fill('#codeInput', 'admin999');
+    await page.click('#loginBtn');
+    await page.waitForSelector('#screenDirection:not(.hidden)');
+    await page.fill('#elSearch', 'mar');
+    await page.waitForSelector('#elResults li.el-grp');
+    const txt = await page.$$eval('#elResults li', x => x.map(e => e.textContent));
+    const iNom = txt.findIndex(t => /MARMAR Youssef/.test(t)), iPre = txt.findIndex(t => /ALAMI Maria/.test(t));
+    assert.ok(iNom >= 0 && iPre > iNom, txt.join(' | '));
+    assert.strictEqual(txt[0], 'Nom de famille');
+    await page.screenshot({ path: path.join(SHOTS, 'recherche-nom-prenom.png') });
+    ok('« mar » : MARMAR (nom de famille) d\'abord, puis Alami Maria (prénom)');
     ok('nom seulement en arabe, tapé en français : « benani » → بناني, « cherkaoui » → الشرقاوي');
     console.log('\n' + step + ' étapes recherche arabe / français OK');
   } catch (e) {

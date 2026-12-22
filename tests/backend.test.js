@@ -625,6 +625,16 @@ test('notes CC1 / CC2 : le prof remet, la surveillance suit', () => {
   assert.ok(suivi.notes.length >= 2);
 });
 
+test('effacer la liste d\'une classe (directeur, confirmation par le nom)', () => {
+  const g = createGas();
+  seed(g);
+  assert.match(call(g, { action: 'effacerClasse', code: 'admin999', classe: '2BACL-3' }).error, /Confirmation/);
+  const r = call(g, { action: 'effacerClasse', code: 'admin999', classe: '2BACL-3', confirm: '2BACL-3' });
+  assert.ok(r.ok && r.eleves > 0, JSON.stringify(r));
+  const cl = call(g, { action: 'login', code: 'admin999' }).classes.map(c => c.name);
+  assert.ok(cl.indexOf('2BACL-1') >= 0 && !call(g, { action: 'login', code: 'admin999' }).classes.some(c => c.name === '2BACL-3' && c.students.length));
+});
+
 test('copie du semestre : nouveau fichier, rien effacé', () => {
   assert.match(call(gas, { action: 'copieSemestre', code: 'cens111', semestre: 'S1', du: '2026-09-01', au: '2027-01-31' }).error, /direction/);
   assert.match(call(gas, { action: 'copieSemestre', code: 'admin999', semestre: 'S1', du: '2027-01-31', au: '2026-09-01' }).error, /après/);
