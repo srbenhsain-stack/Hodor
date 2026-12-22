@@ -1106,3 +1106,5 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
   .lst-tab th { background: #d9d9d9; }
   .lst-tab td:first-child { text-align: center; width: 28px; }
 }
+.exp-filtres { display: grid; grid-template-columns: 1fr; gap: 0; }
+.exp-filtres > p { grid-column: 1 / -1; margin: 0 0 4px; }

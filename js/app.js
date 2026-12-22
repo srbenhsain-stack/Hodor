@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.39.0';
+  var VERSION = '1.40.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -715,6 +715,63 @@
     ]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
+  /**
+   * Niveau, filière et option déduits du nom de la classe :
+   * TCS-1, TCL-2, 1BACSEXP-3, 1BACL-1, 2BACPC-2, 2BACSVT-1, 2BACSM-1, 2BACL-1, 2BACSH-2…
+   * Option française (BIOF) si le code contient BIOF, FR ou un F collé à la filière (ex. 2BACPCF-1, TCSF-2).
+   */
+  var FILIERES = [
+    [/^(TCS)/, 'Sciences'], [/^(TCL)/, 'Lettres'], [/^(TCT)/, 'Technologique'],
+    [/^\dBAC(SVT)/, 'SVT'], [/^\dBAC(PC)/, 'PC (Physique-chimie)'], [/^\dBAC(SMA|SMB|SM)/, 'Sciences maths'],
+    [/^\dBAC(SEXP|SX|SE(?=X))/, 'Sciences expérimentales'], [/^\dBAC(SE|SG|ECO)/, 'Sciences économiques'],
+    [/^\dBAC(SH)/, 'Sciences humaines'], [/^\dBAC(L)/, 'Lettres'], [/^\dBAC(S)/, 'Sciences expérimentales'],
+    [/^\dBAC(ST\w*)/, 'Technologique']
+  ];
+  function classeInfo(c) {
+    var u = String(c || '').toUpperCase().replace(/\s+/g, ''), base = u.split('-')[0];
+    var niveau = /^TC/.test(u) ? 'Tronc commun' : /^1BAC/.test(u) ? '1re année Bac' : /^2BAC/.test(u) ? '2e année Bac' : 'Autre';
+    var f = FILIERES.filter(function (x) { return x[0].test(base); })[0];
+    var filiere = f ? f[1] : 'Autre', rest = f ? base.slice(f[0].exec(base)[0].length) : '';
+    var option = /BIOF|FR|^F/.test(rest) || /BIOF|-F$|-FR/.test(u) ? 'Option française' : 'Option arabe';
+    return { niveau: niveau, filiere: filiere, option: option };
+  }
+  var NIV_ORDRE = ['Tronc commun', '1re année Bac', '2e année Bac', 'Autre'];
+
+  /** Remplit les 4 listes (niveau, filière, option, classe) : chacune ne propose que ce qui reste possible. */
+  function fillExpFiltres() {
+    var cls = ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; });
+    var v = { niveau: $('expNiv').value, filiere: $('expFil').value, option: $('expOpt').value };
+    var ok = function (c, skip) {
+      var i = classeInfo(c);
+      return ['niveau', 'filiere', 'option'].every(function (k) { return k === skip || !v[k] || i[k] === v[k]; });
+    };
+    var fill = function (id, key, tous, order) {
+      var vals = [];
+      cls.filter(function (c) { return ok(c, key); }).forEach(function (c) { var x = classeInfo(c)[key]; if (vals.indexOf(x) < 0) vals.push(x); });
+      vals.sort(function (a, b) { return order ? order.indexOf(a) - order.indexOf(b) : a.localeCompare(b); });
+      if (v[key] && vals.indexOf(v[key]) < 0) v[key] = '';
+      $(id).innerHTML = '<option value="">' + tous + '</option>' + vals.map(function (x) { return '<option' + (x === v[key] ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
+    };
+    fill('expNiv', 'niveau', 'Tous les niveaux', NIV_ORDRE);
+    fill('expFil', 'filiere', 'Toutes les filières');
+    fill('expOpt', 'option', 'Les deux options');
+    var cur = $('expElClasse').value, list = byNiveau(cls.filter(function (c) { return ok(c); })).reduce(function (a, g) { return a.concat(g.classes); }, []);
+    $('expElClasse').innerHTML = '<option value="">Toutes ces classes (' + list.length + ')</option>' +
+      list.map(function (c) { return '<option' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+    $('expElCount').textContent = list.length ? '' : 'Aucune classe ne correspond.';
+  }
+
+  /** Classes choisies par les filtres de la carte Exporter. */
+  function expClassesChoisies() {
+    var one = $('expElClasse').value;
+    if (one) return [one];
+    var v = { niveau: $('expNiv').value, filiere: $('expFil').value, option: $('expOpt').value };
+    return ((state.profile && state.profile.classes) || []).map(function (c) { return c.name; }).filter(function (c) {
+      var i = classeInfo(c);
+      return (!v.niveau || i.niveau === v.niveau) && (!v.filiere || i.filiere === v.filiere) && (!v.option || i.option === v.option);
+    });
+  }
+
   /** Listes complètes (avec sexe et naissance) : direction et surveillants seulement. */
   function listesCompletes() {
     return api('listesEleves', {}).catch(function () {
@@ -742,9 +799,11 @@
   function onExpEleves() {
     var btn = $('expElBtn');
     btn.disabled = true;
+    var choix = expClassesChoisies();
     listesCompletes().then(function (res) {
       btn.disabled = false;
-      if (!res.classes.length) { toast('Aucune classe.', 'warn'); return; }
+      res.classes = res.classes.filter(function (c) { return c && choix.indexOf(c.name) >= 0; });
+      if (!res.classes.length) { toast('Aucune classe choisie.', 'warn'); return; }
       var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; }, B = function (v) { return { v: v, s: 1 }; };
       var sheets = res.classes.map(function (c) {
         var rows = [[], ['', H('لائحة التلاميذ'), H(''), H(''), H(''), H('')], [],
@@ -760,15 +819,16 @@
         return { name: c.name.slice(0, 31), rows: rows, widths: [6, 14, 16, 16, 8, 14, 32], rtl: true, merges: ['B2:F2', 'B4:D4', 'B5:D5', 'B6:D6'],
                  freeze: { row: 9, col: 0 } };
       });
-      downloadBlob('Listes_eleves_' + today() + '.xlsx', HodorXLSX.build(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      var nom = choix.length === 1 ? choix[0] : [$('expNiv').value, $('expFil').value, $('expOpt').value].filter(Boolean).join('_').replace(/[^\wÀ-ÿ-]+/g, '-') || 'toutes';
+      downloadBlob('Listes_eleves_' + nom + '_' + today() + '.xlsx', HodorXLSX.build(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }).catch(function (err) { btn.disabled = false; toast(err.message || err, 'err'); });
   }
 
   /** Impression des listes au format Massar (une page par classe). */
   function printListes() {
-    var sel = $('expElClasse').value;
+    var choix = expClassesChoisies();
     listesCompletes().then(function (res) {
-      var list = res.classes.filter(function (c) { return !sel || c.name === sel; });
+      var list = res.classes.filter(function (c) { return c && choix.indexOf(c.name) >= 0; });
       if (!list.length) { toast('Aucune classe.', 'warn'); return; }
       var kv = function (k, v) { return '<td class="k">' + k + '</td><td class="v">' + esc(v) + '</td>'; };
       $('printArea').innerHTML = list.map(function (c) {
@@ -1327,7 +1387,7 @@
       $(id).textContent = n ? '✓ ' + txt : '○ ' + vide;
     };
     var cls = (state.profile && state.profile.classes) || [];
-    $('expElClasse').innerHTML = '<option value="">Toutes les classes</option>' + cls.map(function (c) { return '<option>' + esc(c.name) + '</option>'; }).join('');
+    fillExpFiltres();
     var nbE = cls.reduce(function (t, c) { return t + (c.students || []).length; }, 0);
     set('impElStat', nbE, cls.length + ' classe(s) · ' + nbE + ' élèves dans Hodor', 'À faire : aucune liste d\'élèves');
     api('edt', {}).then(function (res) {
@@ -1813,6 +1873,7 @@
     $('msPhoto').addEventListener('change', onSaisiePhoto);
     $('expElBtn').addEventListener('click', onExpEleves);
     $('expElPrint').addEventListener('click', printListes);
+    ['expNiv', 'expFil', 'expOpt'].forEach(function (id) { $(id).addEventListener('change', fillExpFiltres); });
     $('expEdtBtn').addEventListener('click', onExpEdt);
     $('archBtn').addEventListener('click', onArchiver);
     $('nClasse').addEventListener('change', loadNotes);
@@ -4699,6 +4760,7 @@
     $('impElCard').classList.toggle('hidden', role() === 'censeur');
     $('expElBtn').classList.toggle('hidden', role() === 'censeur');
     $('expElPrintRow').classList.toggle('hidden', role() === 'censeur');
+    $('expElFiltres').classList.toggle('hidden', role() === 'censeur');
     document.querySelector('.tab[data-tab="Rapports"]').classList.toggle('hidden', role() === 'censeur');
     $('dashAbsBox').classList.toggle('hidden', !canSuivi());
     $('tabDirLabel').textContent = ROLE_TAB[role()] || 'Direction';
@@ -6449,7 +6511,7 @@
   }
 
   // Exposé pour les tests
-  self.Hodor = { billetHtml: billetHtml, computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, elBlocks: elBlocks, elStudents: elStudents, massarFeuille: massarFeuille, version: VERSION };
+  self.Hodor = { billetHtml: billetHtml, computePeriods: computePeriods, periodRange: periodRange, autoSeance: autoSeance, computeReport: computeReport, suggestCode: suggestCode, niveauOf: niveauOf, jourOf: jourOf, computeHist: computeHist, computeStats: computeStats, vacanceOf: vacanceOf, billetData: billetData, elBlocks: elBlocks, elStudents: elStudents, massarFeuille: massarFeuille, classeInfo: classeInfo, version: VERSION };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

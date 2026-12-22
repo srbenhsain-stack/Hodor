@@ -584,13 +584,20 @@
 
         <div class="card imp-card" style="--c:var(--t-green)">
           <h3>📤 Exporter · تصدير</h3>
-          <div class="export-row">
-            <button id="expElBtn" type="button" class="btn-outline">Listes d'élèves (Excel)</button>
-            <button id="expEdtBtn" type="button" class="btn-outline">Emploi du temps (Excel)</button>
+          <div id="expElFiltres" class="exp-filtres">
+            <p class="muted small">Listes d'élèves : choisissez ce que vous voulez exporter.</p>
+            <label class="field"><span>Niveau</span><select id="expNiv"></select></label>
+            <label class="field"><span>Filière</span><select id="expFil"></select></label>
+            <label class="field"><span>Option</span><select id="expOpt"></select></label>
+            <label class="field"><span>Classe</span><select id="expElClasse"></select></label>
+            <p id="expElCount" class="imp-err small"></p>
           </div>
           <div class="export-row" id="expElPrintRow">
-            <select id="expElClasse" aria-label="Classe à imprimer"></select>
-            <button id="expElPrint" type="button" class="btn-outline">🖨 لائحة التلاميذ (Massar)</button>
+            <button id="expElBtn" type="button" class="btn-outline">⬇ Listes (Excel)</button>
+            <button id="expElPrint" type="button" class="btn-outline">🖨 لائحة التلاميذ</button>
+          </div>
+          <div class="export-row">
+            <button id="expEdtBtn" type="button" class="btn-outline">Emploi du temps (Excel)</button>
           </div>
         </div>
 

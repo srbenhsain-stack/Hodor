@@ -73,6 +73,32 @@ const FAKE = [
     assert.deepStrictEqual(flat[10], ['2', 'X100000002', 'عبد التجربة', 'سلمى', 'أنثى', '2007-12-03', 'قرية النموذج']);
     ok('Excel exporté au même modèle (النسب « عبد التجربة » et الإسم « سلمى » bien séparés)');
 
+    // niveau / filière / option déduits du nom des classes
+    const info = await page.evaluate(() => ['TCS-1', 'TCSF-2', 'TCL-3', '1BACSEXP-1', '1BACSEXPF-2', '1BACL-1', '1BACSH-2', '2BACPC-1', '2BACPCF-2',
+      '2BACSVT-1', '2BACSVT-BIOF-2', '2BACSM-1', '2BACL-1', '2BACSH-1', '2BACSE-1'].map(c => [c, Object.values(self.Hodor.classeInfo(c)).join(' / ')]));
+    const I = Object.fromEntries(info);
+    assert.strictEqual(I['TCS-1'], 'Tronc commun / Sciences / Option arabe');
+    assert.strictEqual(I['TCSF-2'], 'Tronc commun / Sciences / Option française');
+    assert.strictEqual(I['TCL-3'], 'Tronc commun / Lettres / Option arabe');
+    assert.strictEqual(I['1BACSEXP-1'], '1re année Bac / Sciences expérimentales / Option arabe');
+    assert.strictEqual(I['1BACSEXPF-2'], '1re année Bac / Sciences expérimentales / Option française');
+    assert.strictEqual(I['1BACSH-2'], '1re année Bac / Sciences humaines / Option arabe');
+    assert.strictEqual(I['2BACPCF-2'], '2e année Bac / PC (Physique-chimie) / Option française');
+    assert.strictEqual(I['2BACSVT-BIOF-2'], '2e année Bac / SVT / Option française');
+    assert.strictEqual(I['2BACSM-1'], '2e année Bac / Sciences maths / Option arabe');
+    assert.strictEqual(I['2BACSE-1'], '2e année Bac / Sciences économiques / Option arabe');
+    assert.strictEqual(I['2BACL-1'], '2e année Bac / Lettres / Option arabe');
+
+    // filtres en cascade
+    await page.selectOption('#expNiv', '2e année Bac');
+    const fil = await page.$$eval('#expFil option', o => o.map(x => x.textContent));
+    assert.deepStrictEqual(fil, ['Toutes les filières', 'Lettres']);
+    assert.deepStrictEqual(await page.$$eval('#expElClasse option', o => o.map(x => x.value)), ['', '2BACL-1', '2BACL-2', '2BACL-3']);
+    await page.selectOption('#expNiv', '1re année Bac');
+    assert.deepStrictEqual(await page.$$eval('#expElClasse option', o => o.map(x => x.value)), ['', '1BACL-7']);
+    await page.evaluate(() => document.getElementById('expElFiltres').scrollIntoView()); await page.evaluate(() => window.scrollBy(0, -160));
+    await page.screenshot({ path: path.join(SHOTS, 'listes-massar-1-filtres.png') });
+    ok('filtres Niveau → Filière → Option → Classe');
     await page.selectOption('#expElClasse', '1BACL-7');
     await page.click('#expElPrint');
     await page.waitForSelector('#printArea .lst', { state: 'attached' });

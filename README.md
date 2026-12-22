@@ -508,3 +508,9 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Estos datos (nacimiento, lugar) solo los ven la dirección y los surveillants; nunca llegan al móvil de los profesores.
 - `config.js`: `COMMUNE_AR` para la línea « الجماعة ».
 - Prueba: `node tests/listes-massar.test.js` (alumnos ficticios).
+
+## Exportar por nivel, filière y opción (v1.40)
+
+- Importer → 📤 Exporter: cuatro listas **Niveau → Filière → Option → Classe**. Cada lista solo propone lo que existe (p. ej. 2e année Bac → SVT, PC, Sciences maths, Lettres…).
+- Se deduce del nombre de la clase: TCS / TCL / TCT, 1BACSEXP, 1BACSM, 1BACSE, 1BACL, 1BACSH, 2BACSVT, 2BACPC, 2BACSM, 2BACSE, 2BACL, 2BACSH. **Opción francesa** si el código lleva BIOF, FR o una F pegada a la filière (TCSF-1, 2BACPCF-2, 2BACSVT-BIOF-1); si no, opción árabe.
+- « ⬇ Listes (Excel) » y « 🖨 لائحة التلاميذ » exportan/imprimen exactamente las clases elegidas.
