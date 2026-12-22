@@ -3478,6 +3478,15 @@
       .finally(function () { $('pcImpBtn').disabled = false; });
   }
 
+  /** Volet Professeurs : liste (comptes, mutations) ou suivi (cahier de textes, appels). */
+  function setProfSeg(p) {
+    state.profSeg = p;
+    document.querySelectorAll('#profSeg [data-prs]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-prs') === p); });
+    $('profsListe').classList.toggle('hidden', p !== 'liste');
+    $('dirEquipe').classList.toggle('hidden', p !== 'suivi');
+    if (p === 'suivi') openEquipe(); else loadProfs();
+  }
+
   function setParPane(p) {
     document.querySelectorAll('#parSeg [data-par]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-par') === p); });
     $('parContacts').classList.toggle('hidden', p !== 'contacts');
@@ -4424,7 +4433,7 @@
     state.dirPane = name;
     if (!canPane(name)) name = 'Jour';
     state.dirPane = name;
-    ['Jour', 'Controle', 'Eleves', 'Bilan', 'Edt', 'Profs', 'Equipe', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
+    ['Jour', 'Controle', 'Eleves', 'Bilan', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
     document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
@@ -4437,7 +4446,7 @@
     if (state.navArrows) setTimeout(state.navArrows, 350);
     if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); loadRapAlert(); }
     if (name === 'Edt') loadEdtAdmin();
-    if (name === 'Profs') loadProfs();
+    if (name === 'Profs') { if (state.profSeg === 'suivi') openEquipe(); else loadProfs(); }
     if (name === 'Cal') loadCal();
     if (name === 'Entree') openEntree();
     if (name === 'Parents') { loadConvocations(); if (!$('parContacts').classList.contains('hidden')) openContacts(); }
@@ -4446,7 +4455,6 @@
     if (name === 'Avis') loadAvis();
     if (name === 'Notes') openNotesSuivi();
     if (name === 'Import') openImport();
-    if (name === 'Equipe') openEquipe();
     if (name === 'Controle') loadControle();
     if (name === 'Eleves') openEleves();
   }
@@ -5331,6 +5339,10 @@
     $('refreshBtn').addEventListener('click', function () { refreshProfile(true); });
     $('logoutBtn').addEventListener('click', function () { logout(false); });
     $('changeCodeBtn').addEventListener('click', function () { showCodeScreen(false); });
+    $('profSeg').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-prs]');
+      if (b) setProfSeg(b.getAttribute('data-prs'));
+    });
     $('newCode1').addEventListener('input', function () { codeRules(this.value); });
     $('codeForm').addEventListener('submit', onCodeSubmit);
     $('codeCancel').addEventListener('click', function () { showScreen('Compte'); });

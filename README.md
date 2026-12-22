@@ -438,3 +438,10 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - El **buscador** (dirección y surveillance) encuentra al alumno escribiendo su apellido **en francés o en árabe**, con o sin acentos, vocales o hamza (« الادريسي » encuentra « الإدريسي »). Salen los dos nombres.
 - Al **inscribir** un alumno nuevo se puede escribir también su nombre en árabe.
 - Las listas ya importadas no tienen el nombre árabe: hay que **volver a importar** la lista de Massar de cada clase (Importer) para añadirlo.
+
+## Simplificación de la pantalla de dirección (v1.32)
+
+- **Contrôle** se ha quitado (su información ya está en Aujourd'hui y en Bilan). **Bilan** se mantiene.
+- **Équipe** ya no es una casilla aparte: está dentro de **Profs**, en la pestaña « 📊 Suivi (cahier, appels) ». La pestaña « 👩‍🏫 Professeurs » es la lista de siempre (altas, mutaciones, contraseñas).
+- **Importer** (listas Massar, horario y archivo del año) sigue siendo una casilla de Direction.
+- **Contacts des parents** se mantiene (casilla Parents).

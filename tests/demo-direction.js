@@ -311,7 +311,8 @@ const APPELS = [
   await shot('24-prof-billet-digital');
   await page.click('#billetsBox [data-recu]');
   await page.waitForSelector('#billetsBox .bil-digit.recu');
-  // statistiques hebdomadaires / mensuelles
+  // statistiques hebdomadaires / mensuelles (direction : le professeur n'a plus l'onglet Suivi)
+  await loginAs('admin999');
   await page.click('.tab[data-tab="Suivi"]');
   await page.click('#perChips [data-per="mois"]');
   await page.waitForSelector('#periodOut .per-table');
@@ -323,9 +324,9 @@ const APPELS = [
   await loginAs('cens1');
   await page.click('.tab[data-tab="Direction"]');
   const segsN = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsN.join() !== 'Jour,Profs,Equipe,Edt,Cal,Cahier,Avis,Notes,Import') throw new Error('volets censeur : ' + segsN);
+  if (segsN.join() !== 'Jour,Profs,Edt,Cal,Cahier,Avis,Notes,Import') throw new Error('volets censeur : ' + segsN);
   await page.click('.seg-btn[data-dir="Cahier"]');
-  await page.waitForSelector('#cahOut table');
+  await page.waitForSelector('#cahOut .cah-card');
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.click('.cah-box.visa');
   await page.waitForSelector('.cah-box.visa.on');
@@ -335,7 +336,8 @@ const APPELS = [
   await page.click('.seg-btn[data-dir="Avis"]');
   await page.waitForSelector('#avList .avis-item');
   await shot('19b-censeur-avis', true);
-  await page.click('.seg-btn[data-dir="Equipe"]');
+  await page.click('.seg-btn[data-dir="Profs"]');
+  await page.click('#profSeg [data-prs="suivi"]');
   await page.waitForSelector('#eqOut .eq-card');
   await page.click('.eq-card [data-eqmsg]');
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -344,18 +346,10 @@ const APPELS = [
   await loginAs('admin999');
   await page.click('.tab[data-tab="Direction"]');
   const segsD = await page.$$eval('.seg-btn[data-dir]:not(.hidden)', b => b.map(x => x.dataset.dir));
-  if (segsD.length !== 14 || segsD[1] !== 'Controle') throw new Error('volets directeur : ' + segsD);
+  if (segsD.length !== 12 || segsD.indexOf('Controle') >= 0 || segsD.indexOf('Equipe') >= 0) throw new Error('volets directeur : ' + segsD);
   await page.waitForSelector('#dashRapBtn');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('22-directeur');
-  await page.click('.seg-btn[data-dir="Controle"]');
-  await page.waitForSelector('#ctOut .ct-card');
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await shot('22b-directeur-controle', true);
-  if (await page.$('#ctRemind')) {
-    await page.click('#ctRemind');
-    await page.waitForFunction(() => /Rappel envoyé/.test(document.getElementById('toast').textContent));
-  }
   await page.click('.seg-btn[data-dir="Bilan"]');
   await page.waitForSelector('#bilOut .bil-grid');
   await page.evaluate(() => window.scrollTo(0, 0));
