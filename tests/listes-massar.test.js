@@ -57,7 +57,7 @@ const FAKE = [
     await page.click('#impElGo');
     await page.waitForSelector('#impElOut .imp-ok');
     const el = g.ss.getSheetByName('Élèves').data.filter(r => r[0] === '1BACL-7').map(r => r.map(String));
-    assert.deepStrictEqual(el[1], ['1BACL-7', '2', 'عبد التجربة سلمى', 'X100000002', '', 'أنثى', '2007-12-03', 'قرية النموذج', 'سلمى']);
+    assert.deepStrictEqual(el[1], ['1BACL-7', '2', 'عبد التجربة سلمى', 'X100000002', '', 'أنثى', '2007-12-03', 'قرية النموذج', 'سلمى', '']);
     ok('liste Massar importée : classe lue dans l\'en-tête, sexe, naissance et lieu gardés');
 
     await page.waitForFunction(() => document.querySelector('#expElClasse option[value="1BACL-7"]') ||

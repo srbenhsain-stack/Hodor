@@ -138,7 +138,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'hodor-grid-'));
     await page.click('#msGrid [data-msday="Vendredi"]');
     await page.fill(salle('Vendredi', '14:00-15:00'), '7');               // salle sans classe
     await page.click('#msSave');
-    await page.waitForSelector('#msGrid .bad');
+    await page.waitForFunction(() => document.querySelectorAll('#msGrid .bad').length === 2);
     assert.strictEqual(await page.$$eval('#msGrid .bad', a => a.length), 2);
     await page.evaluate(() => document.getElementById('msGrid').scrollIntoView()); await page.evaluate(() => window.scrollBy(0, -60));
     await page.screenshot({ path: path.join(SHOTS, 'import-simple-2-saisie.png') });
