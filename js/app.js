@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.49.0';
+  var VERSION = '1.49.1';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -4907,6 +4907,7 @@
     $('rFiltre').addEventListener('change', renderRapports);
     $('rList').addEventListener('click', onRapportAction);
     $('dashList').addEventListener('click', onDashBody);
+    state.dashAuto = setInterval(dashAutoTick, 120000);
     $('numForm').addEventListener('submit', onNumForm);
     document.querySelector('.vue-seg').addEventListener('click', onVue);
     $('avantBox').addEventListener('click', onAvant);
@@ -6326,6 +6327,10 @@
     return se === per;
   }
 
+  /**
+   * Tableau mural : une ligne par classe, une case par heure (vert = appel fait, rouge = non fait,
+   * gris = à venir, bleu = professeur absent). Toucher une case montre le détail ; rien ne déborde.
+   */
   function renderDashBody(res) {
     var isToday = res.date === today(), now = nowMinutes();
     var etat = function (s) {
@@ -6336,77 +6341,93 @@
       return past ? 'late' : 'todo';
     };
     if (!state.dashPer || state.dashPerDate !== res.date) {
-      state.dashPer = (isToday && djSeanceNow()) || 'jour';
+      state.dashPer = isToday ? (now < 13 * 60 ? 'matin' : 'apres') : 'jour';
       state.dashPerDate = res.date;
+      state.djSel = '';
     }
     var per = state.dashPer;
-    // pastilles des heures : vert = tous les appels faits, rouge = appel manquant, gris = à venir
-    var hours = SEANCES.map(function (se, i) {
-      var sl = res.slots.filter(function (x) { return x.seance === se; });
-      var st = !sl.length ? 'vide' : sl.some(function (x) { return etat(x) === 'late'; }) ? 'late'
-        : sl.every(function (x) { return etat(x) !== 'todo'; }) ? 'done' : 'todo';
-      var pause = i > 0 && SEANCES[i - 1].slice(6) !== se.slice(0, 5);
-      return (pause ? '<span class="dj-sep"></span>' : '') + '<button type="button" class="dj-h ' + st + (per === se ? ' on' : '') +
-        '" data-djper="' + se + '">' + se.slice(0, 2) + 'h</button>';
-    }).join('');
-    var pers = Object.keys(DJ_PER).map(function (k) {
-      return '<button type="button" class="dj-p' + (per === k ? ' on' : '') + '" data-djper="' + k + '">' + DJ_PER[k] + '</button>';
-    }).join('');
+    var cols = SEANCES.filter(function (se) { return djInPer(per, se); });
     var sl = res.slots.filter(function (x) { return djInPer(per, x.seance); });
-    var by = { done: [], late: [], todo: [], conge: [], vac: [] };
-    sl.forEach(function (x) { by[etat(x)].push(x); });
+    var by = { done: [], late: [], todo: [], conge: [], vac: [] }, cell = {}, classes = [];
+    sl.forEach(function (x) {
+      x.etat = etat(x);
+      by[x.etat].push(x);
+      cell[x.classe + '|' + x.seance] = x;
+      if (classes.indexOf(x.classe) < 0) classes.push(x.classe);
+    });
+    classes.sort(function (a, b) { return a.localeCompare(b, 'fr', { numeric: true }); });
     var abs = 0, ret = 0;
     by.done.forEach(function (x) { abs += x.appel.absents; ret += x.appel.retards; });
     $('dashDone').textContent = by.done.length;
     $('dashTodo').textContent = by.late.length;
     $('dashAbs').textContent = abs;
     var h = function (x) { return x.seance.slice(0, 2) + 'h'; };
-    var qui = function (x) { return esc(x.prof || '—') + (x.matiere ? ' · ' + esc(x.matiere) : '') + (x.salle ? ' · ' + esc(x.salle) : ''); };
-    var out = '<div class="dj-bar"><div class="dj-hours">' + hours + '</div><div class="dj-pers">' + pers + '</div></div>' +
-      '<p class="dj-titre">' + (DJ_PER[per] || ('Séance ' + per.replace('-', ' – '))) + ' · ' + sl.length + ' cours</p>';
-    if (by.late.length) {
-      out += '<div class="dj-sec dj-late"><h4>⚠ Appels non faits (' + by.late.length + ')</h4>' + by.late.map(function (x) {
-        return '<div class="slot late"><span class="h">' + h(x) + '</span><span class="m"><b>' + esc(x.classe) + '</b><span class="muted small">' +
-          qui(x) + '</span></span><span class="st">✖ Non fait</span></div>';
-      }).join('') + '</div>';
+    var pers = Object.keys(DJ_PER).map(function (k) {
+      return '<button type="button" class="dj-p' + (per === k ? ' on' : '') + '" data-djper="' + k + '">' + DJ_PER[k] + '</button>';
+    }).join('');
+    var out = '<div class="dj-bar"><div class="dj-pers">' + pers + '</div></div>';
+    // une ligne de résumé, jamais une liste qui remplit l'écran
+    out += '<div class="dj-res">' +
+      (by.late.length ? '<span class="dj-r late">⚠ ' + by.late.length + ' non fait' + (by.late.length > 1 ? 's' : '') + '</span>' : '') +
+      '<span class="dj-r done">✔ ' + by.done.length + ' / ' + (sl.length - by.vac.length - by.conge.length) + ' faits</span>' +
+      (by.conge.length ? '<span class="dj-r conge">🤒 ' + by.conge.length + ' prof. absent' + (by.conge.length > 1 ? 's' : '') + '</span>' : '') +
+      (state.dashAuto ? '<span class="dj-r auto" title="Mise à jour automatique toutes les 2 minutes">⟳ auto</span>' : '') + '</div>';
+    if (classes.length) {
+      out += '<div class="dj-mat-wrap"><table class="dj-mat"><thead><tr><th></th>' + cols.map(function (se) {
+        return '<th>' + se.slice(0, 2) + 'h</th>';
+      }).join('') + '</tr></thead><tbody>' + classes.map(function (c) {
+        return '<tr><th>' + esc(c) + '</th>' + cols.map(function (se) {
+          var x = cell[c + '|' + se];
+          if (!x) return '<td></td>';
+          var k = c + '|' + se, txt = '';
+          if (x.etat === 'done') txt = canSuivi() && x.appel.absents ? x.appel.absents : '✓';
+          else if (x.etat === 'late') txt = '!';
+          else if (x.etat === 'conge') txt = 'P';
+          return '<td><button type="button" class="dj-c ' + x.etat + (state.djSel === k ? ' sel' : '') + '" data-djc="' + esc(k) + '" title="' +
+            esc(c + ' ' + h(x) + ' · ' + (x.prof || '') + (x.salle ? ' · ' + x.salle : '')) + '">' + txt + '</button></td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="dj-leg"><span class="dj-c done">✓</span> fait' + (canSuivi() ? ' (chiffre = absents)' : '') +
+        ' <span class="dj-c late">!</span> non fait <span class="dj-c todo"></span> à venir <span class="dj-c conge">P</span> prof absent</p>';
     }
-    if (by.conge.length) {
-      out += '<div class="dj-sec"><h4>🤒 Professeurs absents (' + by.conge.length + ')</h4>' + by.conge.map(function (x) {
-        return '<div class="slot conge"><span class="h">' + h(x) + '</span><span class="m"><b>' + esc(x.classe) + '</b><span class="muted small">' +
-          esc(x.prof) + ' · ' + esc(x.conge.motif) + (x.conge.remplacant ? ' · Rempl. : ' + esc(x.conge.remplacant) : '') + '</span></span></div>';
-      }).join('') + '</div>';
+    // détail de la case touchée
+    var sel = state.djSel && cell[state.djSel];
+    if (sel) {
+      var st = sel.etat === 'done' ? '✔ Appel fait' + (sel.appel.savedAt ? ' à ' + esc(String(sel.appel.savedAt).slice(11, 16)) : '') :
+        sel.etat === 'late' ? '✖ Appel non fait' : sel.etat === 'conge' ? '🤒 Professeur absent : ' + esc(sel.conge.motif) +
+        (sel.conge.remplacant ? ' · Rempl. : ' + esc(sel.conge.remplacant) : '') : 'À venir';
+      var els = sel.appel && canSuivi() ? (sel.appel.eleves || []).map(function (e) {
+        return '<button type="button" class="dj-el' + (e.statut === 'Retard' ? ' ret' : '') + (e.justif ? ' just' : '') + '" data-djel="' + esc(sel.classe) + '|' + e.n + '">' +
+          (e.n ? e.n + '. ' : '') + esc(e.name) + (e.statut === 'Retard' ? ' ⏱' : '') + '</button>';
+      }).join('') : '';
+      out += '<div class="dj-sec dj-det ' + sel.etat + '"><div class="dj-clh"><b>' + esc(sel.classe) + ' · ' + h(sel) + '</b>' +
+        '<button type="button" class="dj-x" data-djc="">✕</button></div>' +
+        '<div class="small">' + esc(sel.prof || '—') + (sel.matiere ? ' · ' + esc(sel.matiere) : '') + (sel.salle ? ' · ' + esc(sel.salle) : '') + '</div>' +
+        '<div class="small"><b>' + st + '</b>' + (sel.appel && canSuivi() ? ' · ' + sel.appel.absents + ' abs. · ' + sel.appel.retards + ' ret.' : '') + '</div>' +
+        (els ? '<div class="dj-els">' + els + '</div>' : '') + '</div>';
     }
     if (canSuivi()) {
-      // regroupé par classe puis par élève (ses heures d'absence) : utile pour appeler les parents
+      // absents regroupés par classe puis par élève (ses heures) : pour appeler les parents. Replié par classe.
       var cls = {}, ordre = [];
       by.done.forEach(function (x) {
         (x.appel.eleves || []).forEach(function (e) {
           if (!cls[x.classe]) { cls[x.classe] = {}; ordre.push(x.classe); }
-          var k = e.n + '|' + e.name, st = cls[x.classe][k] = cls[x.classe][k] || { n: e.n, name: e.name, a: [], r: [], j: true };
-          (e.statut === 'Retard' ? st.r : st.a).push(x.seance.slice(0, 2) + 'h');
-          if (!e.justif) st.j = false;
+          var k = e.n + '|' + e.name, o = cls[x.classe][k] = cls[x.classe][k] || { n: e.n, name: e.name, a: [], r: [], j: true };
+          (e.statut === 'Retard' ? o.r : o.a).push(h(x));
+          if (!e.justif) o.j = false;
         });
       });
-      ordre.sort(function (a, b) { return a.localeCompare(b); });
-      out += '<div class="dj-sec dj-abs"><h4>👥 Absents ' + abs + (ret ? ' · retards ' + ret : '') + '</h4>' + (ordre.length ? ordre.map(function (c) {
-        var l = Object.keys(cls[c]).map(function (k) { return cls[c][k]; }).sort(function (a, b) { return a.n - b.n; });
-        return '<div class="dj-cl"><div class="dj-clh"><b>' + esc(c) + '</b><span class="dj-n">' + l.length + ' élève' + (l.length > 1 ? 's' : '') + '</span></div>' +
-          '<div class="dj-els">' + l.map(function (e) {
-            return '<button type="button" class="dj-el' + (!e.a.length ? ' ret' : '') + (e.j && e.a.length ? ' just' : '') + '" data-djel="' + esc(c) + '|' + e.n + '">' +
-              (e.n ? e.n + '. ' : '') + esc(e.name) + ' <small>' + e.a.join(' ') + (e.r.length ? ' ⏱' + e.r.join(' ') : '') + '</small></button>';
-          }).join('') + '</div></div>';
-      }).join('') : '<p class="muted small">Aucun absent' + (by.done.length ? ' : tous présents 👍' : '') + '.</p>') + '</div>';
-    }
-    if (by.done.length) {
-      out += '<details class="dj-sec dj-done"><summary>✅ Appels faits (' + by.done.length + ')</summary><div class="dj-chips">' +
-        by.done.map(function (x) {
-          return '<span class="dj-chip' + (x.appel.absents ? ' a' : '') + '" title="' + esc(x.prof || '') + '">' + esc(x.classe) +
-            ' <small>' + h(x) + (canSuivi() && x.appel.absents ? ' · ' + x.appel.absents + ' abs.' : '') + '</small></span>';
-        }).join('') + '</div></details>';
-    }
-    if (by.todo.length) {
-      out += '<details class="dj-sec"><summary>🕒 À venir (' + by.todo.length + ')</summary><div class="dj-chips">' +
-        by.todo.map(function (x) { return '<span class="dj-chip f">' + esc(x.classe) + ' <small>' + h(x) + '</small></span>'; }).join('') + '</div></details>';
+      ordre.sort(function (a, b) { return a.localeCompare(b, 'fr', { numeric: true }); });
+      out += '<details class="dj-sec dj-abs"' + (ordre.length <= 4 ? ' open' : '') + '><summary>👥 Absents ' + abs + (ret ? ' · retards ' + ret : '') +
+        (ordre.length ? ' <span class="muted small">(' + ordre.length + ' classe' + (ordre.length > 1 ? 's' : '') + ')</span>' : '') + '</summary>' +
+        (ordre.length ? ordre.map(function (c) {
+          var l = Object.keys(cls[c]).map(function (k) { return cls[c][k]; }).sort(function (a, b) { return a.n - b.n; });
+          return '<div class="dj-cl"><div class="dj-clh"><b>' + esc(c) + '</b><span class="dj-n">' + l.length + ' élève' + (l.length > 1 ? 's' : '') + '</span></div>' +
+            '<div class="dj-els">' + l.map(function (e) {
+              return '<button type="button" class="dj-el' + (!e.a.length ? ' ret' : '') + (e.j && e.a.length ? ' just' : '') + '" data-djel="' + esc(c) + '|' + e.n + '">' +
+                (e.n ? e.n + '. ' : '') + esc(e.name) + ' <small>' + e.a.join(' ') + (e.r.length ? ' ⏱' + e.r.join(' ') : '') + '</small></button>';
+            }).join('') + '</div></div>';
+        }).join('') : '<p class="muted small">Aucun absent' + (by.done.length ? ' : tous présents 👍' : '') + '.</p>') + '</details>';
     }
     if (!sl.length) out += '<p class="muted center">' + (res.vacance ? 'Vacances.' : 'Aucun cours sur cette période.') + '</p>';
     $('dashList').innerHTML = out;
@@ -6414,12 +6435,38 @@
     $('dashVac').classList.toggle('hidden', !res.vacance);
   }
 
+  /** Mise à jour automatique (toutes les 2 minutes) : un message éclair pour chaque nouvel appel, puis il disparaît. */
+  function dashAutoTick() {
+    var vis = !$('screenDirection').classList.contains('hidden') && state.dirPane === 'Jour' && !document.hidden;
+    if (!vis || !navigator.onLine || ($('dashDate').value && $('dashDate').value !== today())) return;
+    var before = {};
+    ((state.dashRes && state.dashRes.slots) || []).forEach(function (x) { if (x.appel) before[x.classe + '|' + x.seance] = true; });
+    api('dashboard', { date: today() }).then(function (res) {
+      var sect = secteur(), nv = res.slots.filter(function (x) {
+        return x.appel && !before[x.classe + '|' + x.seance] && (!sect.length || sect.indexOf(x.classe) >= 0);
+      });
+      renderDashboard(res);
+      if (!state.dashRes || !Object.keys(before).length && !nv.length) return;
+      var msg = nv.slice(0, 3).map(function (x) {
+        return x.classe + ' ' + x.seance.slice(0, 2) + 'h' + (canSuivi() ? ' : ' + (x.appel.absents ? x.appel.absents + ' abs.' : 'tous présents') : '');
+      }).join(' · ');
+      if (nv.length) toast('✅ Appel' + (nv.length > 1 ? 's' : '') + ' reçu' + (nv.length > 1 ? 's' : '') + ' — ' + msg + (nv.length > 3 ? ' (+' + (nv.length - 3) + ')' : ''), 'ok', 4000);
+    }).catch(function () { /* hors ligne : on réessaiera */ });
+  }
+
   function onDashBody(ev) {
-    var t = ev.target.closest && ev.target.closest('[data-djper],[data-djel]');
+    var t = ev.target.closest && ev.target.closest('[data-djper],[data-djel],[data-djc]');
     if (!t || !state.dashRes) return;
-    if (t.getAttribute('data-djper')) {
+    if (t.hasAttribute('data-djper')) {
       state.dashPer = t.getAttribute('data-djper');
+      state.djSel = '';
       renderDashboard(state.dashRes);
+    } else if (t.hasAttribute('data-djc')) {
+      var k = t.getAttribute('data-djc');
+      state.djSel = state.djSel === k ? '' : k;
+      renderDashboard(state.dashRes);
+      var d = document.querySelector('.dj-det');
+      if (d && d.scrollIntoView) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } else {
       var p = t.getAttribute('data-djel').split('|');
       openHist({ classe: p[0], n: p[1], from: schoolYearStart(), to: today() });

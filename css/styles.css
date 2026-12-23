@@ -1216,3 +1216,29 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .students.grid .student { position: relative; }
 .students.grid .st-autor { padding: 0 3px; margin-left: 2px; }
 @media (min-width: 560px) { .students.grid { grid-template-columns: repeat(4, 1fr); } }
+/* tableau mural : classes × heures */
+.dj-res { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.dj-r { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #475569; }
+.dj-r.late { background: #fee2e2; color: #b91c1c; }
+.dj-r.done { background: #dcfce7; color: #166534; }
+.dj-r.conge { background: #dbeafe; color: #1e40af; }
+.dj-r.auto { background: none; color: #94a3b8; font-weight: 600; }
+.dj-mat-wrap { background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.08); overflow-x: auto; }
+.dj-mat { border-collapse: separate; border-spacing: 3px; width: 100%; }
+.dj-mat thead th { font-size: 12px; color: #64748b; font-weight: 700; }
+.dj-mat tbody th { text-align: left; font-size: 13px; font-weight: 700; white-space: nowrap; padding-right: 4px; color: var(--primary-dark); }
+.dj-mat td { padding: 0; }
+.dj-c { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 26px; height: 28px; border: 0; border-radius: 7px;
+  font-size: 13px; font-weight: 800; cursor: pointer; background: #f1f5f9; color: #94a3b8; }
+.dj-c.done { background: #22c55e; color: #fff; }
+.dj-c.late { background: #ef4444; color: #fff; }
+.dj-c.todo { background: #e2e8f0; color: #94a3b8; }
+.dj-c.conge { background: #3b82f6; color: #fff; }
+.dj-c.vac { background: #fef3c7; }
+.dj-c.sel { outline: 3px solid var(--primary-dark); outline-offset: 1px; }
+.dj-leg { font-size: 12px; color: #64748b; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 6px 2px 8px; }
+.dj-leg .dj-c { width: 20px; min-width: 20px; height: 18px; font-size: 11px; cursor: default; }
+.dj-det { border-left: 6px solid var(--border); }
+.dj-det.done { border-left-color: #22c55e; } .dj-det.late { border-left-color: #ef4444; } .dj-det.conge { border-left-color: #3b82f6; }
+.dj-x { margin-left: auto; border: 0; background: none; font-size: 16px; cursor: pointer; color: #64748b; }
+.dj-abs > summary { font-size: 15px; }

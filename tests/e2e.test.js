@@ -322,7 +322,11 @@ print(ws['A5'].value, ws['F5'].value, sum(1 for r in ws.iter_rows(min_row=6, val
   if (jourAuj) {
     await page.waitForSelector('#dashList .dj-bar');
     await page.click('#dashList [data-djper="jour"]');
-    await page.waitForFunction(() => document.querySelectorAll('#dashList .slot, #dashList .dj-chip, #dashList .dj-cl').length >= 2);
+    await page.waitForFunction(() => document.querySelectorAll('#dashList .dj-mat .dj-c').length >= 2);
+    // toucher une case : détail (professeur, salle, absents)
+    await page.click('#dashList .dj-mat .dj-c.done');
+    await page.waitForSelector('#dashList .dj-det');
+    assert.match(await page.textContent('#dashList .dj-det'), /Appel fait/);
     await page.selectOption('#fPeriode', 'matin');
     await page.selectOption('#fClasse', '2BACL-1');
     await page.click('#fShowBtn');

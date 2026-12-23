@@ -566,3 +566,10 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - **Cuadrícula** (por defecto): toda la clase en una pantalla, 3 columnas con número y « Apellido I. ». 1 toque = ABS, 2 = RET, 3 = presente. Botón ▦ / ☰ para volver a la lista larga (se recuerda).
 - **Números**: escribir `3 7 12 25r` y OK → 3, 7, 12 ausentes, 25 retraso; `-12` lo vuelve a poner presente.
 - **Ausentes de la hora anterior**: borde punteado y « absent 08h » en la casilla, y un botón « Les marquer absents » para marcarlos en un toque.
+
+## v1.49.1 — Tablero mural (director y vigilantes)
+
+- « Aujourd'hui » ya no muestra listas largas: un **tablero clases × horas**, una casilla por clase y hora. Verde = llamado hecho (la cifra es el número de ausentes), rojo « ! » = no hecho, gris = por venir, azul « P » = profesor ausente. Al tocar una casilla se ven el profesor, la materia, la sala y los nombres de los ausentes.
+- Una sola línea de resumen: « ⚠ 2 non faits · ✔ 14 / 16 faits · 🤒 1 prof. absent ».
+- **Actualización automática cada 2 minutos** mientras la pantalla está abierta. Cada llamado nuevo sale en un aviso corto (« ✅ Appel reçu — 2BACL-1 09h : 2 abs. ») que desaparece solo; queda registrado en el tablero.
+- Los ausentes por clase quedan plegados cuando hay muchas clases.
