@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.48.1';
+  var VERSION = '1.49.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -2332,6 +2332,7 @@
     rememberSelectors();
     var token = ++state.loadToken;
     state.dirty = false;
+    state.avant = {};
     setMarks([]);
     setInfo('');
     $('cahierInput').value = '';
@@ -2359,7 +2360,9 @@
       if (!navigator.onLine) return;
       setInfo((local ? infoText(local.info) + '<br>' : '') + '<span class="muted">Vérification…</span>');
       api('session', k).then(function (res) {
-        if (token !== state.loadToken || state.dirty) return;
+        if (token !== state.loadToken) return;
+        state.avant = res.avant || {};
+        if (state.dirty) { renderStudents(); return; }
         setMarks(res.records);
         $('cahierInput').value = res.cahier || '';
         showCahierVisa(res.cahierVisa);
@@ -2401,19 +2404,79 @@
     ((state.profile && state.profile.autorisations) || []).forEach(function (a) {
       if (a.classe === cl) (aut[a.n] = aut[a.n] || []).push(a);
     });
+    var grille = vueAppel() === 'grille', avant = state.avant || {};
+    ul.classList.toggle('grid', grille);
+    document.querySelectorAll('.vue-seg [data-vue]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-vue') === vueAppel()); });
     ul.innerHTML = list.map(function (s) {
       var st = state.marks[String(s.n)] || '';
       var cls = st === 'Absent' ? ' absent' : st === 'Retard' ? ' retard' : '';
+      var av = avant[s.n] && !st ? '<span class="st-avant" title="Absent plus tôt aujourd\'hui">absent ' + avant[s.n].join(' ') + '</span>' : '';
       var au = (aut[s.n] || []).map(function (a) {
-        return '<span class="st-autor" title="' + esc(a.type) + ' jusqu\'au ' + fmtDate(a.au) + '">' + auIcon(a.type) + ' ' + esc(auCourt(a.type)) + '</span>';
+        return '<span class="st-autor" title="' + esc(a.type) + ' jusqu\'au ' + fmtDate(a.au) + '">' + auIcon(a.type) + (grille ? '' : ' ' + esc(auCourt(a.type))) + '</span>';
       }).join('');
-      return '<li><button type="button" class="student' + cls + '" data-n="' + s.n + '">' +
+      return '<li><button type="button" class="student' + cls + (avant[s.n] ? ' avant' : '') + '" data-n="' + s.n + '">' +
         '<span class="num">' + s.n + '</span>' +
-        '<span class="name">' + esc(s.name) + au + '</span>' +
+        '<span class="name">' + esc(grille ? nomCourt(s) : s.name) + au + av + '</span>' +
         '<span class="badge">' + (st || 'Présent') + '</span></button></li>';
     }).join('');
     $('emptyList').classList.toggle('hidden', list.length > 0);
+    renderAvant();
     updateCounters();
+  }
+
+  /* ---------- Appel rapide : grille, numéros, absents de l'heure précédente ---------- */
+
+  function vueAppel() { return localStorage.getItem('hodor.vue') || 'grille'; }
+
+  /** « EL IDRISSI Hiba » → « El Idrissi H. » : le nom de famille entier, l'initiale du prénom. */
+  function nomCourt(st) {
+    if (st.prenom) return nomFamille(st) + ' ' + st.prenom.charAt(0) + '.';
+    var w = String(st.name || '').trim().split(/\s+/);
+    if (w.length < 2) return w[0] || '';
+    var last = w.pop();
+    return w.join(' ') + ' ' + last.charAt(0) + '.';
+  }
+
+  function onVue(ev) {
+    var b = ev.target.closest('[data-vue]');
+    if (!b) return;
+    localStorage.setItem('hodor.vue', b.getAttribute('data-vue'));
+    renderStudents();
+  }
+
+  /** « 3 7 12 25r » : 3, 7, 12 absents ; 25 en retard. Un numéro déjà marqué redevient présent avec « -12 ». */
+  function onNumForm(ev) {
+    ev.preventDefault();
+    var txt = $('numInput').value, ns = {}, bad = [];
+    currentStudents().forEach(function (st) { ns[String(st.n)] = true; });
+    var n = 0;
+    (txt.match(/-?\d+\s*[rR]?/g) || []).forEach(function (t) {
+      var m = /^(-?)(\d+)\s*([rR]?)$/.exec(t.trim());
+      if (!ns[m[2]]) { bad.push(m[2]); return; }
+      if (m[1]) delete state.marks[m[2]]; else state.marks[m[2]] = m[3] ? 'Retard' : 'Absent';
+      n++;
+    });
+    if (n) { state.dirty = true; renderStudents(); if (navigator.vibrate) navigator.vibrate(20); }
+    $('numInput').value = '';
+    if (bad.length) toast('N° inconnu dans cette classe : ' + bad.join(', '), 'err');
+    else if (n) toast(n + ' élève(s) marqué(s)', 'ok', 1500);
+  }
+
+  function renderAvant() {
+    var av = state.avant || {}, ks = Object.keys(av).filter(function (k) { return !state.marks[k]; });
+    var box = $('avantBox');
+    box.classList.toggle('hidden', !ks.length);
+    if (!ks.length) { box.innerHTML = ''; return; }
+    ks.sort(function (a, b) { return a - b; });
+    box.innerHTML = '<span>↺ Absents plus tôt aujourd\'hui : <b>' + ks.join(', ') + '</b></span>' +
+      '<button type="button" id="avantBtn" class="btn-outline btn-small-x">Les marquer absents</button>';
+  }
+
+  function onAvant(ev) {
+    if (!ev.target.closest('#avantBtn')) return;
+    Object.keys(state.avant || {}).forEach(function (k) { if (!state.marks[k]) state.marks[k] = 'Absent'; });
+    state.dirty = true;
+    renderStudents();
   }
 
   function updateCounters() {
@@ -2439,7 +2502,10 @@
     btn.classList.toggle('absent', next === 'Absent');
     btn.classList.toggle('retard', next === 'Retard');
     btn.querySelector('.badge').textContent = next || 'Présent';
+    var tag = btn.querySelector('.st-avant');
+    if (tag) tag.classList.toggle('hidden', !!next);
     if (navigator.vibrate) navigator.vibrate(12);
+    renderAvant();
     updateCounters();
   }
 
@@ -4841,6 +4907,9 @@
     $('rFiltre').addEventListener('change', renderRapports);
     $('rList').addEventListener('click', onRapportAction);
     $('dashList').addEventListener('click', onDashBody);
+    $('numForm').addEventListener('submit', onNumForm);
+    document.querySelector('.vue-seg').addEventListener('click', onVue);
+    $('avantBox').addEventListener('click', onAvant);
     $('auClasse').addEventListener('change', fillAuEleves);
     $('auBtn').addEventListener('click', onAutorSave);
     $('auFClasse').addEventListener('change', loadAutor);

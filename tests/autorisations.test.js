@@ -65,7 +65,7 @@ const PNG = path.join(__dirname, '..', 'icons', 'icon-192.png');
     await p2.waitForSelector('#screenJour:not(.hidden)'); await p2.click('.tab[data-tab="Appel"]');
     await p2.selectOption('#selClasse', '2BACL-3');
     await p2.waitForSelector('#studentList .student');
-    assert.match(await p2.textContent('#studentList .student[data-n="2"]'), /Dispensé EPS/);
+    assert.ok(await p2.$('#studentList .student[data-n="2"] .st-autor'));
     assert.strictEqual(await p2.$$eval('#studentList .st-autor', b => b.length), 1);
     await p2.screenshot({ path: path.join(SHOTS, 'autor-2-appel.png') });
     await ctx2.close();

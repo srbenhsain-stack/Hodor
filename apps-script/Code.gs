@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.48.1';
+var API_VERSION = '1.49.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -266,16 +266,19 @@ function getSession_(prof, req) {
   var classe = checkClasse_(prof, req.classe);
 
   var rows = readAbsences_();
-  var records = [], info = null;
+  var records = [], info = null, avant = {};
   rows.forEach(function (r) {
     if (r.date === date && r.seance === seance && r.classe === classe) {
       info = { prof: r.prof, matiere: r.matiere, savedAt: r.savedAt };
       if (r.statut !== TOUS_PRESENTS && r.n !== '') {
         records.push({ n: r.n, statut: r.statut });
       }
+    } else if (r.date === date && r.classe === classe && r.seance < seance && r.statut === 'Absent' && r.n !== '') {
+      // absents aux heures précédentes du même jour : proposés au professeur (un toque pour confirmer)
+      (avant[r.n] = avant[r.n] || []).push(r.seance.slice(0, 2) + 'h');
     }
   });
-  return { ok: true, exists: !!info, info: info, records: records,
+  return { ok: true, exists: !!info, info: info, records: records, avant: avant,
            cahier: cahierOf_(date, seance, classe), cahierVisa: cahierVisaOf_(date, seance, classe), entree: entreesSeance_(date, seance, classe),
            billets: billetsOf_(date, classe) };
 }

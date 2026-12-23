@@ -560,3 +560,9 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - **Aujourd'hui (director y vigilantes)**: en lugar de una larga lista de « Appel fait », una barra de horas (08h … 17h: verde = todos los llamados hechos, rojo = falta alguno) y los botones Matin / Après-midi / Journée. Se ven solo: ⚠ los llamados no hechos, 🤒 los profesores ausentes y 👥 los alumnos ausentes **agrupados por clase y por alumno, con sus horas** (tocar un nombre abre su ficha). Los llamados hechos quedan plegados en pastillas.
 - **Ventana « Élèves »** (director y vigilantes, cada uno solo su sector): autorizaciones y dispensas: dispensa de EPS con certificado, competición deportiva, salida, entrada, actividad paraescolar. Foto o PDF del certificado en una carpeta Drive privada (« Hodor · Autorisations et dispenses des élèves »), un billete imprimible en 2 ejemplares y la lista de la clase. El profesor ve « 🩺 Dispensé EPS » junto al nombre al pasar lista, y la ficha del alumno muestra sus autorizaciones.
 - **Códigos personales**: 6 caracteres como mínimo, con una letra y una cifra (ej. « baroudi27 »). Al dar un código provisional, la app lo muestra en una ventana para apuntarlo: en la Sheet queda oculto (« h1$… »).
+
+## v1.49.0 — Pasar lista en 10 segundos
+
+- **Cuadrícula** (por defecto): toda la clase en una pantalla, 3 columnas con número y « Apellido I. ». 1 toque = ABS, 2 = RET, 3 = presente. Botón ▦ / ☰ para volver a la lista larga (se recuerda).
+- **Números**: escribir `3 7 12 25r` y OK → 3, 7, 12 ausentes, 25 retraso; `-12` lo vuelve a poner presente.
+- **Ausentes de la hora anterior**: borde punteado y « absent 08h » en la casilla, y un botón « Les marquer absents » para marcarlos en un toque.
