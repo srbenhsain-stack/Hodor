@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.47.0';
+  var VERSION = '1.48.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -145,7 +145,7 @@
     state.profile = {
       name: res.prof.name, matiere: res.prof.matiere || '', role: res.prof.role,
       mustChange: !!res.prof.mustChange, classes: res.classes, edt: res.edt || [],
-      vacances: res.vacances || [], motifs: res.motifs || null, avis: res.avis || [], updated: Date.now(),
+      vacances: res.vacances || [], motifs: res.motifs || null, avis: res.avis || [], autorisations: res.autorisations || [], updated: Date.now(),
       api: res.api || '', secteur: res.prof.secteur || []
     };
     writeJSON(LS.profile, state.profile);
@@ -2396,12 +2396,20 @@
   function renderStudents() {
     var list = state.profile ? currentStudents() : [];
     var ul = $('studentList');
+    // dispenses / autorisations en cours, accordées par la surveillance
+    var aut = {}, cl = $('selClasse').value;
+    ((state.profile && state.profile.autorisations) || []).forEach(function (a) {
+      if (a.classe === cl) (aut[a.n] = aut[a.n] || []).push(a);
+    });
     ul.innerHTML = list.map(function (s) {
       var st = state.marks[String(s.n)] || '';
       var cls = st === 'Absent' ? ' absent' : st === 'Retard' ? ' retard' : '';
+      var au = (aut[s.n] || []).map(function (a) {
+        return '<span class="st-autor" title="' + esc(a.type) + ' jusqu\'au ' + fmtDate(a.au) + '">' + auIcon(a.type) + ' ' + esc(auCourt(a.type)) + '</span>';
+      }).join('');
       return '<li><button type="button" class="student' + cls + '" data-n="' + s.n + '">' +
         '<span class="num">' + s.n + '</span>' +
-        '<span class="name">' + esc(s.name) + '</span>' +
+        '<span class="name">' + esc(s.name) + au + '</span>' +
         '<span class="badge">' + (st || 'Présent') + '</span></button></li>';
     }).join('');
     $('emptyList').classList.toggle('hidden', list.length > 0);
@@ -4735,6 +4743,12 @@
           (res.contact ? '<small>' + contactLine(res.contact) + (res.contact.remarque ? ' · ' + esc(res.contact.remarque) : '') + '</small>' : '<small class="warn-text">Aucun contact enregistré</small>') +
           '</span><button type="button" class="btn-outline btn-small-x" id="hContactBtn">' + (res.contact ? '✎ Modifier' : '+ Ajouter') + '</button></div>' +
           (res.contact && res.contact.tel1 ? '<div class="pc-tels">' + telHtml(res.contact, st.name || '', h.classe) + '</div>' : '') + '</div>' : '') +
+        ((res.autorisations || []).length ? '<h4 class="hist-t">Autorisations et dispenses (' + res.autorisations.length + ')</h4>' +
+          res.autorisations.map(function (a) {
+            var on = a.du <= today() && today() <= a.au;
+            return '<div class="small">' + auIcon(a.type) + ' <b>' + esc(a.type) + '</b> · ' + auPeriode(a) + (on ? ' <span class="pill ok">En cours</span>' : '') +
+              (a.detail ? ' · ' + esc(a.detail) : '') + '</div>';
+          }).join('') : '') +
         ficheRapportsHtml(res.rapports) +
         '<h4 class="hist-t">Retards à l\'entrée (' + res.entrees.length + ')</h4>' +
         (res.entrees.length ? res.entrees.map(function (e) {
@@ -4826,6 +4840,14 @@
     $('rSend').addEventListener('click', onRapportSend);
     $('rFiltre').addEventListener('change', renderRapports);
     $('rList').addEventListener('click', onRapportAction);
+    $('dashList').addEventListener('click', onDashBody);
+    $('auClasse').addEventListener('change', fillAuEleves);
+    $('auBtn').addEventListener('click', onAutorSave);
+    $('auFClasse').addEventListener('change', loadAutor);
+    $('auFTout').addEventListener('change', loadAutor);
+    $('auFType').addEventListener('change', renderAutor);
+    $('auLClasse').addEventListener('change', renderAuClasse);
+    $('dirAutor').addEventListener('click', onAutorAction);
     $('hFiche').addEventListener('click', onFicheRapport);
     $('hFiche').addEventListener('click', onRapportAction);
     $('cahBtn').addEventListener('click', loadCahier);
@@ -5332,11 +5354,9 @@
   }
 
   var CODE_RULES = {
-    len: function (c) { return c.length >= 8; },
-    maj: function (c) { return /[A-Z]/.test(c); },
-    min: function (c) { return /[a-z]/.test(c); },
-    chi: function (c) { return /[0-9]/.test(c); },
-    sig: function (c) { return /[^A-Za-z0-9\s]/.test(c); }
+    len: function (c) { return c.length >= 6; },
+    let: function (c) { return /[A-Za-zÀ-ÿ]/.test(c); },
+    chi: function (c) { return /[0-9]/.test(c); }
   };
   /** Coche en direct les règles respectées ; renvoie la liste de celles qui manquent. */
   function codeRules(c) {
@@ -5355,7 +5375,7 @@
     $('codeError').textContent = '';
     if (/\s/.test(a)) { $('codeError').textContent = 'Le code ne doit pas contenir d\'espace.'; return; }
     var manque = codeRules(a);
-    if (manque.length) { $('codeError').textContent = 'Code trop faible : il manque : ' + manque.join(', ') + '.'; return; }
+    if (manque.length) { $('codeError').textContent = 'Code trop simple : il manque : ' + manque.join(', ') + '.'; return; }
     if (a !== b) { $('codeError').textContent = 'Les deux codes ne sont pas identiques.'; return; }
     var btn = $('codeBtn');
     btn.disabled = true;
@@ -5530,6 +5550,13 @@
       closeProfModal();
       if (res && res.repris) state.edtData = null;
       toast((code ? 'Enregistré ✓ Code provisoire : ' + code : 'Enregistré ✓') + (res && res.repris ? ' · ' + res.repris + ' cours repris' : ''), 'ok', code ? 6000 : 2500);
+      // la feuille ne garde qu'une empreinte cachée (h1$…) : c'est le seul moment où le code est lisible
+      if (code) {
+        setTimeout(function () {
+          alert('Code provisoire de ' + body.name + ' :\n\n    ' + code + '\n\nNotez-le et donnez-le à la personne. Dans la Google Sheet il est caché (« h1$… ») et ' +
+            'personne ne peut le relire. À sa première connexion, elle choisira son propre code (6 caractères, une lettre et un chiffre).');
+        }, 100);
+      }
       loadProfs();
       if (p && p.self) refreshProfile(false);
     }).catch(function (err) {
@@ -5618,7 +5645,7 @@
     state.dirPane = name;
     if (!canPane(name)) name = 'Jour';
     state.dirPane = name;
-    ['Jour', 'Controle', 'Eleves', 'Bilan', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
+    ['Jour', 'Controle', 'Eleves', 'Autor', 'Bilan', 'Edt', 'Profs', 'Cal', 'Entree', 'Parents', 'Cahier', 'Avis', 'Notes', 'Import'].forEach(function (p) {
       $('dir' + p).classList.toggle('hidden', p !== name);
     });
     document.querySelectorAll('.seg-btn[data-dir]').forEach(function (b) {
@@ -5642,6 +5669,152 @@
     if (name === 'Import') openImport();
     if (name === 'Controle') loadControle();
     if (name === 'Eleves') openEleves();
+    if (name === 'Autor') openAutor();
+  }
+
+  /* ================================================================ */
+  /* Élèves : autorisations et dispenses (surveillance)               */
+  /* ================================================================ */
+
+  var AU_ICON = { 'Dispense': '🩺', 'Activité sportive': '🏅', 'Autorisation de sortie': '🚪', 'Autorisation d\'entrée': '🎫', 'Activité parascolaire': '🎭' };
+  function auIcon(t) {
+    for (var k in AU_ICON) if (String(t).indexOf(k) === 0) return AU_ICON[k];
+    return '📝';
+  }
+
+  function auCourt(t) {
+    return /^Dispense/.test(t) ? 'Dispensé EPS' : /^Activité sportive/.test(t) ? 'Compétition' : /sortie/.test(t) ? 'Sortie'
+      : /entrée/.test(t) ? 'Entrée autorisée' : /parascolaire/.test(t) ? 'Activité' : 'Autorisation';
+  }
+
+  function openAutor() {
+    var keep = { c: $('auClasse').value, f: $('auFClasse').value, l: $('auLClasse').value };
+    $('auClasse').innerHTML = classesHtml();
+    $('auLClasse').innerHTML = classesHtml();
+    $('auFClasse').innerHTML = '<option value="">Toutes</option>' + classesHtml();
+    if (keep.c) $('auClasse').value = keep.c;
+    if (keep.l) $('auLClasse').value = keep.l;
+    $('auFClasse').value = keep.f || '';
+    fillAuEleves();
+    if (!$('auDu').value) $('auDu').value = today();
+    if (!$('auAu').value) $('auAu').value = today();
+    renderAuClasse();
+    loadAutor();
+  }
+
+  function fillAuEleves() {
+    $('auEleve').innerHTML = currentStudentsOf($('auClasse').value).map(function (st) {
+      return '<option value="' + st.n + '">' + st.n + '. ' + esc(st.name) + '</option>';
+    }).join('');
+  }
+
+  function auTypes(types) {
+    if (!types || $('auType').options.length) return;
+    $('auType').innerHTML = types.map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('');
+    $('auFType').innerHTML = '<option value="">Tous</option>' + types.map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('');
+  }
+
+  function loadAutor() {
+    var box = $('auList');
+    box.innerHTML = '<p class="muted">Chargement…</p>';
+    return api('autorisations', { classe: $('auFClasse').value, tout: !!$('auFTout').value }).then(function (res) {
+      auTypes(res.types);
+      state.autor = res.autorisations;
+      renderAutor();
+      renderAuClasse();
+    }).catch(function (err) { dirError(box, err); });
+  }
+
+  function auPeriode(a) {
+    return a.du === a.au ? 'le ' + fmtDate(a.du) : 'du ' + fmtDate(a.du).slice(0, 5) + ' au ' + fmtDate(a.au);
+  }
+
+  function renderAutor() {
+    var t = $('auFType').value;
+    var list = (state.autor || []).filter(function (a) { return !t || a.type === t; });
+    $('auList').innerHTML = list.length ? list.map(function (a) {
+      var etat = a.actif ? '<span class="pill ok">En cours</span>' : a.au < today() ? '<span class="pill">Terminée</span>' : '<span class="pill warn">À venir</span>';
+      return '<div class="au-item"><div class="au-h"><span class="au-ic">' + auIcon(a.type) + '</span><div class="au-m"><b>' + esc(a.name) +
+        '</b> <span class="muted small">' + esc(a.classe) + ' · N° ' + a.n + '</span><br><span class="small">' + esc(a.type) + ' · ' + auPeriode(a) + '</span>' +
+        (a.detail ? '<br><span class="muted small">' + esc(a.detail) + '</span>' : '') + '</div>' + etat + '</div>' +
+        '<div class="au-act">' + (a.piece ? '<button type="button" class="btn-outline btn-sm" data-aupiece="' + esc(a.id) + '">📎 Certificat</button>' : '') +
+        '<button type="button" class="btn-outline btn-sm" data-auprint="' + esc(a.id) + '">🖨 Billet</button>' +
+        '<button type="button" class="btn-outline btn-sm" data-aufiche="' + esc(a.classe) + '|' + a.n + '">Fiche</button>' +
+        '<button type="button" class="btn-outline btn-sm danger" data-audel="' + esc(a.id) + '">Supprimer</button></div></div>';
+    }).join('') : '<p class="muted center">Aucune autorisation.</p>';
+  }
+
+  /** Liste de la classe : chaque élève avec ses autorisations en cours. */
+  function renderAuClasse() {
+    var c = $('auLClasse').value, t = today();
+    var act = {};
+    (state.autor || []).forEach(function (a) {
+      if (a.classe === c && a.du <= t && t <= a.au) (act[a.n] = act[a.n] || []).push(a);
+    });
+    var sts = currentStudentsOf(c);
+    $('auLOut').innerHTML = sts.length ? '<div class="au-cl">' + sts.map(function (st) {
+      var b = (act[st.n] || []).map(function (a) { return '<span class="au-b" title="' + esc(a.type) + '">' + auIcon(a.type) + '</span>'; }).join('');
+      return '<button type="button" class="au-st" data-aufiche="' + esc(c) + '|' + st.n + '"><span class="n">' + st.n + '</span> ' + nomHtml(st) + b + '</button>';
+    }).join('') + '</div>' : '<p class="muted">Aucun élève.</p>';
+  }
+
+  function onAutorSave() {
+    var f = $('auFile').files && $('auFile').files[0];
+    var body = { classe: $('auClasse').value, n: Number($('auEleve').value), type: $('auType').value,
+                 du: $('auDu').value, au: $('auAu').value, detail: $('auDetail').value.trim() };
+    if (!body.classe || !body.n) { toast('Choisissez la classe et l\'élève.', 'err'); return; }
+    if (body.au < body.du) { toast('La date de fin est avant la date de début.', 'err'); return; }
+    var btn = $('auBtn');
+    btn.disabled = true;
+    btn.textContent = 'Enregistrement…';
+    (f ? readCertFile(f) : Promise.resolve(null)).then(function (x) {
+      if (x) body.fichier = { type: x.type, name: x.name, data: x.data };
+      return api('saveAutorisation', body);
+    }).then(function () {
+      toast('✅ Autorisation enregistrée', 'ok');
+      $('auDetail').value = '';
+      $('auFile').value = '';
+      return loadAutor();
+    }).catch(function (err) { toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000); })
+      .then(function () { btn.disabled = false; btn.textContent = 'Enregistrer l\'autorisation'; });
+  }
+
+  function printAutor(a) {
+    var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
+    var row = function (x, y) { return '<tr><th>' + x + '</th><td>' + (y || '&nbsp;') + '</td></tr>'; };
+    var one = '<div class="fiche dep-doc au-doc">' +
+      '<div class="c-head"><div><b>' + esc(school) + '</b><br>Surveillance générale</div><div class="ar" dir="rtl"><b>' + esc(schoolAr) + '</b><br>الحراسة العامة</div></div>' +
+      '<h2>' + esc(a.type) + '<br><span dir="rtl">رخصة / إعفاء</span></h2><table>' +
+      row('Élève · التلميذ(ة)', '<b>' + esc(a.name) + '</b>') + row('Classe · N°', esc(a.classe) + ' · N° ' + a.n) +
+      row('Période · المدة', auPeriode(a)) + (a.detail ? row('Précisions', esc(a.detail)) : '') + row('Délivré par', esc(a.par)) + '</table>' +
+      '<div class="dep-sig"><div>Le surveillant général<br><span dir="rtl">الحارس العام</span></div><div>Vu, le professeur<br><span dir="rtl">اطلع عليه الأستاذ(ة)</span></div></div></div>';
+    $('printArea').innerHTML = one + '<div class="au-cut">✂</div>' + one;
+    setTimeout(function () { window.print(); }, 50);
+  }
+
+  function onAutorAction(ev) {
+    var b = ev.target.closest && ev.target.closest('button');
+    if (!b) return;
+    var find = function (id) { return (state.autor || []).filter(function (a) { return a.id === id; })[0]; };
+    if (b.getAttribute('data-aufiche')) {
+      var p = b.getAttribute('data-aufiche').split('|');
+      openHist({ classe: p[0], n: p[1], from: schoolYearStart(), to: today() });
+    } else if (b.getAttribute('data-auprint')) {
+      printAutor(find(b.getAttribute('data-auprint')));
+    } else if (b.getAttribute('data-aupiece')) {
+      b.disabled = true;
+      api('autorisationFichier', { id: b.getAttribute('data-aupiece') }).then(function (r) {
+        var bin = atob(r.data), u = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        window.open(URL.createObjectURL(new Blob([u], { type: r.type })), '_blank');
+      }).catch(function (err) { toast(err.message, 'err'); }).then(function () { b.disabled = false; });
+    } else if (b.getAttribute('data-audel')) {
+      if (!confirm('Supprimer cette autorisation (et son certificat) ?')) return;
+      api('deleteAutorisation', { id: b.getAttribute('data-audel') }).then(function () {
+        toast('Autorisation supprimée', 'ok');
+        loadAutor();
+      }).catch(function (err) { toast(err.message, 'err'); });
+    }
   }
 
   /* ================================================================ */
@@ -6064,43 +6237,124 @@
     $('dashSect').innerHTML = sect.length ? '<p class="notice small" id="dashSectInfo">🔒 Votre secteur : <b>' + sect.map(esc).join(', ') +
       '</b> (' + sect.length + ' classe' + (sect.length > 1 ? 's' : '') + ', choisies par le directeur)</p>' : '';
     if (sect.length) res = Object.assign({}, res, { slots: res.slots.filter(function (x) { return sect.indexOf(x.classe) >= 0; }) });
-    var isToday = res.date === today();
+    renderDashBody(res);
+    $('dashInfo').textContent = (res.jour || 'Dimanche') + ' ' + fmtDate(res.date);
+  }
+
+  /* ---------- Tableau du jour compact : une séance à la fois, seulement ce qui demande une action ---------- */
+
+  var DJ_PER = { matin: 'Matin', apres: 'Après-midi', jour: 'Journée' };
+
+  function djSeanceNow() {
     var now = nowMinutes();
-    var done = 0, todo = 0, abs = 0;
+    return SEANCES.filter(function (se) { return toMin(se.slice(0, 5)) <= now && now < toMin(se.slice(6)); })[0] || '';
+  }
+
+  function djInPer(per, se) {
+    if (per === 'jour') return true;
+    if (per === 'matin') return Number(se.slice(0, 2)) < 13;
+    if (per === 'apres') return Number(se.slice(0, 2)) >= 13;
+    return se === per;
+  }
+
+  function renderDashBody(res) {
+    var isToday = res.date === today(), now = nowMinutes();
+    var etat = function (s) {
+      if (s.appel) return 'done';
+      if (res.vacance) return 'vac';
+      if (s.conge) return 'conge';
+      var past = res.date < today() || (isToday && now >= toMin(s.seance.slice(6)));
+      return past ? 'late' : 'todo';
+    };
+    if (!state.dashPer || state.dashPerDate !== res.date) {
+      state.dashPer = (isToday && djSeanceNow()) || 'jour';
+      state.dashPerDate = res.date;
+    }
+    var per = state.dashPer;
+    // pastilles des heures : vert = tous les appels faits, rouge = appel manquant, gris = à venir
+    var hours = SEANCES.map(function (se, i) {
+      var sl = res.slots.filter(function (x) { return x.seance === se; });
+      var st = !sl.length ? 'vide' : sl.some(function (x) { return etat(x) === 'late'; }) ? 'late'
+        : sl.every(function (x) { return etat(x) !== 'todo'; }) ? 'done' : 'todo';
+      var pause = i > 0 && SEANCES[i - 1].slice(6) !== se.slice(0, 5);
+      return (pause ? '<span class="dj-sep"></span>' : '') + '<button type="button" class="dj-h ' + st + (per === se ? ' on' : '') +
+        '" data-djper="' + se + '">' + se.slice(0, 2) + 'h</button>';
+    }).join('');
+    var pers = Object.keys(DJ_PER).map(function (k) {
+      return '<button type="button" class="dj-p' + (per === k ? ' on' : '') + '" data-djper="' + k + '">' + DJ_PER[k] + '</button>';
+    }).join('');
+    var sl = res.slots.filter(function (x) { return djInPer(per, x.seance); });
+    var by = { done: [], late: [], todo: [], conge: [], vac: [] };
+    sl.forEach(function (x) { by[etat(x)].push(x); });
+    var abs = 0, ret = 0;
+    by.done.forEach(function (x) { abs += x.appel.absents; ret += x.appel.retards; });
+    $('dashDone').textContent = by.done.length;
+    $('dashTodo').textContent = by.late.length;
+    $('dashAbs').textContent = abs;
+    var h = function (x) { return x.seance.slice(0, 2) + 'h'; };
+    var qui = function (x) { return esc(x.prof || '—') + (x.matiere ? ' · ' + esc(x.matiere) : '') + (x.salle ? ' · ' + esc(x.salle) : ''); };
+    var out = '<div class="dj-bar"><div class="dj-hours">' + hours + '</div><div class="dj-pers">' + pers + '</div></div>' +
+      '<p class="dj-titre">' + (DJ_PER[per] || ('Séance ' + per.replace('-', ' – '))) + ' · ' + sl.length + ' cours</p>';
+    if (by.late.length) {
+      out += '<div class="dj-sec dj-late"><h4>⚠ Appels non faits (' + by.late.length + ')</h4>' + by.late.map(function (x) {
+        return '<div class="slot late"><span class="h">' + h(x) + '</span><span class="m"><b>' + esc(x.classe) + '</b><span class="muted small">' +
+          qui(x) + '</span></span><span class="st">✖ Non fait</span></div>';
+      }).join('') + '</div>';
+    }
+    if (by.conge.length) {
+      out += '<div class="dj-sec"><h4>🤒 Professeurs absents (' + by.conge.length + ')</h4>' + by.conge.map(function (x) {
+        return '<div class="slot conge"><span class="h">' + h(x) + '</span><span class="m"><b>' + esc(x.classe) + '</b><span class="muted small">' +
+          esc(x.prof) + ' · ' + esc(x.conge.motif) + (x.conge.remplacant ? ' · Rempl. : ' + esc(x.conge.remplacant) : '') + '</span></span></div>';
+      }).join('') + '</div>';
+    }
+    if (canSuivi()) {
+      // regroupé par classe puis par élève (ses heures d'absence) : utile pour appeler les parents
+      var cls = {}, ordre = [];
+      by.done.forEach(function (x) {
+        (x.appel.eleves || []).forEach(function (e) {
+          if (!cls[x.classe]) { cls[x.classe] = {}; ordre.push(x.classe); }
+          var k = e.n + '|' + e.name, st = cls[x.classe][k] = cls[x.classe][k] || { n: e.n, name: e.name, a: [], r: [], j: true };
+          (e.statut === 'Retard' ? st.r : st.a).push(x.seance.slice(0, 2) + 'h');
+          if (!e.justif) st.j = false;
+        });
+      });
+      ordre.sort(function (a, b) { return a.localeCompare(b); });
+      out += '<div class="dj-sec dj-abs"><h4>👥 Absents ' + abs + (ret ? ' · retards ' + ret : '') + '</h4>' + (ordre.length ? ordre.map(function (c) {
+        var l = Object.keys(cls[c]).map(function (k) { return cls[c][k]; }).sort(function (a, b) { return a.n - b.n; });
+        return '<div class="dj-cl"><div class="dj-clh"><b>' + esc(c) + '</b><span class="dj-n">' + l.length + ' élève' + (l.length > 1 ? 's' : '') + '</span></div>' +
+          '<div class="dj-els">' + l.map(function (e) {
+            return '<button type="button" class="dj-el' + (!e.a.length ? ' ret' : '') + (e.j && e.a.length ? ' just' : '') + '" data-djel="' + esc(c) + '|' + e.n + '">' +
+              (e.n ? e.n + '. ' : '') + esc(e.name) + ' <small>' + e.a.join(' ') + (e.r.length ? ' ⏱' + e.r.join(' ') : '') + '</small></button>';
+          }).join('') + '</div></div>';
+      }).join('') : '<p class="muted small">Aucun absent' + (by.done.length ? ' : tous présents 👍' : '') + '.</p>') + '</div>';
+    }
+    if (by.done.length) {
+      out += '<details class="dj-sec dj-done"><summary>✅ Appels faits (' + by.done.length + ')</summary><div class="dj-chips">' +
+        by.done.map(function (x) {
+          return '<span class="dj-chip' + (x.appel.absents ? ' a' : '') + '" title="' + esc(x.prof || '') + '">' + esc(x.classe) +
+            ' <small>' + h(x) + (canSuivi() && x.appel.absents ? ' · ' + x.appel.absents + ' abs.' : '') + '</small></span>';
+        }).join('') + '</div></details>';
+    }
+    if (by.todo.length) {
+      out += '<details class="dj-sec"><summary>🕒 À venir (' + by.todo.length + ')</summary><div class="dj-chips">' +
+        by.todo.map(function (x) { return '<span class="dj-chip f">' + esc(x.classe) + ' <small>' + h(x) + '</small></span>'; }).join('') + '</div></details>';
+    }
+    if (!sl.length) out += '<p class="muted center">' + (res.vacance ? 'Vacances.' : 'Aucun cours sur cette période.') + '</p>';
+    $('dashList').innerHTML = out;
     $('dashVac').innerHTML = res.vacance ? '🏖 <b>' + esc(res.vacance) + '</b> — jour sans cours.' : '';
     $('dashVac').classList.toggle('hidden', !res.vacance);
-    $('dashList').innerHTML = res.slots.map(function (s) {
-      var end = toMin(s.seance.split('-')[1]);
-      var cls, st;
-      if (!s.appel && res.vacance) {
-        cls = 'vac';
-        st = 'Vacances';
-      } else if (!s.appel && s.conge) {
-        cls = 'conge';
-        st = 'Prof absent<br><small>' + esc(s.conge.motif) + (s.conge.au ? ' · jusqu\'au ' + fmtDate(s.conge.au).slice(0, 5) : '') +
-          (s.conge.remplacant ? '<br>Rempl. : ' + esc(s.conge.remplacant) : '') + '</small>';
-      } else if (s.appel) {
-        done++;
-        abs += s.appel.absents;
-        cls = 'done';
-        st = !canSuivi() ? '✔ Appel fait' : s.appel.absents || s.appel.retards ?
-          '✔ ' + s.appel.absents + ' abs.' + (s.appel.retards ? '<br>' + s.appel.retards + ' ret.' : '') : '✔ Tous présents';
-      } else {
-        todo++;
-        var past = res.date < today() || (isToday && now >= end);
-        cls = past ? 'late' : 'todo';
-        st = past ? '✖ Appel non fait' : 'À venir';
-      }
-      return '<div class="slot ' + cls + '"><span class="h">' + esc(s.seance.slice(0, 5)) + '</span><span class="m"><b>' +
-        esc(s.classe) + (s.planned ? '' : ' <span class="muted small" style="display:inline">(hors EDT)</span>') + '</b>' +
-        '<span class="muted small">' + esc(s.prof || '—') + (s.matiere ? ' · ' + esc(s.matiere) : '') +
-        (s.salle ? ' · ' + esc(s.salle) : '') + '</span></span>' +
-        '<span class="st">' + st + '</span></div>';
-    }).join('') || '<p class="muted center">Aucun cours prévu ni appel enregistré ce jour.</p>';
-    $('dashDone').textContent = done;
-    $('dashTodo').textContent = todo;
-    $('dashAbs').textContent = abs;
-    $('dashInfo').textContent = (res.jour || 'Dimanche') + ' ' + fmtDate(res.date);
+  }
+
+  function onDashBody(ev) {
+    var t = ev.target.closest && ev.target.closest('[data-djper],[data-djel]');
+    if (!t || !state.dashRes) return;
+    if (t.getAttribute('data-djper')) {
+      state.dashPer = t.getAttribute('data-djper');
+      renderDashboard(state.dashRes);
+    } else {
+      var p = t.getAttribute('data-djel').split('|');
+      openHist({ classe: p[0], n: p[1], from: schoolYearStart(), to: today() });
+    }
   }
 
   /* ---------- Feuille d'absences du jour ---------- */

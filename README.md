@@ -424,7 +424,7 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 ## Contraseñas seguras (v1.31)
 
 - El **código provisional** lo da la dirección (por ejemplo, inicial del nombre + apellido + @ + número: `mbenali@01`). En la primera conexión la app **obliga** a cambiarlo.
-- El **código personal** debe tener **8 caracteres como mínimo, una mayúscula, una minúscula, una cifra y un signo** (@ # - ! …). La app marca en verde cada regla cumplida, y Apps Script lo comprueba también.
+- El **código personal** debe tener **6 caracteres como mínimo, con al menos una letra y una cifra** (ej. « baroudi27 »; las mayúsculas no cuentan). Tras 5 códigos falsos el teléfono queda bloqueado 15 minutos. La app marca en verde cada regla cumplida, y Apps Script lo comprueba también.
 - **Solo el director** da o cambia contraseñas (códigos provisionales). El censeur puede añadir un profesor, pero queda « Sans code » hasta que el director le dé uno.
 - El profesor ya **no ve la pestaña Suivi** (recuento semanal y mensual de ausencias): es trabajo de la surveillance y la dirección.
 - El director ve en Aujourd'hui los **mensajes que el censeur (u otro miembro) envía a los profesores**, con « Lu » / « Non lu ».
@@ -554,3 +554,9 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - **Códigos ocultos**: en la hoja Professeurs ya no se guarda el código, sólo una huella (« h1$… »). Los códigos antiguos en claro se convierten solos en la primera conexión. Un código olvidado se sustituye desde Profs → Modifier → nuevo código provisional.
 - **Bloqueo**: 5 códigos falsos en un mismo teléfono → bloqueado 15 minutos (los demás teléfonos no se ven afectados).
 - **Copia de seguridad**: Import → « 💾 Sauvegarde automatique » → « Activer chaque dimanche ». Copia completa de la Sheet cada domingo hacia las 20 h en la carpeta Drive privada « Hodor · Sauvegardes »; se guardan las 8 últimas. Si Google pide autorización, ejecutar una vez `activerSauvegarde` desde el editor de Apps Script.
+
+## v1.48.0 — Tableau del día compacto, ventana « Élèves » y códigos más simples
+
+- **Aujourd'hui (director y vigilantes)**: en lugar de una larga lista de « Appel fait », una barra de horas (08h … 17h: verde = todos los llamados hechos, rojo = falta alguno) y los botones Matin / Après-midi / Journée. Se ven solo: ⚠ los llamados no hechos, 🤒 los profesores ausentes y 👥 los alumnos ausentes **agrupados por clase y por alumno, con sus horas** (tocar un nombre abre su ficha). Los llamados hechos quedan plegados en pastillas.
+- **Ventana « Élèves »** (director y vigilantes, cada uno solo su sector): autorizaciones y dispensas: dispensa de EPS con certificado, competición deportiva, salida, entrada, actividad paraescolar. Foto o PDF del certificado en una carpeta Drive privada (« Hodor · Autorisations et dispenses des élèves »), un billete imprimible en 2 ejemplares y la lista de la clase. El profesor ve « 🩺 Dispensé EPS » junto al nombre al pasar lista, y la ficha del alumno muestra sus autorizaciones.
+- **Códigos personales**: 6 caracteres como mínimo, con una letra y una cifra (ej. « baroudi27 »). Al dar un código provisional, la app lo muestra en una ventana para apuntarlo: en la Sheet queda oculto (« h1$… »).

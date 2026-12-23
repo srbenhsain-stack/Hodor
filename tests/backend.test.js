@@ -148,10 +148,10 @@ test('la matière est enregistrée avec l\'absence et renvoyée par report', () 
 test('changeCode : règles, unicité, puis ancien code refusé', () => {
   let r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'abc' });
   assert.strictEqual(r.ok, false);
-  r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'moncode-77' });
-  assert.match(r.error, /majuscule/);
-  r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'MonCode77' });
-  assert.match(r.error, /signe/);
+  r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'moncode' });
+  assert.match(r.error, /chiffre/);
+  r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: '123456' });
+  assert.match(r.error, /lettre/);
   r = call(gas, { action: 'changeCode', code: 'prof1234', newCode: 'MonCode-77' });
   assert.ok(r.ok, r.error);
   r = call(gas, { action: 'changeCode', code: 'admin999', newCode: 'monCODE-77' });
@@ -1085,6 +1085,42 @@ test('emploi du temps envoyé par le professeur ; professeur supprimé = ses cou
   assert.ok(r.ok, r.error);
   assert.strictEqual(r.cours, 1);
   assert.deepStrictEqual(g.ss.getSheetByName('Emploi du temps').data.slice(1).map(x => x[3]), ['M. Test']);
+});
+
+test('autorisations et dispenses : surveillant, fiche, appel du professeur, tableau du jour', () => {
+  const g = createGas();
+  seed(g);
+  g.ss.getSheetByName('Professeurs').data.push(['surv222', 'Mme Surv', '', '2BACL-1', 'Surveillant général', 'Oui']);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64').toString('base64');
+  const auj = call(g, { action: 'login', code: 'admin999' }).today;
+  // le professeur ne peut pas en accorder
+  assert.ok(call(g, { action: 'saveAutorisation', code: 'prof1234', classe: '2BACL-1', n: 1, type: 'Autre', du: auj, au: auj }).error);
+  assert.match(call(g, { action: 'saveAutorisation', code: 'surv222', classe: '2BACL-1', n: 1, type: 'Bidon', du: auj, au: auj }).error, /Type/);
+  // hors secteur
+  assert.match(call(g, { action: 'saveAutorisation', code: 'surv222', classe: '2BACL-3', n: 1, type: 'Autre', du: auj, au: auj }).error, /secteur/);
+  const r = call(g, { action: 'saveAutorisation', code: 'surv222', classe: '2BACL-1', n: 2, type: "Dispense d'EPS (certificat médical)",
+    du: auj, au: '2099-01-01', detail: 'Certificat Dr X', fichier: { type: 'image/png', name: 'c.png', data: png } });
+  assert.ok(r.ok, r.error);
+  const l = call(g, { action: 'autorisations', code: 'surv222' });
+  assert.strictEqual(l.autorisations.length, 1);
+  assert.ok(l.autorisations[0].actif && l.autorisations[0].piece);
+  assert.ok(l.types.length >= 5);
+  assert.strictEqual(call(g, { action: 'autorisationFichier', code: 'surv222', id: r.id }).data, png);
+  // le professeur voit la dispense à l'appel (sans pièce jointe)
+  const pr = call(g, { action: 'login', code: 'prof1234' });
+  assert.deepStrictEqual(pr.autorisations.map(a => a.classe + '|' + a.n), ['2BACL-1|2']);
+  assert.strictEqual(pr.autorisations[0].piece, undefined);
+  // fiche de l'élève
+  assert.strictEqual(call(g, { action: 'fiche', code: 'admin999', classe: '2BACL-1', n: 2 }).autorisations.length, 1);
+  // tableau du jour : noms des absents pour la surveillance, pas pour le censeur
+  g.ss.getSheetByName('Professeurs').data.push(['cens111', 'M. Censeur', '', '*', 'Censeur', 'Oui']);
+  const sub = call(g, { action: 'submit', code: 'prof1234', id: 'id-autor-0001', createdAt: 1, date: auj, seance: '08:00-09:00', classe: '2BACL-1', records: [{ n: 1, statut: 'Absent' }] });
+  assert.ok(sub.ok, sub.error);
+  const slot = c => call(g, { action: 'dashboard', code: c, date: auj }).slots.find(s => s.appel && s.classe === '2BACL-1');
+  assert.strictEqual(slot('surv222').appel.eleves.length, 1);
+  assert.strictEqual(slot('cens111').appel.eleves.length, 0);
+  assert.ok(call(g, { action: 'deleteAutorisation', code: 'surv222', id: r.id }).ok);
+  assert.strictEqual(call(g, { action: 'autorisations', code: 'admin999', tout: true }).autorisations.length, 0);
 });
 
 test('version : Code.gs annonce la même version que l\'application', () => {

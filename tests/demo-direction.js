@@ -120,7 +120,8 @@ const APPELS = [
   await page.fill('#codeInput', 'admin999');
   await page.click('#loginBtn');
   await page.waitForSelector('#screenDirection:not(.hidden)');
-  await page.waitForSelector('#dashList .slot');
+  await page.waitForSelector('#dashList .dj-bar');
+  await page.click('#dashList [data-djper="matin"]');
   await page.waitForTimeout(300);
   await shot('1-aujourdhui', true);
   await page.selectOption('#fPeriode', 'matin');

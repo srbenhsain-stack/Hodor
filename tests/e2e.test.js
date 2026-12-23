@@ -47,17 +47,17 @@ const SHOTS = path.join(__dirname, 'screenshots');
   // première connexion : code provisoire => changement obligatoire
   await page.waitForSelector('#screenCode:not(.hidden)');
   assert.ok(await page.$eval('#tabbar', t => t.classList.contains('hidden')));
-  await page.fill('#newCode1', 'moncode-1');
-  await page.fill('#newCode2', 'moncode-1');
+  await page.fill('#newCode1', 'moncode');
+  await page.fill('#newCode2', 'moncode');
   await page.click('#codeBtn');
-  await page.waitForFunction(() => document.getElementById('codeError').textContent.includes('majuscule'));
-  assert.strictEqual(await page.$$eval('#codeRules li.ok', l => l.length), 4);
+  await page.waitForFunction(() => document.getElementById('codeError').textContent.includes('chiffre'));
+  assert.strictEqual(await page.$$eval('#codeRules li.ok', l => l.length), 2);
   await page.fill('#newCode1', 'Mon-Code-1');
   await page.fill('#newCode2', 'Mon-Code-2');
   await page.click('#codeBtn');
   await page.waitForFunction(() => document.getElementById('codeError').textContent.includes('identiques'));
   await page.fill('#newCode2', 'Mon-Code-1');
-  assert.strictEqual(await page.$$eval('#codeRules li.ok', l => l.length), 5);
+  assert.strictEqual(await page.$$eval('#codeRules li.ok', l => l.length), 3);
   await shot('01b-code-personnel');
   await page.click('#codeBtn');
   await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
@@ -256,7 +256,7 @@ print(ws['A5'].value, ws['F5'].value, sum(1 for r in ws.iter_rows(min_row=6, val
   // --- Direction : gestion des professeurs ---
   assert.ok(await page.$eval('#tabDirection', t => !t.classList.contains('hidden')));
   await page.click('.tab[data-tab="Direction"]');
-  await page.waitForSelector('#dashList .slot, #dashList p.center');
+  await page.waitForSelector('#dashList .dj-bar, #dashList p.center');
   await page.click('.seg-btn[data-dir="Profs"]');
   await page.waitForSelector('#profList .prof-item');
   assert.strictEqual(await page.$$eval('#profList .prof-item', x => x.length), 3);
@@ -320,7 +320,9 @@ print(ws['A5'].value, ws['F5'].value, sum(1 for r in ws.iter_rows(min_row=6, val
   // --- Direction : tableau du jour et feuille d'absences ---
   await page.click('.seg-btn[data-dir="Jour"]');
   if (jourAuj) {
-    await page.waitForFunction(() => document.querySelectorAll('#dashList .slot').length >= 2);
+    await page.waitForSelector('#dashList .dj-bar');
+    await page.click('#dashList [data-djper="jour"]');
+    await page.waitForFunction(() => document.querySelectorAll('#dashList .slot, #dashList .dj-chip, #dashList .dj-cl').length >= 2);
     await page.selectOption('#fPeriode', 'matin');
     await page.selectOption('#fClasse', '2BACL-1');
     await page.click('#fShowBtn');

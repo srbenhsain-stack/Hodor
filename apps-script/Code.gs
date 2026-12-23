@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.47.0';
+var API_VERSION = '1.48.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -35,6 +35,10 @@ var TYPES_DEPART = ['Abandon', 'Transfert', 'Autre'];
 var SHEET_MVPROF = 'Mouvements profs';
 var SHEET_RAPCENS = 'Rapports du censeur';
 var SHEET_CERTIF = 'Certificats profs';
+var SHEET_AUTOR = 'Autorisations élèves';
+var HEAD_AUTOR = ['ID', 'Créé le', 'Classe', 'N°', 'Nom et prénom', 'Type', 'Du', 'Au', 'Détail', 'Fichier', 'ID fichier', 'Par'];
+var TYPES_AUTOR = ['Dispense d\'EPS (certificat médical)', 'Activité sportive (compétition, sélection)', 'Autorisation de sortie',
+  'Autorisation d\'entrée (retard / absence)', 'Activité parascolaire', 'Autre'];
 var SHEET_HORAIRES = 'Horaires déposés';
 var HEAD_HORAIRES = ['Professeur', 'Déposé le', 'Fichier', 'ID fichier', 'Type', 'Nom du fichier'];
 var HEAD_CERTIF = ['ID', 'Déposé le', 'Professeur', 'Du', 'Au', 'Motif', 'Fichier', 'ID fichier', 'Statut', 'Traité par', 'Traité le', 'Remarque'];
@@ -169,6 +173,10 @@ function doPost(e) {
       case 'importEdt':    return json_(importEdt_(prof, req));
       case 'archiver':     return json_(archiver_(prof, req));
       case 'effacerClasse': return json_(effacerClasse_(prof, req));
+      case 'saveAutorisation': return json_(saveAutorisation_(prof, req));
+      case 'autorisations': return json_(autorisations_(prof, req));
+      case 'deleteAutorisation': return json_(deleteAutorisation_(prof, req));
+      case 'autorisationFichier': return json_(autorisationFichier_(prof, req));
       case 'sauvegarde':   return json_(sauvegardeAction_(prof, req));
       case 'copieSemestre': return json_(copieSemestre_(prof, req));
       case 'notesClasse':  return json_(notesClasse_(prof, req));
@@ -247,6 +255,7 @@ function login_(prof) {
     vacances: readVacances_().map(function (v) { return { du: v.du, au: v.au, label: v.label }; }),
     motifs: readMotifs_(),
     avis: avisPour_(prof),
+    autorisations: autorPourProf_(allowed),
     today: today_()
   };
 }
@@ -546,19 +555,16 @@ function profsTableForWrite_() {
 /* ------------------------------------------------------------------ */
 
 /**
- * Code personnel choisi par l'utilisateur : 8 caractères minimum, avec
- * au moins une majuscule, une minuscule, un chiffre et un signe (@ # - ! …).
- * (Les codes provisoires donnés par la direction suivent checkNewCode_.)
+ * Code personnel choisi par l'utilisateur : 6 caractères minimum, avec au moins une lettre et un chiffre
+ * (ex. « baroudi27 »). Les majuscules ne comptent pas. La protection vient surtout du blocage
+ * de 15 minutes après 5 codes faux (bloque_).
  */
 function checkStrongCode_(code) {
   code = checkNewCode_(code);
   var manque = [];
-  if (code.length < 8) manque.push('8 caractères minimum');
-  if (!/[A-Z]/.test(code)) manque.push('une majuscule');
-  if (!/[a-z]/.test(code)) manque.push('une minuscule');
+  if (!/[A-Za-zÀ-ÿ]/.test(code)) manque.push('une lettre');
   if (!/[0-9]/.test(code)) manque.push('un chiffre');
-  if (!/[^A-Za-z0-9]/.test(code)) manque.push('un signe (@ # - ! …)');
-  if (manque.length) throw new Error('Code trop faible : il faut ' + manque.join(', ') + '.');
+  if (manque.length) throw new Error('Code trop simple : il faut ' + manque.join(' et ') + ' (6 caractères minimum, ex. baroudi27).');
   return code;
 }
 
@@ -1099,9 +1105,13 @@ function dashboard_(prof, req) {
   readAbsences_().forEach(function (r) {
     if (r.date !== date) return;
     var k = r.seance + '|' + r.classe;
-    if (!sessions[k]) sessions[k] = { prof: r.prof, matiere: r.matiere, savedAt: r.savedAt, absents: 0, retards: 0 };
+    if (!sessions[k]) sessions[k] = { prof: r.prof, matiere: r.matiere, savedAt: r.savedAt, absents: 0, retards: 0, eleves: [] };
     if (r.statut === 'Absent') sessions[k].absents++;
     if (r.statut === 'Retard') sessions[k].retards++;
+    // noms des absents / retards : pour la surveillance (appeler les parents), pas pour le censeur
+    if ((r.statut === 'Absent' || r.statut === 'Retard') && prof.role !== 'censeur') {
+      sessions[k].eleves.push({ n: r.n, name: r.name, statut: r.statut, justif: r.justif || '' });
+    }
   });
   var mat = {};
   profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.forEach(function (p) {
@@ -1578,6 +1588,100 @@ function archiver_(prof, req) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- Autorisations et dispenses des élèves (surveillance) ---------- */
+
+function autorFolder_() {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('AUTOR_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* supprimé : recréé */ } }
+  var f = DriveApp.createFolder('Hodor · Autorisations et dispenses des élèves');
+  f.setDescription('Certificats de dispense et autorisations des élèves. Dossier privé : ne pas partager.');
+  props.setProperty('AUTOR_FOLDER_ID', f.getId());
+  return f;
+}
+
+function readAutor_() {
+  var sh = ss_() && ss_().getSheetByName(SHEET_AUTOR);
+  if (!sh) return [];
+  return dataRows_(sh, HEAD_AUTOR.length).map(function (r, i) {
+    return { row: i + 2, id: String(r[0]), cree: String(r[1]), classe: String(r[2]), n: Number(r[3]), name: String(r[4]),
+             type: String(r[5]), du: cellDate_(r[6]) || String(r[6]), au: cellDate_(r[7]) || String(r[7]), detail: String(r[8]),
+             fid: String(r[10]), par: String(r[11]) };
+  }).filter(function (a) { return a.id; });
+}
+
+/** Le surveillant (ou le directeur) accorde une autorisation / enregistre une dispense, avec la pièce justificative. */
+function saveAutorisation_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var classe = checkClasse_(prof, req.classe), st = studentOf_(classe, req.n);
+  var type = String(req.type || '');
+  if (TYPES_AUTOR.indexOf(type) < 0) throw new Error('Type d\'autorisation invalide.');
+  var du = checkDate_(req.du || today_()), au = checkDate_(req.au || du);
+  if (au < du) throw new Error('La date de fin est avant la date de début.');
+  var fileUrl = '', fileId = '';
+  var f = req.fichier;
+  if (f && f.data) {
+    if (TYPES_CERTIF.indexOf(String(f.type)) < 0) throw new Error('Pièce jointe : photo (JPG, PNG) ou PDF.');
+    if (String(f.data).length > 8 * 1024 * 1024) throw new Error('Pièce jointe trop lourde (maximum 6 Mo).');
+    var ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf' }[f.type];
+    var file = autorFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(f.data), f.type,
+      du + ' ' + classe + ' N' + st.n + ' - ' + type.replace(/[^\wÀ-ÿ' -]/g, '') + ext));
+    fileUrl = file.getUrl(); fileId = file.getId();
+  }
+  var id = Utilities.getUuid();
+  appendT_(sheetT_(SHEET_AUTOR, HEAD_AUTOR), [id, nowStr_(), classe, st.n, st.name, type, du, au, txt_(req.detail, 200), fileUrl, fileId, prof.name]);
+  return { ok: true, id: id };
+}
+
+/** Liste : en cours (par défaut), ou tout l'historique d'un élève. */
+function autorisations_(prof, req) {
+  requireRole_(prof, STAFF);
+  var t = today_(), allowed = {};
+  allowedClasses_(prof, readStudents_()).forEach(function (c) { allowed[c] = true; });
+  var list = readAutor_().filter(function (a) {
+    if (!allowed[a.classe]) return false;
+    if (req.classe && a.classe !== req.classe) return false;
+    if (req.n && a.n !== Number(req.n)) return false;
+    return req.tout || a.au >= t;
+  }).sort(function (a, b) { return b.du.localeCompare(a.du); }).map(function (a) {
+    return { id: a.id, classe: a.classe, n: a.n, name: a.name, type: a.type, du: a.du, au: a.au, detail: a.detail,
+             piece: !!a.fid, par: a.par, cree: a.cree, actif: a.du <= t && t <= a.au };
+  });
+  return { ok: true, autorisations: list, types: TYPES_AUTOR };
+}
+
+function deleteAutorisation_(prof, req) {
+  requireRole_(prof, GESTION_ELEVES);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var a = readAutor_().filter(function (x) { return x.id === String(req.id); })[0];
+    if (!a) throw new Error('Autorisation introuvable.');
+    checkClasse_(prof, a.classe);
+    if (a.fid) { try { DriveApp.getFileById(a.fid).setTrashed(true); } catch (e) { /* déjà supprimé */ } }
+    ss_().getSheetByName(SHEET_AUTOR).deleteRow(a.row);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function autorisationFichier_(prof, req) {
+  requireRole_(prof, STAFF);
+  var a = readAutor_().filter(function (x) { return x.id === String(req.id); })[0];
+  if (!a || !a.fid) throw new Error('Pas de pièce jointe.');
+  checkClasse_(prof, a.classe);
+  var blob = DriveApp.getFileById(a.fid).getBlob();
+  return { ok: true, type: blob.getContentType(), name: blob.getName(), data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+/** Pour l'appel du professeur : dispenses / autorisations en cours dans ses classes (sans pièce jointe). */
+function autorPourProf_(classes) {
+  var t = today_(), set = {};
+  classes.forEach(function (c) { set[c] = true; });
+  return readAutor_().filter(function (a) { return set[a.classe] && a.du <= t && t <= a.au; })
+    .map(function (a) { return { classe: a.classe, n: a.n, type: a.type, au: a.au }; });
 }
 
 /* ---------- Sauvegarde automatique (copie de la Google Sheet chaque dimanche) ---------- */
@@ -3051,6 +3155,8 @@ function fiche_(prof, req) {
     convocations: readConvocations_().filter(mine).sort(function (a, b) { return b.creee.localeCompare(a.creee); }),
     entrees: readEntrees_().filter(function (e) { return mine(e) && inP(e.date); })
       .sort(function (a, b) { return (b.date + b.heure).localeCompare(a.date + a.heure); }),
+    autorisations: readAutor_().filter(mine).sort(function (a, b) { return b.du.localeCompare(a.du); })
+      .map(function (a) { return { type: a.type, du: a.du, au: a.au, detail: a.detail, par: a.par }; }),
     contact: GESTION_ELEVES.indexOf(prof.role) >= 0 ? (function () {
       var s = (readStudents_(true).byClass[classe] || []).filter(function (x) { return x.n === n; })[0];
       return s ? contactOf_(readContacts_(), classe, s) : null;

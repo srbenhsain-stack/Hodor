@@ -203,18 +203,16 @@
         <form id="codeForm" autocomplete="off">
           <label class="field">
             <span>Nouveau code</span>
-            <input id="newCode1" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="8">
+            <input id="newCode1" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="6">
           </label>
           <ul id="codeRules" class="code-rules">
-            <li data-r="len">8 caractères</li>
-            <li data-r="maj">Majuscule A-Z</li>
-            <li data-r="min">Minuscule a-z</li>
-            <li data-r="chi">Chiffre 0-9</li>
-            <li data-r="sig">Signe @ # - !</li>
+            <li data-r="len">6 caractères</li>
+            <li data-r="let">Une lettre</li>
+            <li data-r="chi">Un chiffre</li>
           </ul>
           <label class="field">
             <span>Confirmer le nouveau code</span>
-            <input id="newCode2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="8">
+            <input id="newCode2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" required minlength="6">
           </label>
           <label class="check"><input id="showCode" type="checkbox"> Afficher le code</label>
           <button id="codeBtn" type="submit" class="btn-primary btn-big">Enregistrer mon code</button>
@@ -238,6 +236,7 @@
       <nav class="seg dir-nav" id="dirNav" role="tablist" aria-label="Rubriques">
         <button type="button" class="seg-btn active" data-dir="Jour" style="--c:var(--t-blue)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/></svg></span><span class="dn-l">Aujourd'hui</span></button>
         <button type="button" class="seg-btn" data-dir="Bilan" data-roles="directeur" style="--c:var(--t-violet)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="13" width="3.5" height="7" rx="1"/><rect x="10.25" y="9" width="3.5" height="11" rx="1"/><rect x="15.5" y="4" width="3.5" height="16" rx="1"/></svg></span><span class="dn-l">Bilan</span></button>
+        <button type="button" class="seg-btn" data-dir="Autor" data-roles="directeur surveillant" style="--c:var(--t-emerald)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M15.5 12.5l2 2 4-4"/></svg></span><span class="dn-l">Élèves</span></button>
         <button type="button" class="seg-btn" data-dir="Entree" data-roles="directeur surveillant" style="--c:var(--t-orange)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></span><span class="dn-l">Billets</span></button>
         <button type="button" class="seg-btn" data-dir="Parents" data-roles="directeur surveillant" style="--c:var(--t-teal)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><span class="dn-l">Parents</span></button>
         <button type="button" class="seg-btn" data-dir="Eleves" data-roles="directeur" style="--c:var(--t-violet)"><span class="dn-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></svg></span><span class="dn-l">Inscriptions</span></button>
@@ -689,6 +688,39 @@
         <div id="mvStats"></div>
         <h3>Inscriptions et départs</h3>
         <div id="mvList"></div>
+      </div>
+
+      <div id="dirAutor" class="dir-pane hidden">
+        <div class="card au-card">
+          <h3>🎫 Autorisations et dispenses · الرخص والإعفاءات</h3>
+          <p class="muted small">Dispense d'EPS sur certificat, compétition sportive, sortie, activité… Joignez la photo du certificat :
+            elle reste dans un dossier Drive privé. Le professeur voit l'élève marqué à l'appel pendant toute la période.</p>
+          <div class="selectors">
+            <label class="field"><span>Classe</span><select id="auClasse"></select></label>
+            <label class="field"><span>Élève</span><select id="auEleve"></select></label>
+            <label class="field field-wide"><span>Type</span><select id="auType"></select></label>
+            <label class="field"><span>Du</span><input id="auDu" type="date"></label>
+            <label class="field"><span>Au</span><input id="auAu" type="date"></label>
+            <label class="field field-wide"><span>Précisions (facultatif)</span><input id="auDetail" type="text" maxlength="200" placeholder="Ex. : certificat du Dr …, tournoi régional à Kénitra"></label>
+            <label class="field field-wide"><span>Certificat / pièce (photo ou PDF, facultatif)</span><input id="auFile" type="file" accept="image/*,application/pdf" capture="environment"></label>
+          </div>
+          <button id="auBtn" type="button" class="btn-primary btn-block">Enregistrer l'autorisation</button>
+        </div>
+        <div class="card">
+          <h3>📋 En cours</h3>
+          <div class="selectors">
+            <label class="field"><span>Classe</span><select id="auFClasse"><option value="">Toutes</option></select></label>
+            <label class="field"><span>Type</span><select id="auFType"><option value="">Tous</option></select></label>
+            <label class="field"><span>Afficher</span><select id="auFTout"><option value="">En cours et à venir</option><option value="1">Tout l'historique</option></select></label>
+          </div>
+          <div id="auList"></div>
+        </div>
+        <div class="card">
+          <h3>👥 Liste de la classe</h3>
+          <p class="muted small">Touchez un élève pour ouvrir sa fiche (absences, rapports, autorisations).</p>
+          <label class="field"><span>Classe</span><select id="auLClasse"></select></label>
+          <div id="auLOut"></div>
+        </div>
       </div>
 
       <div id="dirControle" class="dir-pane hidden">
