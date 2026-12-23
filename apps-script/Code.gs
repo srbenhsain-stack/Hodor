@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.48.0';
+var API_VERSION = '1.48.1';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -137,13 +137,13 @@ function doPost(e) {
     }
     var prof = auth_(req.code);
     if (!prof) {
-      var total = noterEchec_(req.dev);
+      var total = noterEchec_(req.dev, req.code);
       Utilities.sleep(total > 30 ? 3000 : 800); // ralentit les essais de codes au hasard
       var reste = ESSAIS_MAX - Number(CacheService.getScriptCache().get(cleEssais_(req.dev)) || 0);
       return json_({ ok: false, auth: false, error: reste > 0 ? 'Code incorrect (' + reste + ' essai' + (reste > 1 ? 's' : '') + ' avant blocage de 15 minutes).'
         : 'Trop de codes faux sur ce téléphone : réessayez dans 15 minutes.' });
     }
-    CacheService.getScriptCache().remove(cleEssais_(req.dev));
+    CacheService.getScriptCache().removeAll([cleEssais_(req.dev), cleEssais_(req.dev) + ':der']);
     SECTEUR_ = secteurOf_(prof);
     // surveillant à secteur : il ne gère que ses classes
     if (SECTEUR_ && req.classe && !SECTEUR_[String(req.classe).trim()]) {
@@ -446,14 +446,21 @@ function cacherCodes_(sh) {
 var ESSAIS_MAX = 5, BLOCAGE_S = 15 * 60;
 function cleEssais_(dev) {
   dev = String(dev || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
-  return 'essais:' + (dev.length >= 8 ? dev : 'inconnu');
+  // « génération » : le menu Hodor → Débloquer les téléphones la change, ce qui efface tous les blocages
+  var gen = PropertiesService.getScriptProperties().getProperty('ESSAIS_GEN') || '0';
+  return 'essais' + gen + ':' + (dev.length >= 8 ? dev : 'inconnu');
 }
 function bloque_(dev) {
   var n = Number(CacheService.getScriptCache().get(cleEssais_(dev)) || 0);
   return n >= ESSAIS_MAX;
 }
-function noterEchec_(dev) {
+function noterEchec_(dev, code) {
   var c = CacheService.getScriptCache(), k = cleEssais_(dev);
+  // le même code faux renvoyé plusieurs fois (ancien code gardé par le téléphone, envois en attente)
+  // ne compte qu'une fois : seuls des codes DIFFÉRENTS rapprochent du blocage
+  var h = hashCode_(code), der = c.get(k + ':der');
+  if (der && der === h) return Number(c.get('essais:tous') || 0);
+  c.put(k + ':der', h, BLOCAGE_S);
   c.put(k, String(Number(c.get(k) || 0) + 1), BLOCAGE_S);
   // beaucoup d'échecs au total (attaque) : chaque essai devient plus lent
   var g = Number(c.get('essais:tous') || 0) + 1;
@@ -3511,5 +3518,13 @@ function ss_() {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Hodor')
     .addItem('Configurer les feuilles (setup)', 'setup')
+    .addItem('🔓 Débloquer les téléphones (codes faux)', 'debloquerTelephones')
     .addToUi();
+}
+
+/** Menu de la feuille : efface tous les blocages de 15 minutes (après un changement de code, par exemple). */
+function debloquerTelephones() {
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('ESSAIS_GEN', String(Number(props.getProperty('ESSAIS_GEN') || 0) + 1));
+  try { SpreadsheetApp.getUi().alert('Tous les téléphones sont débloqués : vous pouvez vous reconnecter tout de suite.'); } catch (e) { /* lancé depuis l'éditeur */ }
 }

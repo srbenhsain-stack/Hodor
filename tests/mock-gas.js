@@ -116,7 +116,7 @@ function createGas(opts) {
     ScriptApp: (() => { let trg = []; const chain = h => { const c = { timeBased: () => c, onWeekDay: () => c, atHour: () => c,
         create: () => { const t = { getHandlerFunction: () => h }; trg.push(t); return t; } }; return c; };
       return { WeekDay: { SUNDAY: 'SUNDAY' }, getProjectTriggers: () => trg.slice(), deleteTrigger: t => { trg = trg.filter(x => x !== t); }, newTrigger: chain }; })(),
-    CacheService: (() => { const m = {}; return { getScriptCache: () => ({ get: k => (k in m ? m[k] : null), put: (k, v) => { m[k] = String(v); }, remove: k => { delete m[k]; } }) }; })(),
+    CacheService: (() => { const m = {}; return { getScriptCache: () => ({ get: k => (k in m ? m[k] : null), put: (k, v) => { m[k] = String(v); }, remove: k => { delete m[k]; }, removeAll: ks => ks.forEach(k => { delete m[k]; }) }) }; })(),
     Utilities: { formatDate, sleep() {},
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, str) => Array.from(require('crypto').createHash('sha256').update(String(str), 'utf8').digest()).map(x => (x > 127 ? x - 256 : x)), getUuid: () => require('crypto').randomUUID(),

@@ -233,6 +233,12 @@ test('codes cachés dans la feuille ; 5 codes faux = téléphone bloqué 15 minu
   const b = call(g, { action: 'login', code: 'prof1234', dev });   // même le bon code est refusé pendant le blocage
   assert.ok(b.bloque && /15 minutes/.test(b.error));
   assert.ok(call(g, { action: 'login', code: 'prof1234', dev: 'telephone-b-2' }).ok);   // un autre téléphone n'est pas touché
+  // le téléphone qui renvoie en boucle son ANCIEN code (envois en attente) n'est pas bloqué pour autant
+  for (let i = 0; i < 12; i++) assert.match(call(g, { action: 'dashboard', code: 'ancien-code-9', dev: 'telephone-c-3' }).error, /4 essais/);
+  assert.ok(call(g, { action: 'login', code: 'prof1234', dev: 'telephone-c-3' }).ok);
+  // menu de la feuille « Débloquer les téléphones »
+  g.ctx.debloquerTelephones();
+  assert.ok(call(g, { action: 'login', code: 'prof1234', dev }).ok);
 });
 
 test('emploi du temps : ajout, conflits, modification, suppression ; réservé à la direction', () => {

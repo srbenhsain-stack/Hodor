@@ -1,7 +1,7 @@
 /* Hodor · حضور — service worker */
 importScripts('config.js', 'js/queue.js');
 
-var CACHE = 'hodor-v1.48.0';
+var CACHE = 'hodor-v1.48.1';
 var ASSETS = [
   './',
   'index.html',

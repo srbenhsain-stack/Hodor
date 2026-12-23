@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.48.0';
+  var VERSION = '1.48.1';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
