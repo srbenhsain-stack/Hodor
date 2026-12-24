@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.50.2';
+  var VERSION = '1.50.3';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -3825,7 +3825,7 @@
       var list = r.certificats.filter(function (c) { return c.statut === 'Reçu'; }).concat(
         r.certificats.filter(function (c) { return c.statut !== 'Reçu'; }).slice(0, 3));
       if (!list.length) { box.innerHTML = ''; return; }
-      box.innerHTML = '<div class="rc-box cert-box"><div class="rc-box-h"><b>🩺 Certificats des professeurs · الشواهد الطبية</b>' +
+      box.innerHTML = '<div class="rc-box cert-box"><div class="rc-box-h"><b>📄 Certificats des professeurs · الشواهد الطبية</b>' +
         (r.nouveaux ? '<span class="ct-chip ko">' + r.nouveaux + ' à traiter</span>' : '') + '</div>' + list.map(function (c) {
           return '<div class="ce-item dir' + (c.statut === 'Reçu' ? ' new' : '') + '"><div><b>' + esc(c.prof) + '</b><span class="small">' + esc(c.motif) + ' · ' + certPeriode(c) + '</span>' +
             '<span class="muted small">Déposé le ' + esc(fmtStamp(c.depose)) + (c.statut !== 'Reçu' ? ' · ' + esc(c.statut) + ' par ' + esc(c.par) : '') + '</span>' +
@@ -3837,7 +3837,7 @@
         }).join('') + '</div>';
     }).catch(function (err) {
       box.innerHTML = /Action inconnue|pas à jour/.test(err.message || '') ?
-        '<p class="warn-text small">🩺 Les certificats ne peuvent pas s\'afficher : Apps Script n\'est pas à jour.</p>' : '';
+        '<p class="warn-text small">📄 Les certificats ne peuvent pas s\'afficher : Apps Script n\'est pas à jour.</p>' : '';
     });
   }
 

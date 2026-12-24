@@ -979,10 +979,13 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .code-rules li.ok { color: #15803d; font-weight: 600; }
 .code-rules li.ok::before { content: '✓ '; }
 /* v1.31 — certificat depuis l'accueil du professeur */
-.cert-cta { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 14px 16px; border: 2px solid #f59e0b; border-radius: 14px; background: #fffbeb; color: #92400e; text-align: left; font: inherit; cursor: pointer; }
+.cert-cta { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 14px; padding: 14px 16px; border: 1px solid #cbd5e1; border-left: 5px solid var(--primary); border-radius: 14px; background: #fff; color: var(--primary-dark); text-align: left; font: inherit; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 .cert-cta b { display: block; font-size: 17px; }
-.cert-cta small { display: block; color: #a16207; }
-.cert-cta-ico { font-size: 30px; line-height: 1; }
+.cert-cta small { display: block; color: #64748b; }
+.cert-cta-ico { flex: none; width: 46px; height: 46px; border-radius: 12px; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; }
+.cert-cta-ico svg, .h-ico svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.h-ico { display: inline-flex; vertical-align: -6px; color: var(--primary); }
+.h-ico svg { width: 24px; height: 24px; }
 #ceModal .modal-box { max-height: 92vh; overflow-y: auto; }
 .api-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; font-size: 14px; }
 /* v1.31 — messages de l'équipe aux professeurs (directeur) */
