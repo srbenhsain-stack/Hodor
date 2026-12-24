@@ -1190,32 +1190,12 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .au-b { margin-left: 6px; }
 .au-cut { text-align: center; color: #94a3b8; border-top: 1px dashed #94a3b8; margin: 10mm 0; line-height: 0; }
 .st-autor { display: inline-block; font-size: 12px; font-weight: 700; background: #e0f2fe; color: #075985; border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
-/* appel rapide : grille compacte */
-.appel-tools { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
-.num-form { flex: 1; display: flex; gap: 6px; }
-.num-form input { flex: 1; min-width: 0; padding: 10px 12px; border: 2px solid var(--border); border-radius: 12px; font-size: 16px; }
-.num-form button { padding: 0 14px; border-radius: 12px; }
-.vue-seg { display: flex; border: 2px solid var(--border); border-radius: 12px; overflow: hidden; }
-.vue-seg button { border: 0; background: #fff; font-size: 20px; width: 42px; height: 42px; color: #64748b; cursor: pointer; }
-.vue-seg button.on { background: var(--primary); color: #fff; }
+/* appel : absents de l'heure précédente */
 .avant-box { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #f1f5f9;
   border: 1px dashed #94a3b8; border-radius: 12px; padding: 8px 10px; margin: 6px 0; font-size: 14px; }
-.st-avant { display: block; font-size: 11px; font-weight: 700; color: #64748b; }
+.st-avant { display: block; font-size: 12px; font-weight: 700; color: #64748b; }
 .student.avant:not(.absent):not(.retard) { border-style: dashed; border-color: #94a3b8; }
-.students.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.students.grid li { min-width: 0; }
-.students.grid .student { flex-direction: column; align-items: flex-start; gap: 2px; min-height: 64px; height: 100%; padding: 6px 7px; border-radius: 12px; }
-.students.grid .student .num { flex: none; width: auto; height: auto; min-width: 0; background: none; color: #94a3b8; font-size: 12px; font-weight: 700; border-radius: 0; }
-.students.grid .student.absent .num, .students.grid .student.retard .num { background: none; color: inherit; }
-.students.grid .student.absent { color: #991b1b; }
-.students.grid .student.retard { color: #9a3412; }
-.students.grid .student .name { font-size: 15px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; padding-right: 30px; }
-.students.grid .student .badge { display: none; }
-.students.grid .student.absent::after, .students.grid .student.retard::after { content: 'ABS'; position: absolute; top: 5px; right: 6px; font-size: 10px; font-weight: 800; background: var(--absent); color: #fff; border-radius: 6px; padding: 1px 4px; }
-.students.grid .student.retard::after { content: 'RET'; background: var(--retard); }
-.students.grid .student { position: relative; }
-.students.grid .st-autor { padding: 0 3px; margin-left: 2px; }
-@media (min-width: 560px) { .students.grid { grid-template-columns: repeat(3, 1fr); } }
+
 /* tableau mural : classes × heures */
 .dj-res { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .dj-r { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #475569; }
@@ -1243,6 +1223,4 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .dj-x { margin-left: auto; border: 0; background: none; font-size: 16px; cursor: pointer; color: #64748b; }
 .dj-abs > summary { font-size: 15px; }
 
-.appel-tools #numForm:not(.hidden) { flex-basis: 100%; order: 3; }
-.appel-tools { flex-wrap: wrap; justify-content: space-between; }
 #myEdt .gr-wrap, #ceEdtOut { overflow-x: auto; }

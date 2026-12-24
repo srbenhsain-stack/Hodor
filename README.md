@@ -580,3 +580,8 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - **Profesor** (Compte → Mon emploi du temps): su horario en cuadrícula, días a la izquierda y horas de 8 a 18 en horizontal, con clase y sala.
 - **Censor**: en su pantalla de inicio, « Emploi du temps des professeurs » en la misma cuadrícula, con clase, materia y sala. No ve las ausencias de los alumnos (solo el director y los vigilantes generales 1 y 2).
 - **Google Sheets**: botón « 📊 Créer dans Google Sheets (même grille) » en Emploi du temps. Crea la pestaña « EDT grilles professeurs » (o « classes ») con un cuadro por profesor: días a la izquierda y horas 08:00–09:00, 09:00–10:00… en horizontal.
+
+## v1.50.2 — Vuelta a la lista simple para pasar lista
+
+- Se quitan la cuadrícula, los números para escribir y la búsqueda. Queda la **lista de siempre**: un alumno por línea con su nombre completo. Al tocar un alumno pasa a Absent, luego a Retard y luego vuelve a Présent.
+- Se mantienen: el aviso « absent plus tôt aujourd'hui » (con un botón para marcarlos ausentes de un toque) y la marca 🩺 de las dispensas.

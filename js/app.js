@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.50.0';
+  var VERSION = '1.50.2';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -2404,15 +2404,13 @@
     ((state.profile && state.profile.autorisations) || []).forEach(function (a) {
       if (a.classe === cl) (aut[a.n] = aut[a.n] || []).push(a);
     });
-    var grille = vueAppel() === 'grille', avant = state.avant || {};
-    ul.classList.toggle('grid', grille);
-    document.querySelectorAll('.vue-seg [data-vue]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-vue') === vueAppel()); });
+    var avant = state.avant || {};
     ul.innerHTML = list.map(function (s) {
       var st = state.marks[String(s.n)] || '';
       var cls = st === 'Absent' ? ' absent' : st === 'Retard' ? ' retard' : '';
       var av = avant[s.n] && !st ? '<span class="st-avant" title="Absent plus tôt aujourd\'hui">absent ' + avant[s.n].join(' ') + '</span>' : '';
       var au = (aut[s.n] || []).map(function (a) {
-        return '<span class="st-autor" title="' + esc(a.type) + ' jusqu\'au ' + fmtDate(a.au) + '">' + auIcon(a.type) + (grille ? '' : ' ' + esc(auCourt(a.type))) + '</span>';
+        return '<span class="st-autor" title="' + esc(a.type) + ' jusqu\'au ' + fmtDate(a.au) + '">' + auIcon(a.type) + ' ' + esc(auCourt(a.type)) + '</span>';
       }).join('');
       return '<li><button type="button" class="student' + cls + (avant[s.n] ? ' avant' : '') + '" data-n="' + s.n + '">' +
         '<span class="num">' + s.n + '</span>' +
@@ -2424,43 +2422,7 @@
     updateCounters();
   }
 
-  /* ---------- Appel rapide : grille, numéros, absents de l'heure précédente ---------- */
-
-  function vueAppel() { return localStorage.getItem('hodor.vue') || 'grille'; }
-
-  /** « EL IDRISSI Hiba » → « El Idrissi H. » : le nom de famille entier, l'initiale du prénom. */
-  function nomCourt(st) {
-    if (st.prenom) return nomFamille(st) + ' ' + st.prenom.charAt(0) + '.';
-    var w = String(st.name || '').trim().split(/\s+/);
-    if (w.length < 2) return w[0] || '';
-    var last = w.pop();
-    return w.join(' ') + ' ' + last.charAt(0) + '.';
-  }
-
-  function onVue(ev) {
-    var b = ev.target.closest('[data-vue]');
-    if (!b) return;
-    localStorage.setItem('hodor.vue', b.getAttribute('data-vue'));
-    renderStudents();
-  }
-
-  /** « 3 7 12 25r » : 3, 7, 12 absents ; 25 en retard. Un numéro déjà marqué redevient présent avec « -12 ». */
-  function onNumForm(ev) {
-    ev.preventDefault();
-    var txt = $('numInput').value, ns = {}, bad = [];
-    currentStudents().forEach(function (st) { ns[String(st.n)] = true; });
-    var n = 0;
-    (txt.match(/-?\d+\s*[rR]?/g) || []).forEach(function (t) {
-      var m = /^(-?)(\d+)\s*([rR]?)$/.exec(t.trim());
-      if (!ns[m[2]]) { bad.push(m[2]); return; }
-      if (m[1]) delete state.marks[m[2]]; else state.marks[m[2]] = m[3] ? 'Retard' : 'Absent';
-      n++;
-    });
-    if (n) { state.dirty = true; renderStudents(); if (navigator.vibrate) navigator.vibrate(20); }
-    $('numInput').value = '';
-    if (bad.length) toast('N° inconnu dans cette classe : ' + bad.join(', '), 'err');
-    else if (n) toast(n + ' élève(s) marqué(s)', 'ok', 1500);
-  }
+  /* ---------- Appel : absents de l'heure précédente proposés ---------- */
 
   function renderAvant() {
     var av = state.avant || {}, ks = Object.keys(av).filter(function (k) { return !state.marks[k]; });
@@ -4908,15 +4870,8 @@
     $('rList').addEventListener('click', onRapportAction);
     $('dashList').addEventListener('click', onDashBody);
     state.dashAuto = setInterval(dashAutoTick, 120000);
-    $('numForm').addEventListener('submit', onNumForm);
-    $('numToggle').addEventListener('click', function () {
-      var f = $('numForm');
-      f.classList.toggle('hidden');
-      if (!f.classList.contains('hidden')) $('numInput').focus();
-    });
     $('ceProf').addEventListener('change', renderCeEdt);
     $('grSheet').addEventListener('click', onGrSheet);
-    document.querySelector('.vue-seg').addEventListener('click', onVue);
     $('avantBox').addEventListener('click', onAvant);
     $('auClasse').addEventListener('change', fillAuEleves);
     $('auBtn').addEventListener('click', onAutorSave);

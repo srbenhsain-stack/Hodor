@@ -1,6 +1,5 @@
 /*
- * Appel rapide du professeur : grille compacte, saisie par numéros (« 3 7 12 25r »),
- * absents de l'heure précédente proposés en un toque.
+ * Appel du professeur : liste simple (nom complet), absents de l'heure précédente proposés en un toque.
  *   node tests/appel-rapide.test.js     (capture tests/screenshots/appel-rapide.png)
  * Données fictives uniquement.
  */
@@ -36,10 +35,10 @@ const BASE = 'http://localhost:' + PORT + '/';
     await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
     await page.selectOption('#selClasse', '2BACL-3');
     await page.selectOption('#selSeance', '09:00-10:00');
-    await page.waitForSelector('#studentList.grid .student');
-    const box = await page.$eval('#studentList', u => { const r = u.getBoundingClientRect(); return { h: r.height, n: u.children.length }; });
-    assert.ok(box.h < 900, 'grille trop haute : ' + box.h);   // 18 élèves, noms complets, 2 colonnes
-    ok('grille : toute la classe tient sur un écran (' + box.n + ' élèves, ' + Math.round(box.h) + ' px)');
+    await page.waitForSelector('#studentList .student .num');
+    assert.ok(!(await page.$('#studentList.grid')));                    // liste simple, un élève par ligne
+    assert.match(await page.textContent('#studentList .student[data-n="1"] .name'), /\w+ \w+/);   // nom complet
+    ok('liste simple : un élève par ligne, nom complet');
 
     await page.waitForSelector('#avantBox:not(.hidden)');
     assert.match(await page.textContent('#avantBox'), /4, 9/);
@@ -49,28 +48,11 @@ const BASE = 'http://localhost:' + PORT + '/';
     assert.ok(await page.isHidden('#avantBox'));
     ok('absents de 8h proposés, marqués en un toque');
 
-    assert.ok(await page.isHidden('#numForm'));
-    await page.click('#numToggle');
-    await page.fill('#numInput', '1 12 15r 99');
-    await page.press('#numInput', 'Enter');
-    assert.strictEqual(await page.textContent('#cntAbsent'), '4');
-    assert.strictEqual(await page.textContent('#cntRetard'), '1');
-    await page.fill('#numInput', '-12');
-    await page.press('#numInput', 'Enter');
+    await page.click('#studentList .student[data-n="1"]');
     assert.strictEqual(await page.textContent('#cntAbsent'), '3');
-    assert.match(await page.textContent('#studentList .student[data-n="1"] .name'), /\w+ \w+/);   // nom et prénom complets
     await page.screenshot({ path: path.join(__dirname, 'screenshots', 'appel-rapide.png') });
-    ok('saisie par numéros : « 1 12 15r » puis « -12 » ; n° inconnu signalé');
-
-    await page.click('.vue-seg [data-vue="liste"]');
-    assert.ok(!(await page.$('#studentList.grid')));
-    await page.reload();
-    await page.waitForSelector('#screenJour:not(.hidden)'); await page.click('.tab[data-tab="Appel"]');
-    await page.waitForSelector('#studentList .student');
-    assert.ok(!(await page.$('#studentList.grid')));
-    await page.click('.vue-seg [data-vue="grille"]');
-    ok('liste / grille au choix, mémorisé');
-    console.log('\n' + step + ' étapes appel rapide OK');
+    ok('toucher un nom : absent');
+    console.log('\n' + step + ' étapes appel (liste) OK');
   } finally {
     await browser.close();
     server.close();
