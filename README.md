@@ -573,3 +573,10 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - Una sola línea de resumen: « ⚠ 2 non faits · ✔ 14 / 16 faits · 🤒 1 prof. absent ».
 - **Actualización automática cada 2 minutos** mientras la pantalla está abierta. Cada llamado nuevo sale en un aviso corto (« ✅ Appel reçu — 2BACL-1 09h : 2 abs. ») que desaparece solo; queda registrado en el tablero.
 - Los ausentes por clase quedan plegados cuando hay muchas clases.
+
+## v1.50.0 — Nombres completos, horarios en cuadrícula (app y Sheets), censor
+
+- **Pasar lista**: las casillas muestran el **nombre y apellido completos** (2 columnas; 3 en tableta). El campo de números queda escondido detrás del botón « ⌨ N° ».
+- **Profesor** (Compte → Mon emploi du temps): su horario en cuadrícula, días a la izquierda y horas de 8 a 18 en horizontal, con clase y sala.
+- **Censor**: en su pantalla de inicio, « Emploi du temps des professeurs » en la misma cuadrícula, con clase, materia y sala. No ve las ausencias de los alumnos (solo el director y los vigilantes generales 1 y 2).
+- **Google Sheets**: botón « 📊 Créer dans Google Sheets (même grille) » en Emploi du temps. Crea la pestaña « EDT grilles professeurs » (o « classes ») con un cuadro por profesor: días a la izquierda y horas 08:00–09:00, 09:00–10:00… en horizontal.

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.49.1';
+  var VERSION = '1.50.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -2416,7 +2416,7 @@
       }).join('');
       return '<li><button type="button" class="student' + cls + (avant[s.n] ? ' avant' : '') + '" data-n="' + s.n + '">' +
         '<span class="num">' + s.n + '</span>' +
-        '<span class="name">' + esc(grille ? nomCourt(s) : s.name) + au + av + '</span>' +
+        '<span class="name">' + esc(s.name) + au + av + '</span>' +
         '<span class="badge">' + (st || 'Présent') + '</span></button></li>';
     }).join('');
     $('emptyList').classList.toggle('hidden', list.length > 0);
@@ -4909,6 +4909,13 @@
     $('dashList').addEventListener('click', onDashBody);
     state.dashAuto = setInterval(dashAutoTick, 120000);
     $('numForm').addEventListener('submit', onNumForm);
+    $('numToggle').addEventListener('click', function () {
+      var f = $('numForm');
+      f.classList.toggle('hidden');
+      if (!f.classList.contains('hidden')) $('numInput').focus();
+    });
+    $('ceProf').addEventListener('change', renderCeEdt);
+    $('grSheet').addEventListener('click', onGrSheet);
     document.querySelector('.vue-seg').addEventListener('click', onVue);
     $('avantBox').addEventListener('click', onAvant);
     $('auClasse').addEventListener('change', fillAuEleves);
@@ -5693,18 +5700,64 @@
   /* Emploi du temps du professeur (Compte)                           */
   /* ================================================================ */
 
+  /** Grille horizontale générique : jours à gauche, heures de 8 h à 18 h ; cell(liste des cours) → html. */
+  function gridHz(list, cell) {
+    var at = {};
+    list.forEach(function (e) { (at[e.jour + '|' + e.seance] = at[e.jour + '|' + e.seance] || []).push(e); });
+    var jours = JOURS.filter(function (j) { return j !== 'Samedi' || list.some(function (e) { return e.jour === j; }); });
+    return '<table class="gr-tab gr-hz"><thead><tr><th></th>' + SEANCES.map(function (se, i) {
+      var pause = i > 0 && SEANCES[i - 1].slice(6) !== se.slice(0, 5);
+      return (pause ? '<th class="gr-pz"></th>' : '') + '<th class="gr-h">' + se.slice(0, 5) + '<small>' + se.slice(6) + '</small></th>';
+    }).join('') + '</tr></thead><tbody>' + jours.map(function (j) {
+      return '<tr><th class="gr-j">' + j.slice(0, 3) + '.</th>' + SEANCES.map(function (se, i) {
+        var pause = i > 0 && SEANCES[i - 1].slice(6) !== se.slice(0, 5);
+        return (pause ? '<td class="gr-pz"></td>' : '') + '<td>' + cell(at[j + '|' + se] || []) + '</td>';
+      }).join('') + '</tr>';
+    }).join('') + '</tbody></table>';
+  }
+
   function renderMyEdt() {
     var edt = (state.profile && state.profile.edt) || [];
     $('myEdtCard').classList.toggle('hidden', !edt.length);
-    $('myEdt').innerHTML = JOURS.map(function (j) {
-      var day = edt.filter(function (e) { return e.jour === j; })
-        .sort(function (a, b) { return SEANCES.indexOf(a.seance) - SEANCES.indexOf(b.seance); });
-      if (!day.length) return '';
-      return '<p class="edt-day">' + j + '</p>' + day.map(function (e) {
-        return '<div class="edt-item"><span class="h">' + esc(e.seance.slice(0, 5)) + '</span><span class="m"><b>' +
-          esc(e.classe) + '</b><small>' + esc(e.seance) + (e.salle ? ' · ' + esc(e.salle) : '') + '</small></span></div>';
+    $('myEdt').innerHTML = '<div class="gr-wrap">' + gridHz(edt, function (l) {
+      return l.map(function (e) {
+        return '<div class="gr-c" style="background:' + grColor(e.classe) + '"><b>' + esc(e.classe) + '</b>' + (e.salle ? '<span>' + esc(e.salle) + '</span>' : '') + '</div>';
       }).join('');
-    }).join('');
+    }) + '</div><p class="gr-foot">' + edt.length + ' heure' + (edt.length > 1 ? 's' : '') + ' par semaine</p>';
+  }
+
+  /** Censeur : emploi du temps d'un professeur (classe, matière, salle) en grille, sur l'écran d'accueil. */
+  function openCeEdt() {
+    var on = role() === 'censeur';
+    $('ceEdtCard').classList.toggle('hidden', !on);
+    if (!on) return;
+    var fill = function () {
+      var d = state.edtData || {}, sel = $('ceProf'), cur = sel.value;
+      var profs = [];
+      (d.edt || []).forEach(function (e) { if (profs.indexOf(e.prof) < 0) profs.push(e.prof); });
+      profs.sort(function (a, b) { return a.localeCompare(b, 'fr'); });
+      sel.innerHTML = profs.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('');
+      if (cur && profs.indexOf(cur) >= 0) sel.value = cur;
+      renderCeEdt();
+    };
+    if (state.edtData) fill();
+    api('edt').then(function (res) { state.edtData = res; fill(); }).catch(function (err) { dirError($('ceEdtOut'), err); });
+  }
+
+  function renderCeEdt() {
+    var v = $('ceProf').value;
+    $('ceEdtOut').innerHTML = v ? gridHtml('prof', v, false) : '<p class="muted">Aucun emploi du temps importé.</p>';
+  }
+
+  function onGrSheet() {
+    var btn = $('grSheet'), out = $('grSheetOut');
+    btn.disabled = true;
+    out.textContent = 'Création…';
+    var mode = state.grMode === 'classe' || !state.grMode ? 'classe' : 'prof';
+    api('edtGrilleSheet', { mode: mode }).then(function (res) {
+      out.innerHTML = '✅ Onglet « ' + esc(res.sheet) + ' » créé (' + res.blocs + ' grilles). <a href="' + esc(res.url) + '" target="_blank" rel="noopener">Ouvrir</a>';
+    }).catch(function (err) { out.innerHTML = '<span class="imp-err">' + esc(err.network ? 'Connexion nécessaire.' : err.message) + '</span>'; })
+      .then(function () { btn.disabled = false; });
   }
 
   /* ================================================================ */
@@ -5726,7 +5779,7 @@
       }
     });
     if (state.navArrows) setTimeout(state.navArrows, 350);
-    if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); loadRapAlert(); }
+    if (name === 'Jour') { loadDashboard(); fillFeuilleClasses(); loadRapAlert(); openCeEdt(); }
     if (name === 'Edt') loadEdtAdmin();
     if (name === 'Profs') { if (state.profSeg === 'suivi') openEquipe(); else loadProfs(); }
     if (name === 'Cal') loadCal();
@@ -6703,7 +6756,7 @@
     var cell = function (list) {
       return list.map(function (e) {
         var main = mode === 'classe' ? (e.matiere || e.prof) : e.classe;
-        var sub = mode === 'classe' ? [e.matiere ? e.prof : '', e.salle] : mode === 'prof' ? [e.salle] : [e.prof, e.matiere];
+        var sub = mode === 'classe' ? [e.matiere ? e.prof : '', e.salle] : mode === 'prof' ? [e.matiere, e.salle] : [e.prof, e.matiere];
         var vac = /^Poste vacant · /.test(e.prof);
         return '<div class="gr-c' + (vac ? ' gr-vac' : '') + '"' + (print ? '' : ' data-edt="' + e.row + '"') +
           ' style="background:' + (vac ? '#fee2e2' : grColor(mode === 'classe' ? (e.matiere || e.prof) : e.classe)) + '"><b>' + esc(main) + '</b>' +

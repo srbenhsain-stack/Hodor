@@ -1129,6 +1129,25 @@ test('autorisations et dispenses : surveillant, fiche, appel du professeur, tabl
   assert.strictEqual(call(g, { action: 'autorisations', code: 'admin999', tout: true }).autorisations.length, 0);
 });
 
+test('emplois du temps en grille dans Google Sheets (jours à gauche, heures en colonnes)', () => {
+  const g = createGas();
+  seed(g);
+  assert.ok(call(g, { action: 'importEdt', code: 'admin999', mode: 'remplacer', rows: [
+    { jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-3', prof: 'Mme Essai', salle: 'Salle 4' },
+    { jour: 'Mardi', seance: '10:00-11:00', classe: '2BACL-1', prof: 'M. Test', salle: 'Labo' }] }).ok);
+  assert.ok(call(g, { action: 'edtGrilleSheet', code: 'prof1234', mode: 'prof' }).error);
+  const r = call(g, { action: 'edtGrilleSheet', code: 'admin999', mode: 'prof' });
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(r.blocs, 2);
+  const d = g.ss.getSheetByName('EDT grilles professeurs').data;
+  const head = d.findIndex(x => x[0] === 'Jour');
+  assert.strictEqual(d[head][1], '08:00 – 09:00');
+  assert.strictEqual(d[head + 1][0], 'Lundi');
+  assert.ok(d.some(x => x[0] === 'Lundi' && x[1] === '2BACL-3\nSalle 4'));
+  assert.ok(d.some(x => /Mme Essai · Arabe/.test(x[0])));
+  assert.strictEqual(call(g, { action: 'edtGrilleSheet', code: 'admin999', mode: 'classe' }).sheet, 'EDT grilles classes');
+});
+
 test('version : Code.gs annonce la même version que l\'application', () => {
   const appVer = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8').match(/var VERSION = '([\d.]+)'/)[1];
   assert.strictEqual(call(gas, { action: 'login', code: 'admin999' }).api, appVer);

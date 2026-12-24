@@ -24,6 +24,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
   const today = call(g, { action: 'login', code: 'admin999' }).today;
   call(g, { action: 'submit', code: 'prof1234', id: 'id-sc-0000001', date: today, seance: '08:00-09:00', classe: '2BACL-1', records: [{ n: 1, statut: 'Absent' }] });
   call(g, { action: 'submit', code: 'prof5678', id: 'id-sc-0000002', date: today, seance: '08:00-09:00', classe: '2BACL-3', records: [{ n: 2, statut: 'Absent' }] });
+  call(g, { action: 'saveEdt', code: 'admin999', jour: 'Lundi', seance: '10:00-11:00', classe: '2BACL-1', prof: 'M. Test', salle: 'Salle 7' });
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['Galaxy S9+'], locale: 'fr-FR' });
   const page = await ctx.newPage();
@@ -94,7 +95,11 @@ const SHOTS = path.join(__dirname, 'screenshots');
     await page.click('#dashList [data-djper="jour"]');
     await page.waitForSelector('#dashList .dj-mat, #dashList p.center');
     assert.doesNotMatch(await page.textContent('#dashList'), /abs\./);
+    assert.ok(await page.isHidden('.dj-abs'));                   // pas de liste d'absents pour le censeur
+    await page.waitForSelector('#ceEdtCard:not(.hidden) #ceEdtOut .gr-tab');   // emploi du temps des professeurs en grille
+    assert.match(await page.textContent('#ceEdtOut'), /2BACL-1[\s\S]*Salle 7/);
     await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => document.getElementById('ceEdtCard').scrollIntoView());
     await page.screenshot({ path: path.join(SHOTS, 'secteurs-2-censeur.png') });
     ok('le censeur n\'a plus ni absences ni notes');
     console.log('\n' + step + ' étapes surveillants / censeur OK');

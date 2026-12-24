@@ -54,7 +54,11 @@ class Sheet {
       setNumberFormat() { return range; },
       setFontWeight() { return range; },
       setBackground() { return range; },
-      setFontColor() { return range; }
+      setFontColor() { return range; },
+      setWrap() { return range; },
+      setVerticalAlignment() { return range; },
+      setHorizontalAlignment() { return range; },
+      setBorder() { return range; }
     };
     return range;
   }
@@ -63,6 +67,8 @@ class Sheet {
   deleteRow(r) { this.data.splice(r - 1, 1); }
   setFrozenRows() {}
   autoResizeColumns() {}
+  setColumnWidth() {}
+  setColumnWidths() {}
 }
 
 class Spreadsheet {

@@ -38,7 +38,7 @@ const BASE = 'http://localhost:' + PORT + '/';
     await page.selectOption('#selSeance', '09:00-10:00');
     await page.waitForSelector('#studentList.grid .student');
     const box = await page.$eval('#studentList', u => { const r = u.getBoundingClientRect(); return { h: r.height, n: u.children.length }; });
-    assert.ok(box.h < 600, 'grille trop haute : ' + box.h);   // 18 élèves sur un écran
+    assert.ok(box.h < 900, 'grille trop haute : ' + box.h);   // 18 élèves, noms complets, 2 colonnes
     ok('grille : toute la classe tient sur un écran (' + box.n + ' élèves, ' + Math.round(box.h) + ' px)');
 
     await page.waitForSelector('#avantBox:not(.hidden)');
@@ -49,6 +49,8 @@ const BASE = 'http://localhost:' + PORT + '/';
     assert.ok(await page.isHidden('#avantBox'));
     ok('absents de 8h proposés, marqués en un toque');
 
+    assert.ok(await page.isHidden('#numForm'));
+    await page.click('#numToggle');
     await page.fill('#numInput', '1 12 15r 99');
     await page.press('#numInput', 'Enter');
     assert.strictEqual(await page.textContent('#cntAbsent'), '4');
@@ -56,6 +58,7 @@ const BASE = 'http://localhost:' + PORT + '/';
     await page.fill('#numInput', '-12');
     await page.press('#numInput', 'Enter');
     assert.strictEqual(await page.textContent('#cntAbsent'), '3');
+    assert.match(await page.textContent('#studentList .student[data-n="1"] .name'), /\w+ \w+/);   // nom et prénom complets
     await page.screenshot({ path: path.join(__dirname, 'screenshots', 'appel-rapide.png') });
     ok('saisie par numéros : « 1 12 15r » puis « -12 » ; n° inconnu signalé');
 

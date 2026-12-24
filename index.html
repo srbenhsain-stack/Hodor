@@ -117,7 +117,8 @@
       </div>
       <div id="avantBox" class="avant-box hidden"></div>
       <div class="appel-tools">
-        <form id="numForm" class="num-form" autocomplete="off">
+        <button type="button" id="numToggle" class="btn-outline btn-small-x" title="Saisir les numéros des absents">⌨ N°</button>
+        <form id="numForm" class="num-form hidden" autocomplete="off">
           <input id="numInput" type="text" inputmode="text" placeholder="N° absents : 3 7 12 25r" aria-label="Numéros des absents (r = retard)">
           <button type="submit" class="btn-primary">OK</button>
         </form>
@@ -273,6 +274,12 @@
           <div class="counter c-retard"><b id="dashTodo">0</b><span>À faire</span></div>
           <div class="counter c-absent" id="dashAbsBox"><b id="dashAbs">0</b><span>Absences</span></div>
         </div>
+        <div id="ceEdtCard" class="card hidden">
+          <h3>🗓 Emploi du temps des professeurs</h3>
+          <p class="muted small">Classe, matière et salle de chaque heure : les jours à gauche, les heures de 8 h à 18 h.</p>
+          <label class="field"><span>Professeur</span><select id="ceProf"></select></label>
+          <div id="ceEdtOut" class="gr-wrap"></div>
+        </div>
         <div id="dashRap"></div>
         <div id="dashCens"></div>
         <div id="dashCert"></div>
@@ -324,6 +331,8 @@
             <button id="grPrint" type="button" class="btn-outline">🖨 Imprimer</button>
             <button id="grPrintAll" type="button" class="btn-outline">🖨 Tout imprimer</button>
           </div>
+          <button id="grSheet" type="button" class="btn-primary btn-block">📊 Créer dans Google Sheets (même grille)</button>
+          <p id="grSheetOut" class="small"></p>
         </div>
         <details class="card edt-liste" id="edtListeBox">
           <summary><b>📋 Liste des cours</b> <span class="muted small">— facultatif : rechercher par salle ou professeur</span></summary>

@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.49.1';
+var API_VERSION = '1.50.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -173,6 +173,7 @@ function doPost(e) {
       case 'importEdt':    return json_(importEdt_(prof, req));
       case 'archiver':     return json_(archiver_(prof, req));
       case 'effacerClasse': return json_(effacerClasse_(prof, req));
+      case 'edtGrilleSheet': return json_(edtGrilleSheet_(prof, req));
       case 'saveAutorisation': return json_(saveAutorisation_(prof, req));
       case 'autorisations': return json_(autorisations_(prof, req));
       case 'deleteAutorisation': return json_(deleteAutorisation_(prof, req));
@@ -1278,6 +1279,70 @@ function feuilleSheet_(prof, req) {
     sh.setFrozenRows(1);
     sh.autoResizeColumns(1, width);
     return { ok: true, sheet: name, url: ss.getUrl() + '#gid=' + sh.getSheetId() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Emplois du temps en grille dans Google Sheets : un bloc par professeur (ou par classe),
+ * les jours à gauche, les heures de 8 h à 18 h de gauche à droite, comme dans l'application.
+ */
+function edtGrilleSheet_(prof, req) {
+  requireRole_(prof, GESTION_PROFS);
+  var mode = req.mode === 'classe' ? 'classe' : 'prof';
+  var edt = readEdt_();
+  var mat = {};
+  profTable_(ss_().getSheetByName(SHEET_PROFS), false).profs.forEach(function (p) { if (p.rawName) mat[normName_(p.rawName)] = p.matiere; });
+  var keys = [];
+  edt.forEach(function (e) { var k = mode === 'classe' ? e.classe : e.prof; if (keys.indexOf(k) < 0) keys.push(k); });
+  keys.sort(function (a, b) { return a.localeCompare(b, 'fr', { numeric: true }); });
+  if (req.valeur) keys = keys.filter(function (k) { return k === String(req.valeur); });
+  if (!keys.length) throw new Error('Aucun emploi du temps à mettre en grille.');
+  var name = mode === 'classe' ? 'EDT grilles classes' : 'EDT grilles professeurs';
+  var width = 1 + SEANCES.length;
+  var pad = function (row) { while (row.length < width) row.push(''); return row; };
+  var rows = [], titres = [], heads = [], jours = [];
+  rows.push(pad(['Emplois du temps — ' + (mode === 'classe' ? 'par classe' : 'par professeur') + ' — mis à jour le ' + nowStr_()]));
+  keys.forEach(function (k) {
+    var mine = edt.filter(function (e) { return (mode === 'classe' ? e.classe : e.prof) === k; });
+    rows.push(pad([]));
+    rows.push(pad([mode === 'classe' ? 'Classe ' + k : k + (mat[normName_(k)] ? ' · ' + mat[normName_(k)] : '') + ' · ' + mine.length + ' h / semaine']));
+    titres.push(rows.length);
+    rows.push(pad(['Jour'].concat(SEANCES.map(function (s) { return s.replace('-', ' – '); }))));
+    heads.push(rows.length);
+    JOURS.forEach(function (j) {
+      rows.push(pad([j].concat(SEANCES.map(function (s) {
+        return mine.filter(function (e) { return e.jour === j && e.seance === s; }).map(function (e) {
+          return mode === 'classe' ? [mat[normName_(e.prof)] || '', e.prof, e.salle].filter(String).join('\n')
+            : [e.classe, e.salle].filter(String).join('\n');
+        }).join('\n—\n');
+      }))));
+      jours.push(rows.length);
+    });
+  });
+  var ss = ss_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var old = ss.getSheetByName(name);
+    if (old) ss.deleteSheet(old);
+    var sh = ss.insertSheet(name);
+    var range = sh.getRange(1, 1, rows.length, width);
+    range.setNumberFormat('@');
+    range.setValues(rows);
+    range.setWrap(true).setVerticalAlignment('middle').setHorizontalAlignment('center');
+    sh.getRange(1, 1, 1, width).setFontWeight('bold').setHorizontalAlignment('left');
+    titres.forEach(function (r) { sh.getRange(r, 1, 1, width).setFontWeight('bold').setFontColor('#1f4e79').setHorizontalAlignment('left'); });
+    heads.forEach(function (r) {
+      sh.getRange(r, 1, 1 + JOURS.length, width).setBorder(true, true, true, true, true, true);
+      sh.getRange(r, 1, 1, width).setFontWeight('bold').setBackground('#1f4e79').setFontColor('#ffffff');
+    });
+    jours.forEach(function (r) { sh.getRange(r, 1, 1, 1).setFontWeight('bold').setBackground('#e8f0f8'); });
+    sh.setColumnWidth(1, 90);
+    for (var c = 2; c <= width; c++) sh.setColumnWidth(c, 105);
+    sh.setFrozenRows(1);
+    return { ok: true, sheet: name, blocs: keys.length, url: ss.getUrl() + '#gid=' + sh.getSheetId() };
   } finally {
     lock.releaseLock();
   }

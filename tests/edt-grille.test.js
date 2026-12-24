@@ -49,7 +49,7 @@ const SHOTS = path.join(__dirname, 'screenshots');
 
     await page.click('#grMode [data-gr="prof"]');
     await page.selectOption('#grSel', 'M. Test');
-    assert.deepStrictEqual((await cells()).sort(), ['2BACL-1 Salle 4', '2BACL-1 Salle 4', '2BACL-2 Labo']);
+    assert.deepStrictEqual((await cells()).sort(), ['2BACL-1 Français Salle 4', '2BACL-1 Français Salle 4', '2BACL-2 Français Labo']);
     await page.click('#grMode [data-gr="salle"]');
     await page.selectOption('#grSel', 'Salle 9');
     assert.deepStrictEqual((await cells()).sort(), ['2BACL-1 Mme Essai Arabe', '2BACL-3 Mme Essai Arabe']);
