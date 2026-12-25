@@ -841,6 +841,19 @@
         <label class="field field-wide hidden" id="nMatWrap"><span>Matière</span><select id="nMatiere"></select></label>
       </div>
       <p id="nInfo" class="muted small"></p>
+      <div class="card nt-tools">
+        <div class="nt-row">
+          <button id="nMic" type="button" class="btn-primary nt-mic">🎤 Dicter les notes</button>
+          <select id="nMicCc" class="mini-select" aria-label="Contrôle dicté"><option value="cc1">CC1</option><option value="cc2">CC2</option></select>
+          <select id="nMicLang" class="mini-select" aria-label="Langue"><option value="fr-FR">Français</option><option value="ar-MA">العربية</option></select>
+        </div>
+        <button id="nImport" type="button" class="btn-outline btn-block nt-imp">📥 Importer mes notes (Excel ou PDF)</button>
+        <input id="nFile" type="file" accept=".xlsx,.csv,.txt,.pdf,application/pdf" hidden>
+        <p class="muted small">🎤 Dites seulement la note (« 14,5 », « douze et demi ») : Hodor l'écrit et passe à l'élève suivant.
+          « Suivant » pour sauter, « numéro 7 » pour aller à un élève, « stop » pour finir.<br>
+          📥 Fichier Excel ou PDF avec le N° (ou le Code Massar, ou le nom) et les notes CC1 / CC2.</p>
+      </div>
+      <div id="nMicBox" class="nt-micbox hidden"></div>
       <div id="nOut"></div>
       <div class="export-row">
         <button id="nSave" type="button" class="btn-primary">Enregistrer et remettre</button>
@@ -856,9 +869,6 @@
           <button id="nMassarXlsx" type="button" class="btn-outline">⬇ Excel</button>
         </div>
       </div>
-      <button id="nImport" type="button" class="btn-outline btn-block nt-imp">📥 Importer mes notes (Excel)</button>
-      <input id="nFile" type="file" accept=".xlsx,.csv,.txt" hidden>
-      <p class="muted small">Fichier avec les colonnes N° (ou Code Massar), CC1 et CC2. Les notes s'affichent dans le tableau : vérifiez, puis « Enregistrer et remettre ».</p>
     </section>
 
     <section id="screenCompte" class="screen hidden">

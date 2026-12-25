@@ -590,3 +590,8 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 - La aplicación indica al teléfono que es una página clara (`color-scheme: only light`): el « modo oscuro forzado » de Chrome o Samsung Internet ya no la vuelve negra.
 - En **Compte → 🎨 Couleur de l'application**: Azul (por defecto), Verde, Burdeos, Violeta o Pizarra. Cambia la barra de arriba, los botones y los títulos. La elección queda guardada en cada teléfono.
+
+## v1.52.0 — Notas: importar Excel o PDF, y dictar con el micrófono
+
+- **📥 Importer mes notes (Excel ou PDF)**: el PDF se lee en el teléfono (nada se envía fuera). Cada línea debe tener el N°, el Código Massar o el nombre del alumno, y luego CC1 / CC2. Las notas leídas aparecen en amarillo para revisarlas antes de « Enregistrer et remettre ».
+- **🎤 Dicter les notes**: elegir CC1 o CC2 y el idioma (francés o árabe), pulsar y decir solo la nota (« 14,5 », « quatorze et demi », « douze virgule vingt-cinq », « أربعة عشر ونص »). Hodor la escribe y pasa al alumno siguiente. Palabras: « suivant » (saltar), « précédent », « numéro 7 » (ir a un alumno), « stop ». Una nota fuera de 0–20 se rechaza. Funciona en Chrome de Android (hay que permitir el micrófono).

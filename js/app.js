@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.51.0';
+  var VERSION = '1.52.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1859,6 +1859,112 @@
     setTimeout(function () { window.print(); }, 50);
   }
 
+  /* ---------- Professeur : dicter les notes au micro (reconnaissance vocale du téléphone) ---------- */
+
+  var NB_FR = { 'zéro': 0, zero: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11,
+    douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, 'dix-sept': 17, 'dix-huit': 18, 'dix-neuf': 19, vingt: 20 };
+  var NB_AR = { 'صفر': 0, 'واحد': 1, 'اثنان': 2, 'اثنين': 2, 'جوج': 2, 'ثلاثة': 3, 'ثلاث': 3, 'أربعة': 4, 'اربعة': 4, 'خمسة': 5, 'ستة': 6, 'سبعة': 7,
+    'ثمانية': 8, 'تسعة': 9, 'عشرة': 10, 'أحد عشر': 11, 'اثنا عشر': 12, 'ثلاثة عشر': 13, 'أربعة عشر': 14, 'خمسة عشر': 15, 'ستة عشر': 16,
+    'سبعة عشر': 17, 'ثمانية عشر': 18, 'تسعة عشر': 19, 'عشرين': 20, 'عشرون': 20 };
+
+  /** « quatorze et demi » → « 14,5 » ; « 12 virgule 25 » → « 12,25 » ; renvoie '' si aucune note. */
+  function noteDite(t) {
+    t = ' ' + String(t || '').toLowerCase().replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }) + ' ';
+    Object.keys(NB_AR).sort(function (a, b) { return b.length - a.length; }).forEach(function (w) { t = t.split(w).join(' ' + NB_AR[w] + ' '); });
+    t = t.replace(/dix[ -](sept|huit|neuf)/g, function (x) { return ' ' + NB_FR[x.replace(' ', '-')] + ' '; });
+    // « vingt-cinq », « vingt et un » : plus de 20, ce n'est pas une note
+    t = t.replace(/vingt[ -](et[ -])?(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf)\b/g, function (x, e, u) { return ' ' + (20 + NB_FR[u]) + ' '; });
+    if (/\b(trente|quarante|cinquante|soixante|cent)\b/.test(t)) return '';
+    t = t.replace(/[a-zéè]+/g, function (w) { return w in NB_FR ? String(NB_FR[w]) : w; });
+    t = t.replace(/\s*(et demi|و نص|ونص|و نصف|ونصف)/g, ',5').replace(/\s*(et quart|و ربع|وربع)/g, ',25')
+      .replace(/\s*(virgule|point|فاصلة)\s*/g, ',');
+    var m = /(\d{1,2})(?:\s*[,.]\s*(\d{1,2}))?/.exec(t);
+    if (!m) return '';
+    var v = m[1] + (m[2] ? ',' + m[2] : '');
+    return noteOk(v) ? v : '';
+  }
+
+  function micInputs() {
+    return Array.prototype.slice.call(document.querySelectorAll('#nOut input[data-cc="' + $('nMicCc').value + '"]'));
+  }
+
+  function micShow(msg) {
+    var l = micInputs(), i = l[state.mic.i];
+    document.querySelectorAll('#nOut tr.nt-cur').forEach(function (tr) { tr.classList.remove('nt-cur'); });
+    if (!i) { stopMic('✅ Fin de la liste. Vérifiez puis « Enregistrer et remettre ».'); return; }
+    var tr = i.closest('tr');
+    tr.classList.add('nt-cur');
+    if (tr.scrollIntoView) tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    $('nMicBox').innerHTML = '<div class="nt-mic-on"><span class="nt-dot"></span> ' + $('nMicCc').value.toUpperCase() + ' · N° ' + esc(i.getAttribute('data-n')) +
+      ' · <b>' + esc(tr.children[1].textContent) + '</b></div>' + (msg ? '<div class="small">' + msg + '</div>' : '<div class="small muted">Dites la note…</div>');
+  }
+
+  function onMicResult(text) {
+    var t = String(text || '').toLowerCase().trim(), l = micInputs();
+    if (!t) return;
+    if (/\b(stop|arr[eê]te|termin[ée]|fin)\b|توقف|انتهى/.test(t)) { stopMic('⏹ Dictée arrêtée.'); return; }
+    if (/\b(suivant|passe|absent)\b|التالي|غائب/.test(t)) { state.mic.i++; micShow('⏭ ' + esc(text)); return; }
+    if (/\b(pr[ée]c[ée]dent|retour|arri[eè]re)\b|السابق|رجوع/.test(t)) { state.mic.i = Math.max(0, state.mic.i - 1); micShow('⏮'); return; }
+    var j = /(?:num[ée]ro|n°|élève|eleve|رقم)\s*(\d{1,3})/.exec(t.replace(/[a-zéè]+/g, function (w) { return w in NB_FR ? String(NB_FR[w]) : w; }));
+    if (j) {
+      var k = l.map(function (x) { return x.getAttribute('data-n'); }).indexOf(j[1]);
+      if (k >= 0) { state.mic.i = k; micShow('➡ N° ' + j[1]); } else micShow('N° ' + esc(j[1]) + ' introuvable.');
+      return;
+    }
+    var v = noteDite(t), inp = l[state.mic.i];
+    if (!v || !inp) { micShow('❓ « ' + esc(text) + ' » : je n\'ai pas compris la note. Répétez.'); return; }
+    inp.value = v;
+    inp.classList.remove('bad');
+    inp.classList.add('nt-new');
+    state.notesDirty = true;
+    if (navigator.vibrate) navigator.vibrate(20);
+    state.mic.i++;
+    micShow('✔ ' + esc(v) + ' écrit.');
+  }
+
+  function startMic() {
+    var SR = self.SpeechRecognition || self.webkitSpeechRecognition;
+    if (!SR) { toast('Ce téléphone ou ce navigateur ne permet pas la dictée : utilisez Chrome sur Android.', 'err', 6000); return; }
+    if (!state.notes || !micInputs().length) { toast('Choisissez d\'abord la classe.', 'err'); return; }
+    var l = micInputs(), first = l.map(function (x) { return x.value.trim(); }).indexOf('');
+    state.mic = { i: first >= 0 ? first : 0, on: true };
+    var rec = new SR();
+    rec.lang = $('nMicLang').value;
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.maxAlternatives = 3;
+    rec.onresult = function (e) {
+      for (var r = e.resultIndex; r < e.results.length; r++) {
+        if (!e.results[r].isFinal) continue;
+        // la première alternative qui contient une note ou un mot connu
+        var alts = Array.prototype.slice.call(e.results[r]).map(function (a) { return a.transcript; });
+        onMicResult(alts.filter(function (a) { return noteDite(a) || /suivant|stop|num|التالي|رقم/i.test(a); })[0] || alts[0]);
+      }
+    };
+    rec.onerror = function (e) {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') stopMic('🎤 Micro refusé : autorisez le micro pour Hodor dans le navigateur.');
+    };
+    // Chrome coupe l'écoute après un silence : on relance tant que la dictée est active
+    rec.onend = function () { if (state.mic && state.mic.on) { try { rec.start(); } catch (e) { /* déjà relancée */ } } };
+    state.micRec = rec;
+    try { rec.start(); } catch (e) { toast(e.message, 'err'); return; }
+    $('nMic').textContent = '⏹ Arrêter la dictée';
+    $('nMic').classList.add('on');
+    $('nMicBox').classList.remove('hidden');
+    micShow('');
+  }
+
+  function stopMic(msg) {
+    if (state.mic) state.mic.on = false;
+    if (state.micRec) { try { state.micRec.stop(); } catch (e) { /* déjà arrêtée */ } }
+    state.micRec = null;
+    document.querySelectorAll('#nOut tr.nt-cur').forEach(function (tr) { tr.classList.remove('nt-cur'); });
+    $('nMic').textContent = '🎤 Dicter les notes';
+    $('nMic').classList.remove('on');
+    $('nMicBox').innerHTML = msg ? '<div class="small">' + msg + '</div>' : '';
+    $('nMicBox').classList.toggle('hidden', !msg);
+  }
+
   /* ---------- Professeur : importer ses notes depuis un fichier Excel ---------- */
 
   function ccKey(h) {
@@ -1868,9 +1974,60 @@
     return '';
   }
 
+  /** Une ligne de PDF → l'élève (Code Massar, nom ou N° en début de ligne) et ses notes (nombres de 0 à 20). */
+  function pdfNoteLine(line, students, byM) {
+    var st = null, rest = line;
+    var m = /[A-Z]\d{9}/i.exec(line);
+    if (m && byM[m[0].toUpperCase()]) { st = byM[m[0].toUpperCase()]; rest = line.replace(m[0], ' '); }
+    if (!st) {
+      var nl = norm(line);
+      st = students.filter(function (x) { return x.name && nl.indexOf(norm(x.name)) >= 0; })[0] ||
+        students.filter(function (x) { return x.ar && nl.indexOf(norm(x.ar)) >= 0; })[0] || null;
+      if (st) rest = norm(line).replace(norm(st.name), ' ').replace(norm(st.ar || '¤'), ' ');
+    }
+    var nums = (rest.match(/\d{1,2}(?:[.,]\d{1,2})?/g) || []).map(function (x) { return x.replace('.', ','); });
+    if (!st) {
+      // « 7  ...  12,5  14 » : N° en tête de ligne
+      var n0 = /^\s*(\d{1,3})\b/.exec(line);
+      if (!n0) return null;
+      st = students.filter(function (x) { return x.n === Number(n0[1]); })[0];
+      if (!st) return null;
+      nums.shift();
+    } else if (nums.length > 2 && Number(nums[0]) === st.n) {
+      nums.shift();
+    }
+    nums = nums.filter(function (x) { return noteOk(x); });
+    return nums.length ? { st: st, notes: nums.slice(0, 2) } : null;
+  }
+
+  function onNotesPdf(f, input) {
+    var students = state.notes.students, byM = {}, done = 0, lignes = 0;
+    students.forEach(function (st) { if (st.massar) byM[String(st.massar).toUpperCase()] = st; });
+    return f.arrayBuffer().then(readPdfLines).then(function (lines) {
+      lines.forEach(function (l) {
+        var r = pdfNoteLine(l, students, byM);
+        if (!r) return;
+        lignes++;
+        ['cc1', 'cc2'].forEach(function (k, i) {
+          if (r.notes[i] == null) return;
+          var inp = document.querySelector('#nOut input[data-n="' + r.st.n + '"][data-cc="' + k + '"]');
+          if (inp) { inp.value = r.notes[i]; inp.classList.toggle('bad', !noteOk(r.notes[i])); inp.classList.add('nt-new'); done++; }
+        });
+      });
+      input.value = '';
+      if (!lignes) { toast('Aucune note reconnue dans ce PDF (il faut le N°, le Code Massar ou le nom, puis les notes).', 'err', 6000); return; }
+      state.notesDirty = true;
+      toast(done + ' note(s) lue(s) dans le PDF (' + lignes + ' élèves). Vérifiez les cases en jaune puis « Enregistrer et remettre ».', 'ok', 6000);
+    });
+  }
+
   function onNotesImport() {
     var input = $('nFile'), f = input.files && input.files[0];
     if (!f || !state.notes) return;
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+      onNotesPdf(f, input).catch(function (err) { input.value = ''; toast(err.message, 'err', 5000); });
+      return;
+    }
     readTableFile(f).then(function (sheets) {
       var students = state.notes.students, byN = {}, byM = {}, done = 0, unknown = 0;
       students.forEach(function (st) { byN[st.n] = st; if (st.massar) byM[String(st.massar).toUpperCase()] = st; });
@@ -2050,6 +2207,8 @@
     });
     $('nImport').addEventListener('click', function () { $('nFile').click(); });
     $('nFile').addEventListener('change', onNotesImport);
+    $('nMic').addEventListener('click', function () { if (state.mic && state.mic.on) stopMic('⏹ Dictée arrêtée.'); else startMic(); });
+    $('nMicCc').addEventListener('change', function () { if (state.mic && state.mic.on) { state.mic.i = 0; micShow(''); } });
     $('ntXlsxBtn').addEventListener('click', onNtExcel);
   }
 
