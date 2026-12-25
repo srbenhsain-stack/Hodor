@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.50.3';
+  var VERSION = '1.51.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -4872,6 +4872,11 @@
     state.dashAuto = setInterval(dashAutoTick, 120000);
     $('ceProf').addEventListener('change', renderCeEdt);
     $('grSheet').addEventListener('click', onGrSheet);
+    $('themeChoix').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-theme]');
+      if (b) setTheme(b.getAttribute('data-theme'));
+    });
+    setTheme(localStorage.getItem('hodor.theme') || 'bleu');
     $('avantBox').addEventListener('click', onAvant);
     $('auClasse').addEventListener('change', fillAuEleves);
     $('auBtn').addEventListener('click', onAutorSave);
@@ -5702,6 +5707,17 @@
   function renderCeEdt() {
     var v = $('ceProf').value;
     $('ceEdtOut').innerHTML = v ? gridHtml('prof', v, false) : '<p class="muted">Aucun emploi du temps importé.</p>';
+  }
+
+  var THEME_COL = { bleu: '#1f4e79', vert: '#1b6b4a', bordeaux: '#8a1c3a', violet: '#5b3c99', ardoise: '#334155' };
+  /** Couleur de l'application, gardée sur ce téléphone. */
+  function setTheme(t) {
+    if (!THEME_COL[t]) t = 'bleu';
+    if (t === 'bleu') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('hodor.theme', t);
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', THEME_COL[t]);
+    document.querySelectorAll('#themeChoix [data-theme]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-theme') === t); });
   }
 
   function onGrSheet() {

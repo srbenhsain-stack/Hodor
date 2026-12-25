@@ -1,4 +1,5 @@
 :root {
+  color-scheme: only light;
   --primary: #1f4e79;
   --primary-dark: #163a5a;
   --primary-light: #e8f0f8;
@@ -100,7 +101,7 @@ select { appearance: none; -webkit-appearance: none;
   background-position: calc(100% - 20px) 22px, calc(100% - 14px) 22px;
   background-size: 6px 6px; background-repeat: no-repeat; padding-right: 36px; }
 #selClasse { font-weight: 700; font-size: 20px; color: var(--primary); }
-input:focus, select:focus { outline: 3px solid rgba(31, 78, 121, .25); border-color: var(--primary); }
+input:focus, select:focus { outline: 3px solid var(--focus, rgba(31, 78, 121, .25)); border-color: var(--primary); }
 
 /* ---------- Boutons ---------- */
 button { font: inherit; cursor: pointer; border: none; border-radius: 12px; }
@@ -747,7 +748,7 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .mj-mat { background: var(--primary-light); color: var(--primary); font-weight: 700; font-size: 13px; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
 .mj-now { border-radius: 22px; padding: 18px 18px 16px; color: #fff; background: linear-gradient(140deg, #059669, #0d9488);
   box-shadow: 0 10px 24px rgba(5, 150, 105, .25); margin-bottom: 12px; }
-.mj-now.next { background: linear-gradient(140deg, #1f4e79, #2563eb); box-shadow: 0 10px 24px rgba(37, 99, 235, .22); }
+.mj-now.next { background: linear-gradient(140deg, var(--primary), var(--primary-dark)); box-shadow: 0 10px 24px rgba(37, 99, 235, .22); }
 .mj-now.warn { background: linear-gradient(140deg, #c2410c, #ea580c); box-shadow: 0 10px 24px rgba(234, 88, 12, .22); }
 .mj-now.over { background: linear-gradient(140deg, #475569, #64748b); box-shadow: none; }
 .mj-now small { font-weight: 800; letter-spacing: .06em; font-size: 12px; opacity: .92; }
@@ -1227,3 +1228,14 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .dj-abs > summary { font-size: 15px; }
 
 #myEdt .gr-wrap, #ceEdtOut { overflow-x: auto; }
+
+/* couleurs au choix (Compte) */
+html[data-theme="vert"] { --primary: #1b6b4a; --primary-dark: #124a33; --primary-light: #e6f3ed; --focus: rgba(27,107,74,.25); }
+html[data-theme="bordeaux"] { --primary: #8a1c3a; --primary-dark: #611328; --primary-light: #f8e8ed; --focus: rgba(138,28,58,.25); }
+html[data-theme="violet"] { --primary: #5b3c99; --primary-dark: #3f2a6b; --primary-light: #efeaf8; --focus: rgba(91,60,153,.25); }
+html[data-theme="ardoise"] { --primary: #334155; --primary-dark: #1e293b; --primary-light: #eef1f5; --focus: rgba(51,65,85,.25); }
+.theme-choix { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.theme-choix button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.theme-choix button { border: 2px solid transparent; border-radius: 12px; padding: 34px 2px 6px; font-size: 12px; font-weight: 700; color: var(--text);
+  background: linear-gradient(var(--t), var(--t)) top / 100% 28px no-repeat, #f8fafc; cursor: pointer; }
+.theme-choix button.on { border-color: var(--t); box-shadow: 0 0 0 2px #fff inset; }

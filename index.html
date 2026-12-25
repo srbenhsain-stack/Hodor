@@ -6,6 +6,9 @@
   <title>Hodor · حضور</title>
   <meta name="description" content="Appel et absences — Lycée Al Baroudi (ثانوية البارودي)">
   <meta name="theme-color" content="#1f4e79">
+  <!-- page claire : empêche le « mode sombre forcé » du téléphone de tout noircir -->
+  <meta name="color-scheme" content="only light">
+  <script>try{var t=localStorage.getItem("hodor.theme");if(t&&t!=="bleu")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -869,6 +872,18 @@
         <button id="changeCodeBtn" type="button" class="btn-outline btn-block">Changer mon code</button>
         <button id="installBtn2" type="button" class="btn-primary btn-block hidden">Installer l'application</button>
         <button id="logoutBtn" type="button" class="btn-danger btn-block">Se déconnecter</button>
+      </div>
+      <div class="card">
+        <h3>🎨 Couleur de l'application</h3>
+        <div id="themeChoix" class="theme-choix">
+          <button type="button" data-theme="bleu" style="--t:#1f4e79">Bleu</button>
+          <button type="button" data-theme="vert" style="--t:#1b6b4a">Vert</button>
+          <button type="button" data-theme="bordeaux" style="--t:#8a1c3a">Bordeaux</button>
+          <button type="button" data-theme="violet" style="--t:#5b3c99">Violet</button>
+          <button type="button" data-theme="ardoise" style="--t:#334155">Ardoise</button>
+        </div>
+        <p class="muted small">Choix gardé sur ce téléphone. Si tout reste noir, désactivez le « mode sombre » du navigateur
+          (Chrome : ⋮ → Paramètres → Thème → Clair ; Samsung Internet : ☰ → Mode sombre).</p>
       </div>
       <div id="myEdtCard" class="card hidden">
         <h3>Mon emploi du temps</h3>

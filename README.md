@@ -585,3 +585,8 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 - Se quitan la cuadrícula, los números para escribir y la búsqueda. Queda la **lista de siempre**: un alumno por línea con su nombre completo. Al tocar un alumno pasa a Absent, luego a Retard y luego vuelve a Présent.
 - Se mantienen: el aviso « absent plus tôt aujourd'hui » (con un botón para marcarlos ausentes de un toque) y la marca 🩺 de las dispensas.
+
+## v1.51.0 — Color de la aplicación
+
+- La aplicación indica al teléfono que es una página clara (`color-scheme: only light`): el « modo oscuro forzado » de Chrome o Samsung Internet ya no la vuelve negra.
+- En **Compte → 🎨 Couleur de l'application**: Azul (por defecto), Verde, Burdeos, Violeta o Pizarra. Cambia la barra de arriba, los botones y los títulos. La elección queda guardada en cada teléfono.
