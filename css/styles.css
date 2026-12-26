@@ -1252,3 +1252,5 @@ html[data-theme="ardoise"] { --primary: #334155; --primary-dark: #1e293b; --prim
 @keyframes ntpulse { 50% { opacity: .25; } }
 .nt-table tr.nt-cur td { background: #fef9c3; }
 .nt-table input.nt-new { background: #fefce8; border-color: #eab308; }
+/* fiche professeur : contact (directeur) */
+.pf-ct { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

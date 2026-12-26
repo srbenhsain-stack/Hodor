@@ -214,7 +214,7 @@ test('feuille Professeurs à l\'ancien format (4 colonnes, autre ordre) toujours
   assert.deepStrictEqual(r.classes.map(c => c.name), ['2BACL-2']);
   assert.strictEqual(r.prof.mustChange, true);
   assert.ok(call(g, { action: 'changeCode', code: 'old-code-1', newCode: 'Nouveau-1' }).ok);
-  assert.deepStrictEqual(pr.data[0], ['Nom', 'Code (secret)', 'Rôle', 'Classes', 'Matière', 'Code personnel']);
+  assert.deepStrictEqual(pr.data[0], ['Nom', 'Code (secret)', 'Rôle', 'Classes', 'Matière', 'Code personnel', 'Téléphone', 'E-mail']);
   assert.match(pr.data[1][1], /^h1\$/);                         // code caché : seulement l'empreinte
   assert.ok(call(g, { action: 'login', code: 'Nouveau-1' }).ok);
 });
@@ -1146,6 +1146,27 @@ test('emplois du temps en grille dans Google Sheets (jours à gauche, heures en 
   assert.ok(d.some(x => x[0] === 'Lundi' && x[1] === '2BACL-3\nSalle 4'));
   assert.ok(d.some(x => /Mme Essai · Arabe/.test(x[0])));
   assert.strictEqual(call(g, { action: 'edtGrilleSheet', code: 'admin999', mode: 'classe' }).sheet, 'EDT grilles classes');
+});
+
+test('fiche professeur : téléphone et e-mail, visibles et modifiables par le directeur seul', () => {
+  const g = createGas();
+  seed(g);
+  const pt = call(g, { action: 'profs', code: 'admin999' }).profs.filter(x => x.name === 'M. Test')[0];
+  const base = { action: 'saveProf', row: pt.row, origName: 'M. Test', name: 'M. Test', matiere: 'Français', role: 'prof', classes: ['2BACL-1'] };
+  assert.match(call(g, Object.assign({ code: 'admin999', tel: '12' }, base)).error, /téléphone invalide/);
+  assert.match(call(g, Object.assign({ code: 'admin999', tel: '0600000001', email: 'pas-un-mail' }, base)).error, /e-mail invalide/);
+  const r = call(g, Object.assign({ code: 'admin999', tel: '06 00 00 00 01', email: 'test@exemple.ma' }, base));
+  assert.ok(r.ok, r.error);
+  const p = call(g, { action: 'profs', code: 'admin999' }).profs.filter(x => x.name === 'M. Test')[0];
+  assert.deepStrictEqual([p.tel, p.email], ['06 00 00 00 01', 'test@exemple.ma']);
+  const head = g.ss.getSheetByName('Professeurs').data[0];
+  assert.ok(head.indexOf('Téléphone') >= 0 && head.indexOf('E-mail') >= 0);
+  // censeur : ne voit pas le téléphone, et sa modification ne l'efface pas
+  g.ss.getSheetByName('Professeurs').data.push(['cens111', 'M. Censeur', '', '*', 'Censeur', 'Oui']);
+  const pc = call(g, { action: 'profs', code: 'cens111' }).profs.filter(x => x.name === 'M. Test')[0];
+  assert.strictEqual(pc.tel, undefined);
+  assert.ok(call(g, Object.assign({ code: 'cens111', tel: '' }, base)).ok);
+  assert.strictEqual(call(g, { action: 'profs', code: 'admin999' }).profs.filter(x => x.name === 'M. Test')[0].tel, '06 00 00 00 01');
 });
 
 test('version : Code.gs annonce la même version que l\'application', () => {

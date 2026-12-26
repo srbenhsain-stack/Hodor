@@ -950,6 +950,13 @@
       <h3 id="pmTitle">Professeur</h3>
       <label class="field"><span>Nom et prénom</span>
         <input id="pmName" type="text" required placeholder="Ex. : Mohamed Benali"></label>
+      <div id="pmCtWrap" class="hidden">
+        <label class="field"><span>📞 Téléphone (WhatsApp)</span>
+          <input id="pmTel" type="tel" inputmode="tel" autocomplete="off" placeholder="Ex. : 06 12 34 56 78"></label>
+        <label class="field"><span>✉ E-mail (facultatif)</span>
+          <input id="pmEmail" type="email" autocomplete="off" placeholder="prenom.nom@exemple.ma"></label>
+        <p class="muted small">🔒 Visible seulement par le directeur. Gardé dans la Google Sheet (colonnes Téléphone / E-mail).</p>
+      </div>
       <label class="field" id="pmMatiereWrap"><span>Matière</span>
         <select id="pmMatiere">
           <option value="">— Choisir —</option>

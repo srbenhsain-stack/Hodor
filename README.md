@@ -595,3 +595,10 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 
 - **📥 Importer mes notes (Excel ou PDF)**: el PDF se lee en el teléfono (nada se envía fuera). Cada línea debe tener el N°, el Código Massar o el nombre del alumno, y luego CC1 / CC2. Las notas leídas aparecen en amarillo para revisarlas antes de « Enregistrer et remettre ».
 - **🎤 Dicter les notes**: elegir CC1 o CC2 y el idioma (francés o árabe), pulsar y decir solo la nota (« 14,5 », « quatorze et demi », « douze virgule vingt-cinq », « أربعة عشر ونص »). Hodor la escribe y pasa al alumno siguiente. Palabras: « suivant » (saltar), « précédent », « numéro 7 » (ir a un alumno), « stop ». Una nota fuera de 0–20 se rechaza. Funciona en Chrome de Android (hay que permitir el micrófono).
+
+## v1.53.0 — Ficha del profesor: teléfono y WhatsApp (director)
+
+- En **Direction → Professeurs → Modifier**, el director puede escribir el **teléfono** y el **e-mail** de cada profesor o miembro del personal.
+- En la lista aparecen los botones **📞 Llamar**, **WhatsApp** (mensaje de saludo bilingüe ya escrito) y **✉ E-mail**.
+- Solo el director ve y modifica estos datos; el censeur no los ve y sus cambios no los borran. Se guardan en la Google Sheet, hoja Professeurs, columnas **Téléphone** y **E-mail** (se crean solas).
+- La importación Excel de profesores acepta también una columna « Téléphone » (y « E-mail »).

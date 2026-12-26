@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.52.0';
+var API_VERSION = '1.53.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -485,6 +485,8 @@ function headerKey_(h) {
   if (/^mati/.test(h)) return 'matiere';
   if (/^classe/.test(h)) return 'classes';
   if (/^role/.test(h)) return 'role';
+  if (/^(tel|portable|gsm|mobile|whats)/.test(h)) return 'tel';
+  if (/^e-?mail|^courriel/.test(h)) return 'email';
   return null;
 }
 
@@ -504,7 +506,7 @@ function profTable_(sh, ensure) {
     if (!cols[k]) throw new Error('Feuille Professeurs : colonne « ' + k + ' » introuvable (ligne 1).');
   });
   if (ensure) {
-    [['matiere', 'Matière'], ['personal', 'Code personnel']].forEach(function (x) {
+    [['matiere', 'Matière'], ['personal', 'Code personnel'], ['tel', 'Téléphone'], ['email', 'E-mail']].forEach(function (x) {
       if (!cols[x[0]]) {
         width++;
         sh.getRange(1, width).setValues([[x[1]]]);
@@ -529,7 +531,9 @@ function profTable_(sh, ensure) {
       matiere: String(get(r, 'matiere') || '').trim(),
       classes: classes,
       role: normRole_(get(r, 'role')),
-      personal: String(get(r, 'personal') == null ? '' : get(r, 'personal')).trim() !== ''
+      personal: String(get(r, 'personal') == null ? '' : get(r, 'personal')).trim() !== '',
+      tel: String(get(r, 'tel') == null ? '' : get(r, 'tel')).trim(),
+      email: String(get(r, 'email') == null ? '' : get(r, 'email')).trim()
     };
   });
   return { sh: sh, cols: cols, profs: profs };
@@ -538,6 +542,7 @@ function profTable_(sh, ensure) {
 function setProfCell_(t, row, key, value) {
   var cell = t.sh.getRange(row, t.cols[key]);
   if (key === 'code') { cell.setNumberFormat('@'); value = hashCode_(value); }
+  if (key === 'tel') cell.setNumberFormat('@'); // garde le 0 du début (06…)
   cell.setValues([[value]]);
 }
 
@@ -623,6 +628,8 @@ function listProfs_(prof) {
     return { row: p.row, name: p.name, matiere: p.matiere, classes: p.classes, role: p.role,
              edtClasses: edtClassesOf_(p.rawName || p.name, edt).filter(function (c) { return p.classes.indexOf(c) < 0; }),
              personal: p.personal, sansCode: !p.codeKey, self: p.row === prof.row,
+             // téléphone et e-mail : seulement pour le directeur
+             tel: prof.role === 'directeur' ? p.tel : undefined, email: prof.role === 'directeur' ? p.email : undefined,
              cours: edt.filter(function (e) { return normName_(e.prof) === normName_(p.rawName || p.name); }).length };
   });
   var vac = {};
@@ -649,6 +656,8 @@ function saveProf_(prof, req) {
   });
   if (req.profCode && prof.role !== 'directeur') throw new Error('Seul le directeur peut attribuer ou changer un code.');
   var code = req.profCode ? checkNewCode_(req.profCode) : '';
+  var tel = prof.role === 'directeur' && req.tel !== undefined ? telProf_(req.tel) : null;
+  var email = prof.role === 'directeur' && req.email !== undefined ? emailProf_(req.email) : null;
 
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -672,6 +681,8 @@ function saveProf_(prof, req) {
     setProfCell_(t, row, 'matiere', matiere);
     setProfCell_(t, row, 'classes', classes.join(', '));
     setProfCell_(t, row, 'role', role);
+    if (tel !== null) setProfCell_(t, row, 'tel', tel);
+    if (email !== null) setProfCell_(t, row, 'email', email);
     if (code) {
       setProfCell_(t, row, 'code', code);
       setProfCell_(t, row, 'personal', ''); // code provisoire : à changer à la prochaine connexion
@@ -689,6 +700,22 @@ function saveProf_(prof, req) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Téléphone d'un professeur : chiffres, espaces, +, tirets ; 8 à 15 chiffres (vide accepté). */
+function telProf_(v) {
+  v = String(v == null ? '' : v).trim();
+  if (!v) return '';
+  if (!/^[\d\s+().-]+$/.test(v) || v.replace(/\D/g, '').length < 8 || v.replace(/\D/g, '').length > 15) {
+    throw new Error('Numéro de téléphone invalide : ' + v + ' (ex. 06 12 34 56 78).');
+  }
+  return v.replace(/\s+/g, ' ');
+}
+
+function emailProf_(v) {
+  v = String(v == null ? '' : v).trim();
+  if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new Error('Adresse e-mail invalide : ' + v);
+  return v.slice(0, 120);
 }
 
 /**
@@ -739,6 +766,11 @@ function importProfs_(prof, req) {
       setProfCell_(t, row, 'role', role);
       setProfCell_(t, row, 'code', code);
       setProfCell_(t, row, 'personal', '');
+      var telI = '', mailI = '';
+      try { telI = telProf_(x.tel); } catch (e) { alertes.push(name + ' : téléphone ignoré (« ' + txt_(x.tel, 30) + ' »)'); }
+      try { mailI = emailProf_(x.email); } catch (e) { alertes.push(name + ' : e-mail ignoré'); }
+      if (telI) setProfCell_(t, row, 'tel', telI);
+      if (mailI) setProfCell_(t, row, 'email', mailI);
       out.push({ name: name, matiere: txt_(x.matiere, 60), role: role, classes: classes, code: code });
     });
     return { ok: true, ajoutes: out, ignores: ignores, alertes: alertes };

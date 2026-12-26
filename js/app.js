@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.52.0';
+  var VERSION = '1.53.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -1335,6 +1335,8 @@
     if (/^(matiere|discipline|المادة)/.test(h)) return 'matiere';
     if (/^(classe|niveau|الأقسام|القسم)/.test(h)) return 'classes';
     if (/^(role|fonction|المهمة)/.test(h)) return 'role';
+    if (/^(tel|portable|gsm|mobile|whats|الهاتف|رقم الهاتف)/.test(h)) return 'tel';
+    if (/^(e-?mail|courriel|البريد)/.test(h)) return 'email';
     return '';
   }
 
@@ -1353,7 +1355,7 @@
         var nom = g('nom'), prenom = g('prenom');
         if (!nom && g('full')) { var w = g('full').split(/\s+/); prenom = w.length > 1 ? w[0] : ''; nom = w.length > 1 ? w.slice(1).join(' ') : w[0]; }
         if (!nom) return;
-        out.push({ nom: nom, prenom: prenom, matiere: g('matiere'), classes: g('classes'), role: g('role') });
+        out.push({ nom: nom, prenom: prenom, matiere: g('matiere'), classes: g('classes'), role: g('role'), tel: g('tel'), email: g('email') });
       });
     });
     if (!out.length) throw new Error('Aucune ligne reconnue : il faut au moins une colonne « Nom » (voir le modèle Excel).');
@@ -1414,11 +1416,11 @@
 
   function onImpPrModel() {
     var H = function (v) { return { v: v, s: 2 }; }, C = function (v) { return { v: v, s: 3 }; };
-    var rows = [[H('Nom'), H('Prénom'), H('Matière'), H('Classes'), H('Rôle')],
-      [C('Benali'), C('Mohamed'), C('Mathématiques'), C('TCS-1, 1BAC-2'), C('')],
-      [C('El Idrissi'), C('Salma'), C('Français'), C('2BAC-1'), C('')],
-      [C('Amrani'), C('Karim'), C(''), C('TCS-1, TCS-2'), C('Surveillant général')]];
-    downloadBlob('Modele_professeurs.xlsx', HodorXLSX.build([{ name: 'Professeurs', rows: rows, widths: [20, 16, 20, 26, 20], freeze: { row: 1, col: 0 } }]),
+    var rows = [[H('Nom'), H('Prénom'), H('Matière'), H('Classes'), H('Rôle'), H('Téléphone')],
+      [C('Benali'), C('Mohamed'), C('Mathématiques'), C('TCS-1, 1BAC-2'), C(''), C('06 00 00 00 01')],
+      [C('El Idrissi'), C('Salma'), C('Français'), C('2BAC-1'), C(''), C('')],
+      [C('Amrani'), C('Karim'), C(''), C('TCS-1, TCS-2'), C('Surveillant général'), C('')]];
+    downloadBlob('Modele_professeurs.xlsx', HodorXLSX.build([{ name: 'Professeurs', rows: rows, widths: [20, 16, 20, 26, 20, 18], freeze: { row: 1, col: 0 } }]),
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
@@ -5640,6 +5642,7 @@
         '<span class="muted small">' + (p.matiere ? esc(p.matiere) + ' · ' : '') + esc(classes) + '</span>' +
         (p.role !== 'prof' ? '<span class="tag admin">' + esc(ROLE_LABEL[p.role === 'admin' ? 'directeur' : p.role] || 'Direction') + '</span> ' : '') +
         (p.sansCode ? '<span class="tag temp">Sans code (directeur)</span>' : p.personal ? '<span class="tag ok">Code personnel</span>' : '<span class="tag temp">Code provisoire</span>') +
+        profContact(p) +
         '</div><button type="button" class="btn-outline btn-small-x" data-prof="' + p.row + '">Modifier</button></div>';
     }).join('') || '<p class="muted">Aucun professeur.</p>';
     var vac = state.profsData.vacants || [];
@@ -5655,6 +5658,17 @@
         (m.remplacant ? '<span class="small">' + (arr ? 'Reprend les cours de ' : 'Cours repris par ') + esc(m.remplacant) + '</span>' :
           (!arr ? '<span class="small warn-text">Cours en poste vacant</span>' : '')) + '</div></div>';
     }).join('') : '<p class="muted small">Aucun mouvement enregistré.</p>';
+  }
+
+  /** Directeur : boutons Appeler / WhatsApp / e-mail d'un professeur. */
+  function profContact(p) {
+    if (p.tel === undefined) return '';
+    if (!p.tel && !p.email) return '<span class="pf-ct muted small">📵 Pas de téléphone · « Modifier » pour l\'ajouter</span>';
+    var school = CFG.SCHOOL_FR || 'Lycée Al Baroudi', schoolAr = CFG.SCHOOL_AR || 'ثانوية البارودي';
+    var msg = 'السلام عليكم أستاذ(ة) ' + p.name + '، معكم إدارة ' + schoolAr + '.\nBonjour ' + p.name + ', ici la direction du ' + school + '.';
+    return '<span class="pf-ct">' + (p.tel ? '<a class="tel-btn" href="tel:' + esc(p.tel.replace(/[^\d+]/g, '')) + '">📞 ' + esc(fmtTel(p.tel)) + '</a>' +
+      '<a class="wa-btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(waNum(p.tel)) + '?text=' + encodeURIComponent(msg) + '">WhatsApp</a>' : '') +
+      (p.email ? '<a class="tel-btn" href="mailto:' + esc(p.email) + '">✉ E-mail</a>' : '') + '</span>';
   }
 
   function openProfModal(p) {
@@ -5692,6 +5706,10 @@
       }).join('');
     }).join('');
     $('pmCode').value = '';
+    var dirCt = role() === 'directeur';
+    $('pmCtWrap').classList.toggle('hidden', !dirCt);
+    $('pmTel').value = p && p.tel ? p.tel : '';
+    $('pmEmail').value = p && p.email ? p.email : '';
     // seul le directeur donne ou change les codes (mots de passe)
     var codeDir = role() === 'directeur';
     $('pmCodeWrap').classList.toggle('hidden', !codeDir);
@@ -5739,6 +5757,7 @@
       name: $('pmName').value.trim(), matiere: role === 'prof' ? $('pmMatiere').value.trim() : '', role: role, classes: classes
     };
     if (code) body.profCode = code;
+    if (estDir) { body.tel = $('pmTel').value.trim(); body.email = $('pmEmail').value.trim(); }
     if (p) { body.row = p.row; body.origName = p.name; }
     else if (role === 'prof') { body.etab = $('pmEtab').value.trim(); body.date = $('pmDate').value; body.reprend = $('pmReprend').value; }
     $('pmSave').disabled = true;
