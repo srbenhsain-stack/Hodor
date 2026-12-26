@@ -1169,6 +1169,18 @@ test('fiche professeur : téléphone et e-mail, visibles et modifiables par le d
   assert.strictEqual(call(g, { action: 'profs', code: 'admin999' }).profs.filter(x => x.name === 'M. Test')[0].tel, '06 00 00 00 01');
 });
 
+test('vider l\'emploi du temps : directeur seul, avec confirmation', () => {
+  const g = createGas();
+  seed(g);
+  assert.ok(call(g, { action: 'saveEdt', code: 'admin999', jour: 'Lundi', seance: '08:00-09:00', classe: '2BACL-1', prof: 'M. Test' }).ok);
+  assert.match(call(g, { action: 'viderEdt', code: 'prof1234', confirm: 'EFFACER' }).error, /direction/);
+  assert.match(call(g, { action: 'viderEdt', code: 'admin999' }).error, /Confirmation/);
+  const r = call(g, { action: 'viderEdt', code: 'admin999', confirm: 'EFFACER' });
+  assert.ok(r.ok, r.error);
+  assert.ok(r.cours >= 1);
+  assert.strictEqual(call(g, { action: 'edt', code: 'admin999' }).edt.length, 0);
+});
+
 test('version : Code.gs annonce la même version que l\'application', () => {
   const appVer = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8').match(/var VERSION = '([\d.]+)'/)[1];
   assert.strictEqual(call(gas, { action: 'login', code: 'admin999' }).api, appVer);

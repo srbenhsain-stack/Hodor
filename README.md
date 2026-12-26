@@ -602,3 +602,8 @@ Nuevas columnas «Matière» al final de las hojas `Retards entrée` y `Billets`
 - En la lista aparecen los botones **📞 Llamar**, **WhatsApp** (mensaje de saludo bilingüe ya escrito) y **✉ E-mail**.
 - Solo el director ve y modifica estos datos; el censeur no los ve y sus cambios no los borran. Se guardan en la Google Sheet, hoja Professeurs, columnas **Téléphone** y **E-mail** (se crean solas).
 - La importación Excel de profesores acepta también una columna « Téléphone » (y « E-mail »).
+
+## v1.54.0 — Botón rojo para quitar un archivo equivocado
+
+- En **Importer**, al cargar un archivo (listas de alumnos, profesores o emploi du temps) aparece arriba un botón rojo **🗑 Retirer ce fichier (erreur)**: quita el archivo cargado por error sin importar ni borrar nada.
+- Para el director, debajo del emploi du temps: botón rojo **🗑 Effacer tout l'emploi du temps** (hay que escribir EFFACER para confirmar). Sirve después de una importación equivocada; las ausencias ya pasadas se conservan.

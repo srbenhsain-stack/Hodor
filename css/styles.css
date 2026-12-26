@@ -1254,3 +1254,8 @@ html[data-theme="ardoise"] { --primary: #334155; --primary-dark: #1e293b; --prim
 .nt-table input.nt-new { background: #fefce8; border-color: #eab308; }
 /* fiche professeur : contact (directeur) */
 .pf-ct { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+/* bouton rouge plein : retirer un fichier importé par erreur, vider l'emploi du temps */
+.btn-red { background: var(--absent); color: #fff; border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 700; min-height: 48px; cursor: pointer; }
+.btn-red:disabled { opacity: .6; }
+.imp-clear { margin: 8px 0 10px; }
+#edtVider { margin-top: 12px; }

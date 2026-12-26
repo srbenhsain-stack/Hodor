@@ -10,7 +10,7 @@
 
 var TZ = 'Africa/Casablanca';
 /** Version du Code.gs (affichée dans l'application pour vérifier la mise à jour). */
-var API_VERSION = '1.53.0';
+var API_VERSION = '1.54.0';
 var VERSION = '1.5.0';
 
 var SHEET_ELEVES = 'Élèves';
@@ -171,6 +171,7 @@ function doPost(e) {
       case 'importEleves': return json_(importEleves_(prof, req));
       case 'listesEleves': return json_(listesEleves_(prof));
       case 'importEdt':    return json_(importEdt_(prof, req));
+      case 'viderEdt':     return json_(viderEdt_(prof, req));
       case 'archiver':     return json_(archiver_(prof, req));
       case 'effacerClasse': return json_(effacerClasse_(prof, req));
       case 'edtGrilleSheet': return json_(edtGrilleSheet_(prof, req));
@@ -1582,6 +1583,22 @@ function listesEleves_(prof) {
 }
 
 /** Directeur / censeur : importe l'emploi du temps. check = vérifier sans écrire ; mode = 'remplacer' ou 'ajouter'. */
+/** Directeur : vide l'emploi du temps (après un mauvais import). Les absences déjà saisies restent. */
+function viderEdt_(prof, req) {
+  requireRole_(prof, ['directeur']);
+  if (req.confirm !== 'EFFACER') throw new Error('Confirmation manquante.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = ss_().getSheetByName(SHEET_EDT);
+    var n = sh ? Math.max(sh.getLastRow() - 1, 0) : 0;
+    if (n) sh.deleteRows(2, n);
+    return { ok: true, cours: n };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function importEdt_(prof, req) {
   requireRole_(prof, GESTION_PROFS);
   var rows = Array.isArray(req.rows) ? req.rows : [];

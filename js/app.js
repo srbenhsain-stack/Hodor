@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.53.0';
+  var VERSION = '1.54.0';
   var CFG = self.HODOR_CONFIG || {};
   var API_URL = CFG.API_URL || '';
   var TZ = 'Africa/Casablanca';
@@ -664,7 +664,7 @@
     }).join('');
     html += '<p class="imp-sum">' + nbC + ' classe(s) · ' + nbE + ' élèves' + (bad ? ' — <span class="imp-err">' + bad + ' à corriger</span>' : '') + '</p>' +
       '<button id="impElGo" type="button" class="btn-primary btn-fill"' + (nbC && !bad ? '' : ' disabled') + '>Importer ' + nbC + ' classe(s)</button>';
-    box.innerHTML = html;
+    box.innerHTML = '<button type="button" class="btn-red btn-block imp-clear" data-imp-clear="el">🗑 Retirer ce fichier (erreur)</button>' + html;
   }
 
   function loadImpEleves(sheets) {
@@ -1028,7 +1028,7 @@
       '<option value="ajouter">Ajouter à l\'emploi du temps actuel</option><option value="remplacer">Tout effacer puis importer</option></select></label>' +
       '<div class="export-row"><button id="impEdtCheck" type="button" class="btn-outline"' + (total ? '' : ' disabled') + '>1. Vérifier</button>' +
       '<button id="impEdtGo" type="button" class="btn-primary" disabled>2. Importer</button></div><div id="impEdtRes"></div>';
-    box.innerHTML = html;
+    box.innerHTML = '<button type="button" class="btn-red btn-block imp-clear" data-imp-clear="edt">🗑 Retirer ce fichier (erreur)</button>' + html;
     if (state.impEdtMode) $('impEdtMode').value = state.impEdtMode;
   }
 
@@ -1360,7 +1360,7 @@
     });
     if (!out.length) throw new Error('Aucune ligne reconnue : il faut au moins une colonne « Nom » (voir le modèle Excel).');
     state.impPr = out;
-    $('impPrOut').innerHTML = '<p><b>' + out.length + ' personne' + (out.length > 1 ? 's' : '') + '</b> à ajouter :</p>' +
+    $('impPrOut').innerHTML = '<button type="button" class="btn-red btn-block imp-clear" data-imp-clear="pr">🗑 Retirer ce fichier (erreur)</button>' + '<p><b>' + out.length + ' personne' + (out.length > 1 ? 's' : '') + '</b> à ajouter :</p>' +
       '<div class="tbl-wrap"><table class="pr-tbl"><thead><tr><th>Nom</th><th>Matière</th><th>Classes</th><th>Rôle</th></tr></thead><tbody>' +
       out.slice(0, 80).map(function (x) {
         return '<tr><td>' + esc((x.prenom ? x.prenom + ' ' : '') + x.nom) + '</td><td>' + esc(x.matiere) + '</td><td>' + esc(x.classes) +
@@ -1458,6 +1458,35 @@
   }
 
   /** Où en est-on ? une ligne verte (fait) ou orange (à faire) sous chaque étape. */
+  /** Bouton rouge : retire le fichier chargé par erreur (rien n'a encore été importé). */
+  var IMP_CLR = { el: ['impEl', 'impElOut', 'impElFile', 'impElPaste'], edt: ['impEdt', 'impEdtOut', 'impEdtFile', 'impEdtPaste'],
+    pr: ['impPr', 'impPrOut', 'impPrFile', 'impPrPaste'] };
+  function onImpClear(ev) {
+    var b = ev.target.closest('[data-imp-clear]');
+    if (!b) return;
+    var k = IMP_CLR[b.getAttribute('data-imp-clear')];
+    state[k[0]] = null;
+    $(k[1]).innerHTML = '';
+    $(k[2]).value = '';
+    if ($(k[3])) $(k[3]).value = '';
+    toast('Fichier retiré. Rien n\'a été importé : choisissez le bon fichier.', 'ok', 3500);
+  }
+
+  /** Directeur : vide entièrement l'emploi du temps (après un mauvais import). */
+  function onEdtVider() {
+    var t = prompt('Effacer TOUT l\'emploi du temps (tous les professeurs) ?\nLes appels déjà faits restent.\n\nÉcrivez EFFACER pour confirmer :');
+    if (t === null) return;
+    if (t.trim().toUpperCase() !== 'EFFACER') { toast('Rien n\'a été effacé (il fallait écrire EFFACER).', 'err'); return; }
+    $('edtVider').disabled = true;
+    api('viderEdt', { confirm: 'EFFACER' }).then(function (res) {
+      toast('Emploi du temps effacé ✓ (' + res.cours + ' cours)', 'ok', 4000);
+      state.edtAdmin = null; state.edtAll = null; state.edtData = null;
+      impStatus();
+      refreshProfile(false);
+    }).catch(function (err) { toast(err.network ? 'Connexion nécessaire.' : err.message, 'err', 5000); })
+      .finally(function () { $('edtVider').disabled = false; });
+  }
+
   function impStatus() {
     var set = function (id, n, txt, vide) {
       $(id).className = 'imp-stat ' + (n ? 'done' : 'todo');
@@ -2155,6 +2184,8 @@
     $('impElOut').addEventListener('click', onImpElClick);
     $('impEdtOut').addEventListener('change', onImpEdtChange);
     $('impEdtOut').addEventListener('click', onImpEdtClick);
+    ['impElOut', 'impEdtOut', 'impPrOut'].forEach(function (id) { $(id).addEventListener('click', onImpClear); });
+    $('edtVider').addEventListener('click', onEdtVider);
     $('impElModel').addEventListener('click', onImpElModel);
     $('impEdtModel').addEventListener('click', onImpEdtModel);
     $('msOpen').addEventListener('toggle', function () { if (this.open) openSaisieEdt(); });
